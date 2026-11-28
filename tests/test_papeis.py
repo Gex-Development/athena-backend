@@ -6,22 +6,14 @@ from fastapi.testclient import TestClient
 from athena.api import auth
 from athena.api.app import app
 from athena.config import settings as modulo_settings
-from tests.test_contrato import operacoes_do_contrato
+from tests.test_contrato import carregar, operacoes_do_contrato
 
-PUBLICAS = {
-    ("GET", "/health"),
-    ("GET", "/auth/google/start"),
-    ("GET", "/auth/google/callback"),
-    ("POST", "/auth/magic-link"),
-    ("GET", "/auth/magic-link/entrar"),
-    ("POST", "/webhooks/chatwoot"),
-}
 NO_AR = {
     chave: operacao
     for chave, operacao in operacoes_do_contrato().items()
     if operacao.get("x-implementada") is True
 }
-COM_LOGIN = sorted(set(NO_AR) - PUBLICAS - {("POST", "/auth/logout")})
+COM_LOGIN = sorted(chave for chave, operacao in NO_AR.items() if "security" not in operacao)
 SO_ADMIN = sorted(chave for chave in COM_LOGIN if NO_AR[chave].get("x-papel") == "admin")
 
 
@@ -45,6 +37,7 @@ def chamar(cliente, metodo, caminho):
 def test_o_contrato_tem_rota_de_admin_e_rota_de_todos():
     assert ("GET", "/agente/eventos") in SO_ADMIN
     assert ("GET", "/me") in set(COM_LOGIN) - set(SO_ADMIN)
+    assert carregar("openapi.yaml")["security"] == [{"sessao": []}]
 
 
 @pytest.mark.parametrize(("metodo", "caminho"), COM_LOGIN)
