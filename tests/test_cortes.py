@@ -40,13 +40,22 @@ def test_corte_guarda_a_pergunta_e_atualiza_a_data_da_mudanca(motor):
             )
         ).one()
 
-    assert (str(linha.alto), str(linha.baixo)) == ("0.900", "0.600")
+    assert (str(linha.alto), str(linha.baixo)) == ("0.9", "0.6")
     assert linha.certificada_em is None
     assert linha.recente
 
 
 @pytest.mark.parametrize(
-    ("alto", "baixo"), [("0.5", "0.6"), ("1.1", "0.5"), ("0.5", "-0.1"), ("NaN", "0.5")]
+    ("alto", "baixo"),
+    [
+        ("0.5", "0.6"),
+        ("0.5001", "0.5004"),
+        ("1.1", "0.5"),
+        ("1.0004", "0.5"),
+        ("0.5", "-0.1"),
+        ("0.5", "-0.0004"),
+        ("NaN", "0.5"),
+    ],
 )
 def test_corte_fora_de_ordem_ou_de_zero_a_um_e_recusado(motor, alto, baixo):
     with pytest.raises(IntegrityError, match="cortes_em_ordem"), motor.begin() as conexao:

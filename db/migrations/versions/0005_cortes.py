@@ -13,8 +13,8 @@ def upgrade() -> None:
     op.create_table(
         "cortes",
         sa.Column("pergunta", sa.Text, primary_key=True),
-        sa.Column("alto", sa.Numeric(4, 3), nullable=False),
-        sa.Column("baixo", sa.Numeric(4, 3), nullable=False),
+        sa.Column("alto", sa.Numeric, nullable=False),
+        sa.Column("baixo", sa.Numeric, nullable=False),
         sa.Column("certificada_em", sa.Date),
         sa.Column("alterado_por", sa.Text),
         sa.Column(
