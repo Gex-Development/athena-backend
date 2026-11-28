@@ -37,6 +37,10 @@ Os testes de banco só rodam com `ATHENA_TEST_DATABASE_URL` apontando para um Po
 
 A CI roda ruff, pytest e gitleaks em toda PR para `development` e `main`.
 
+## Saúde
+
+`uv run python -m athena.saude` testa Postgres com PgVector, Chatwoot, lake e OpenRouter com ZDR, sem alterar dados e sem dado de cliente. Sai com código 0 só quando os quatro passam; chave que ainda não existe aparece como `PENDENTE`.
+
 ## Fluxo git
 
 - `main` é produção e `development` é integração; as duas só recebem código por PR.

@@ -9,6 +9,9 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, inspect, text
 
+from athena import saude
+from athena.config.settings import Settings
+
 URL_TESTE = os.environ.get("ATHENA_TEST_DATABASE_URL")
 
 pytestmark = pytest.mark.skipif(not URL_TESTE, reason="sem Postgres de teste")
@@ -102,6 +105,12 @@ def test_segunda_replica_espera_a_trava_das_migrations():
     assert not replica.is_alive()
     assert falhas == []
     assert versao == ScriptDirectory.from_config(configuracao_alembic()).get_current_head()
+
+
+def test_migrations_instalam_o_pgvector():
+    command.upgrade(configuracao_alembic(), "head")
+
+    assert "PgVector instalado" in saude.testar_postgres(Settings(database_url=URL_TESTE))
 
 
 def test_modo_offline_so_imprime_sql(capsys):
