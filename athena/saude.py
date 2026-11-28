@@ -8,12 +8,11 @@ import httpx
 from botocore.config import Config
 from botocore.exceptions import ClientError
 from pydantic import ValidationError
-from sqlalchemy import create_engine, text
+from sqlalchemy import NullPool, create_engine, text
 
 from athena.config.settings import Settings, get_settings
 
 URL_DECISOES = "https://openrouter.ai/api/alpha/decisions"
-MODELO_JEV = "typesafe/jev-1.13"
 PROVEDOR_ZDR = {"zdr": True, "data_collection": "deny", "allow_fallbacks": False}
 PERGUNTA = {"type": "noul", "instructions": "Test?", "criteria": {"true": "yes", "false": "no"}}
 ESPERA_LAKE = 30
@@ -28,14 +27,12 @@ class Reprovado(Exception):
 
 
 def testar_postgres(settings: Settings) -> str:
-    motor = create_engine(settings.database_url, connect_args={"connect_timeout": 10})
-    try:
-        with motor.connect() as conexao:
-            vetor = conexao.execute(
-                text("SELECT count(*) FROM pg_extension WHERE extname = 'vector'")
-            ).scalar_one()
-    finally:
-        motor.dispose()
+    motor = create_engine(
+        settings.database_url, poolclass=NullPool, connect_args={"connect_timeout": 10}
+    )
+    consulta = text("SELECT count(*) FROM pg_extension WHERE extname = 'vector'")
+    with motor.connect() as conexao:
+        vetor = conexao.execute(consulta).scalar_one()
     if not vetor:
         raise Reprovado("PgVector não está instalado no banco")
     return "conectado, PgVector instalado"
@@ -49,11 +46,8 @@ def testar_chatwoot(settings: Settings, cliente: httpx.Client | None = None) -> 
         url, headers={"api_access_token": settings.chatwoot_api_token}, timeout=20
     )
     resposta.raise_for_status()
-    papeis = [
-        conta.get("role")
-        for conta in resposta.json().get("accounts", [])
-        if conta.get("id") == settings.chatwoot_conta
-    ]
+    contas = resposta.json().get("accounts", [])
+    papeis = [c.get("role") for c in contas if c.get("id") == settings.chatwoot_conta]
     if not papeis:
         raise Reprovado(f"o usuário do token não está na conta {settings.chatwoot_conta}")
     if papeis[0] != "agent":
@@ -68,7 +62,7 @@ def testar_openrouter(settings: Settings, cliente: httpx.Client | None = None) -
         URL_DECISOES,
         headers={"Authorization": f"Bearer {settings.openrouter_api_key}"},
         json={
-            "model": MODELO_JEV,
+            "model": "typesafe/jev-1.13",
             "provider": PROVEDOR_ZDR,
             "state": "Health check.",
             "questions": {"saude": PERGUNTA},
