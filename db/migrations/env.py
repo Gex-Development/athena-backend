@@ -2,6 +2,7 @@ import sys
 
 from alembic import context
 from sqlalchemy import Connection, create_engine, text
+from sqlalchemy.exc import DBAPIError
 
 from athena.config.settings import get_settings
 
@@ -42,6 +43,18 @@ def pegar_trava(conexao: Connection) -> None:
     conexao.execute(text("SELECT pg_advisory_lock(hashtext(:t))"), {"t": TRAVA})
 
 
+def instalar_pgvector(conexao: Connection) -> None:
+    try:
+        with conexao.begin_nested():
+            conexao.execute(text("CREATE EXTENSION IF NOT EXISTS vector SCHEMA public"))
+    except DBAPIError as falha:
+        print(
+            f"PgVector não instalado ({type(falha.orig).__name__}); tento de novo na próxima.",
+            file=sys.stderr,
+            flush=True,
+        )
+
+
 def migrar_online() -> None:
     motor = create_engine(url_do_banco())
     try:
@@ -49,6 +62,7 @@ def migrar_online() -> None:
             pegar_trava(conexao)
             try:
                 conexao.execute(text(f"CREATE SCHEMA IF NOT EXISTS {SCHEMA}"))
+                instalar_pgvector(conexao)
                 conexao.commit()
                 context.configure(
                     connection=conexao,

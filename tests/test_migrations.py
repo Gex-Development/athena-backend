@@ -8,6 +8,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.engine import make_url
 
 from athena import saude
 from athena.config.settings import Settings
@@ -107,10 +108,49 @@ def test_segunda_replica_espera_a_trava_das_migrations():
     assert versao == ScriptDirectory.from_config(configuracao_alembic()).get_current_head()
 
 
-def test_migrations_instalam_o_pgvector():
+def executar(url: str, *comandos: str) -> None:
+    motor = create_engine(url, isolation_level="AUTOCOMMIT")
+    with motor.connect() as conexao:
+        for comando in comandos:
+            conexao.execute(text(comando))
+    motor.dispose()
+
+
+def test_subida_instala_o_pgvector_no_schema_public():
+    executar(URL_TESTE, "DROP EXTENSION IF EXISTS vector")
+    with pytest.raises(saude.Reprovado):
+        saude.testar_postgres(Settings(database_url=URL_TESTE))
+
     command.upgrade(configuracao_alembic(), "head")
 
     assert "PgVector instalado" in saude.testar_postgres(Settings(database_url=URL_TESTE))
+    executar(URL_TESTE, "SELECT NULL::public.vector")
+
+
+def test_sem_permissao_avisa_migra_e_instala_depois(capsys):
+    apagar = ("DROP DATABASE IF EXISTS sem_permissao_teste", "DROP ROLE IF EXISTS comum_teste")
+    executar(
+        URL_TESTE,
+        *apagar,
+        "CREATE ROLE comum_teste LOGIN PASSWORD 'x'",
+        "CREATE DATABASE sem_permissao_teste OWNER comum_teste",
+    )
+    url = make_url(URL_TESTE).set(
+        username="comum_teste", password="x", database="sem_permissao_teste"
+    )
+    texto = url.render_as_string(hide_password=False)
+    settings = Settings(database_url=texto)
+    try:
+        command.upgrade(configuracao_alembic(texto), "head")
+        assert "PgVector não instalado" in capsys.readouterr().err
+        with pytest.raises(saude.Reprovado):
+            saude.testar_postgres(settings)
+
+        executar(URL_TESTE, "ALTER ROLE comum_teste SUPERUSER")
+        command.upgrade(configuracao_alembic(texto), "head")
+        assert "PgVector instalado" in saude.testar_postgres(settings)
+    finally:
+        executar(URL_TESTE, *apagar)
 
 
 def test_modo_offline_so_imprime_sql(capsys):
