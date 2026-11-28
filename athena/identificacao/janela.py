@@ -1,6 +1,6 @@
 import re
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -25,9 +25,9 @@ Regra = Literal[
 @dataclass(frozen=True)
 class Compra:
     gateway: str
-    id_grupo: str
+    id_grupo: str = field(repr=False)
     comprada_em: datetime
-    codigos: tuple[str, ...] = ()
+    codigos: tuple[str, ...] = field(default=(), repr=False)
     produto: str | None = None
 
 
