@@ -1,5 +1,4 @@
 import base64
-import binascii
 from functools import cache
 from typing import Annotated, Literal
 
@@ -17,6 +16,8 @@ OBRIGATORIAS_COMUNS = (
 )
 OBRIGATORIAS_PRODUCAO = {
     "api": (
+        "url_publica",
+        "origens_permitidas",
         "jwt_chave_publica",
         "jwt_chave_privada",
         "google_client_id",
@@ -91,13 +92,14 @@ class Settings(BaseSettings):
     def exigir_chave_de_32_bytes(cls, valor: str | None) -> str | None:
         if valor is None:
             return valor
+        texto = valor.strip().rstrip("=").replace("-", "+").replace("_", "/")
         try:
-            tamanho = len(base64.b64decode(valor, validate=True))
-        except binascii.Error, ValueError:
-            tamanho = 0
-        if tamanho != 32:
+            chave = base64.b64decode(texto + "=" * (-len(texto) % 4), validate=True)
+        except ValueError:
+            chave = b""
+        if len(chave) != 32:
             raise ValueError("ATHENA_INTEGRATIONS_KEY precisa ter 32 bytes em base64")
-        return valor
+        return base64.b64encode(chave).decode()
 
     @property
     def dominios(self) -> set[str]:
@@ -109,8 +111,8 @@ class Settings(BaseSettings):
 
     @property
     def origens(self) -> list[str]:
-        lista = self.origens_permitidas or self.url_publica
-        return [o.strip().rstrip("/") for o in lista.split(",") if o.strip()]
+        origens = [o.strip().rstrip("/") for o in self.origens_permitidas.split(",")]
+        return [o for o in origens if o] or [self.url_publica.rstrip("/")]
 
     @field_validator("database_url")
     @classmethod
@@ -133,7 +135,7 @@ class Settings(BaseSettings):
         faltando = [
             self.nome_da_variavel(campo)
             for campo in OBRIGATORIAS_PRODUCAO[self.papel]
-            if not getattr(self, campo)
+            if campo not in self.model_fields_set or not str(getattr(self, campo) or "").strip(", ")
         ]
         if faltando:
             raise ValueError(f"Obrigatórias fora do ambiente local: {', '.join(faltando)}")

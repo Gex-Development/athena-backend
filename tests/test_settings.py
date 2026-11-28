@@ -33,9 +33,25 @@ def sem_ambiente(monkeypatch):
 def test_cada_papel_exige_so_as_proprias_variaveis(papel):
     assert Settings(**completo(papel)).papel == papel
     for campo in OBRIGATORIAS_PRODUCAO[papel]:
-        valores = completo(papel) | {campo: None}
+        valores = completo(papel)
+        del valores[campo]
         with pytest.raises(ValidationError, match=Settings.nome_da_variavel(campo)):
             Settings(**valores)
+
+
+def test_origens_vazias_nao_caem_no_endereco_local():
+    for vazio in ("", " , "):
+        with pytest.raises(ValidationError, match="ATHENA_ORIGENS_PERMITIDAS"):
+            Settings(**completo("api") | {"origens_permitidas": vazio})
+
+
+def test_chave_de_integracoes_aceita_base64_url_safe():
+    chave = bytes(range(224, 256))
+    padrao = base64.b64encode(chave).decode()
+
+    for valor in (padrao, base64.urlsafe_b64encode(chave).decode().rstrip("=")):
+        settings = Settings(database_url="postgresql://u:s@h/db", integrations_key=valor)
+        assert settings.integrations_key == padrao
 
 
 def test_worker_nao_recebe_chaves_de_login():
