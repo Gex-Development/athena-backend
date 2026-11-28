@@ -53,7 +53,7 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 
 ## Lake
 
-Reservadas: nenhum código consulta o lake ainda. Passam a valer com as ferramentas do lake e o comando de saúde.
+Reservadas: por enquanto, só o comando de saúde consulta o lake. As ferramentas do agente vêm depois.
 
 | Variável | Função | Serviço | Obrigatória | Dono | Origem |
 |---|---|---|---|---|---|
