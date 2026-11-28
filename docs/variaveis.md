@@ -3,6 +3,7 @@
 Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca no repositório. O `.env.example` traz todos os nomes. Um teste confere este documento e o `.env.example` contra o código.
 
 - **Obrigatória:** fora do ambiente `local`, o serviço recusa subir sem ela.
+- **`ATHENA_AMBIENTE=producao` vem antes de tudo.** Sem ela o padrão é `local`: nenhuma outra variável é conferida, a autorização do AgentOS fica desligada e o cookie de sessão sai sem `Secure`.
 - **Dono:** quem cria o valor e responde pela troca.
 
 ## Serviço e banco
@@ -10,11 +11,11 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 | Variável | Função | Serviço | Obrigatória | Dono | Origem |
 |---|---|---|---|---|---|
 | `ATHENA_PAPEL` | `api` ou `worker`; define o que é obrigatório | api, worker | Padrão `api` | Backend | Dokploy |
-| `ATHENA_AMBIENTE` | `local` ou `producao` | api, worker | Padrão `local` | Backend | Dokploy |
+| `ATHENA_AMBIENTE` | `local` ou `producao` | api, worker | Sim | Backend | Dokploy |
 | `ATHENA_LOG_LEVEL` | Nível de log | api, worker | Não | Backend | Dokploy |
 | `ATHENA_DATABASE_URL` | Postgres com PgVector | api, worker | Sim | Backend | Serviço `athena-db` no Dokploy |
 | `AGNO_TELEMETRY` | Desliga a telemetria do Agno | api, worker | Não | Backend | Dockerfile e Dokploy |
-| `ATHENA_EVENTOS_RETENCAO_DIAS` | Dias de guarda dos eventos | api, worker | Padrão 180 | Backend | Código |
+| `ATHENA_EVENTOS_RETENCAO_DIAS` | Dias de guarda dos eventos; o expurgo existe e ainda não está agendado | reservada | Padrão 180 | Backend | Código |
 | `ATHENA_TEST_DATABASE_URL` | Banco descartável dos testes | dev, CI | Não | Backend | Máquina local e CI |
 
 ## Login e sessão
@@ -35,7 +36,7 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 | `ATHENA_SMTP_USUARIO` | Conta de envio | api | Sim | Backend | WHM |
 | `ATHENA_SMTP_SENHA` | Senha da conta de envio | api | Sim | Backend | WHM |
 | `ATHENA_MAGIC_LINK_MINUTOS` | Validade do link | api | Padrão 15 | Backend | Código |
-| `ATHENA_MAGIC_LINK_LIMITE` | Pedidos por validade | api | Padrão 3 | Backend | Código |
+| `ATHENA_MAGIC_LINK_LIMITE` | Pedidos por 15 minutos | api | Padrão 3 | Backend | Código |
 
 ## Integrações
 
@@ -52,13 +53,15 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 
 ## Lake
 
+Reservadas: nenhum código consulta o lake ainda. Passam a valer com as ferramentas do lake e o comando de saúde.
+
 | Variável | Função | Serviço | Obrigatória | Dono | Origem |
 |---|---|---|---|---|---|
-| `AWS_REGION` | Região do lake | api, worker | Padrão `us-east-1` | Dados | AWS |
-| `AWS_ACCESS_KEY_ID` | Usuário só de leitura | api, worker | Quando a credencial existir | Dados | AWS IAM |
-| `AWS_SECRET_ACCESS_KEY` | Usuário só de leitura | api, worker | Quando a credencial existir | Dados | AWS IAM |
-| `ATHENA_WORKGROUP` | Workgroup das consultas | api, worker | Quando a credencial existir | Dados | Amazon Athena |
-| `ATHENA_OUTPUT` | Bucket dos resultados | api, worker | Quando a credencial existir | Dados | S3 |
+| `AWS_REGION` | Região do lake | reservada | Padrão `us-east-1` | Dados | AWS |
+| `AWS_ACCESS_KEY_ID` | Usuário só de leitura | reservada | Quando a credencial existir | Dados | AWS IAM |
+| `AWS_SECRET_ACCESS_KEY` | Usuário só de leitura | reservada | Quando a credencial existir | Dados | AWS IAM |
+| `ATHENA_WORKGROUP` | Workgroup das consultas | reservada | Quando a credencial existir | Dados | Amazon Athena |
+| `ATHENA_OUTPUT` | Bucket dos resultados | reservada | Quando a credencial existir | Dados | S3 |
 | `AWS_PROFILE` | Proibida fora do ambiente local | nenhum | Não | Dados | Máquina local |
 
 ## Fora da V2
