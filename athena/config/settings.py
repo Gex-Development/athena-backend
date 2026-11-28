@@ -18,6 +18,7 @@ OBRIGATORIAS_PRODUCAO = {
     "api": (
         "url_publica",
         "origens_permitidas",
+        "admins",
         "jwt_chave_publica",
         "jwt_chave_privada",
         "google_client_id",

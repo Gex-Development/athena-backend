@@ -72,6 +72,7 @@ logout:
     summary: Encerra a sessão
     x-estabilidade: firme
     x-implementada: true
+    security: []
     responses:
       "204": { description: Sessão encerrada e cookie apagado }
 

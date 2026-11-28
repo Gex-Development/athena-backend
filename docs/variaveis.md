@@ -29,7 +29,7 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 | `ATHENA_URL_PUBLICA` | Endereço da Athena | api | Sim | Backend | DNS |
 | `ATHENA_ORIGENS_PERMITIDAS` | Sites que chamam a API; no local, vazio usa `ATHENA_URL_PUBLICA` | api | Sim | Backend | Dokploy |
 | `ATHENA_DOMINIOS_PERMITIDOS` | Domínios de e-mail que entram | api | Padrão GEX | Backend | Dokploy |
-| `ATHENA_ADMINS` | E-mails com papel de admin | api | Não | Backend | Dokploy |
+| `ATHENA_ADMINS` | E-mails com papel de admin | api | Sim | Backend | Dokploy |
 | `ATHENA_SESSAO_DIAS` | Duração da sessão | api | Padrão 30 | Backend | Código |
 | `ATHENA_SMTP_HOST` | Servidor do Magic Link | api | Padrão GEX | Backend | WHM |
 | `ATHENA_SMTP_PORTA` | 587 em produção | api | Padrão 465 | Backend | WHM |

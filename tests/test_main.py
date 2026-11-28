@@ -1,6 +1,8 @@
 import base64
 
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
 from athena.api import auth
@@ -55,3 +57,18 @@ def test_producao_protege_agno_e_deixa_v1_com_o_login_da_athena(producao):
     assert cliente.get("/v1/me").json()["code"] == "unauthorized"
     cliente.cookies.set(auth.COOKIE_SESSAO, sessao)
     assert cliente.get("/v1/me").json()["email"] == "maria@gexcorp.com.br"
+
+
+def test_agno_confere_a_assinatura_do_token_e_a_sessao_nao_da_acesso_a_ele(producao):
+    cliente = TestClient(criar_agent_os().get_app())
+    settings = modulo_settings.get_settings()
+    sessao = auth.emitir_sessao(settings, "maria@gexcorp.com.br", "Maria")
+    estranha = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    claims = jwt.decode(sessao, options={"verify_signature": False})
+    falsa = jwt.encode(claims, estranha, algorithm="RS256")
+
+    def agentes(token):
+        return cliente.get("/agents", headers={"Authorization": f"Bearer {token}"}).status_code
+
+    assert agentes(falsa) == 401
+    assert agentes(sessao) == 403

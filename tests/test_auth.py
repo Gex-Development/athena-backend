@@ -102,6 +102,8 @@ def test_login_google_gex_cria_sessao(cliente, monkeypatch):
 
     assert resposta.headers["location"] == "http://localhost:5173/"
     assert cliente.get("/v1/me").json()["email"] == "maria@gexcorp.com.br"
+    assert "athena_sessao" in resposta.headers["set-cookie"]
+    assert "Max-Age=2592000" in resposta.headers["set-cookie"]
 
 
 @pytest.mark.parametrize(
