@@ -23,7 +23,7 @@ A API sobe em `http://127.0.0.1:8000`. `GET /health` responde `{"status":"ok"}`.
 
 ## Produção
 
-Roda no Dokploy a partir do `Dockerfile`. Variáveis obrigatórias: `ATHENA_DATABASE_URL` e, fora do ambiente `local`, `ATHENA_JWT_CHAVE_PUBLICA` (chave RS256 que o AgentOS usa para proteger as rotas dele). As rotas `/v1/*` usam o login da Athena. O comando `chill` deixa o container parado, para o worker enquanto ele não tem processo próprio.
+Roda no Dokploy a partir do `Dockerfile`. As variáveis, com dono e origem, estão em [docs/variaveis.md](docs/variaveis.md). `ATHENA_PAPEL` (`api` ou `worker`) define quais são obrigatórias, e o serviço recusa subir se faltar alguma. As rotas `/v1/*` usam o login da Athena. O comando `chill` confere as variáveis e deixa o container parado, para o worker enquanto ele não tem processo próprio.
 
 ## Verificações
 

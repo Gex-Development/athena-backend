@@ -1,4 +1,6 @@
 import base64
+import re
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,6 +10,7 @@ from athena.config import settings as modulo_settings
 from athena.config.settings import OBRIGATORIAS_PRODUCAO, Settings
 from athena.main import criar_agent_os
 
+RAIZ = Path(__file__).resolve().parent.parent
 COMPLETO = {
     "ambiente": "producao",
     "database_url": "postgresql://u:s@h/db",
@@ -109,3 +112,13 @@ def test_api_nao_sobe_com_papel_de_worker(monkeypatch):
     with pytest.raises(RuntimeError, match="ATHENA_PAPEL=api"):
         criar_agent_os()
     modulo_settings.get_settings.cache_clear()
+
+
+def test_documento_e_exemplo_trazem_todas_as_variaveis():
+    nomes = {Settings.nome_da_variavel(campo) for campo in Settings.model_fields}
+    documento = (RAIZ / "docs" / "variaveis.md").read_text(encoding="utf-8")
+    exemplo = (RAIZ / ".env.example").read_text(encoding="utf-8")
+    extras = {"AGNO_TELEMETRY", "ATHENA_TEST_DATABASE_URL"}
+
+    assert set(re.findall(r"^\| `([A-Z0-9_]+)`", documento, re.M)) == nomes | extras
+    assert set(re.findall(r"^([A-Z0-9_]+)=", exemplo, re.M)) == (nomes | extras) - {"AWS_PROFILE"}
