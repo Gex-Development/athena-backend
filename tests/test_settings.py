@@ -1,4 +1,6 @@
 import base64
+import re
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,6 +10,7 @@ from athena.config import settings as modulo_settings
 from athena.config.settings import OBRIGATORIAS_PRODUCAO, Settings
 from athena.main import criar_agent_os
 
+RAIZ = Path(__file__).resolve().parent.parent
 COMPLETO = {
     "ambiente": "producao",
     "database_url": "postgresql://u:s@h/db",
@@ -109,3 +112,45 @@ def test_api_nao_sobe_com_papel_de_worker(monkeypatch):
     with pytest.raises(RuntimeError, match="ATHENA_PAPEL=api"):
         criar_agent_os()
     modulo_settings.get_settings.cache_clear()
+
+
+def linhas_do_documento() -> dict[str, list[str]]:
+    documento = (RAIZ / "docs" / "variaveis.md").read_text(encoding="utf-8")
+    linhas = re.findall(r"^\| `([A-Z0-9_]+)` \|(.+)\|$", documento, re.M)
+    return {nome: [coluna.strip() for coluna in resto.split("|")] for nome, resto in linhas}
+
+
+def exemplo() -> dict[str, str]:
+    texto = (RAIZ / ".env.example").read_text(encoding="utf-8")
+    return dict(re.findall(r"^([A-Z0-9_]+)=(.*)$", texto, re.M))
+
+
+def test_documento_e_exemplo_trazem_todas_as_variaveis():
+    nomes = {Settings.nome_da_variavel(campo) for campo in Settings.model_fields}
+    nomes |= {"AGNO_TELEMETRY", "ATHENA_TEST_DATABASE_URL"}
+
+    assert set(linhas_do_documento()) == nomes
+    assert set(exemplo()) == nomes - {"AWS_PROFILE"}
+    assert all(len(c) == 5 and all(c) for c in linhas_do_documento().values())
+
+
+def test_documento_marca_as_obrigatorias_de_cada_servico():
+    linhas = linhas_do_documento()
+    exigidas = {"ATHENA_AMBIENTE", "ATHENA_DATABASE_URL"}
+    for papel, campos in OBRIGATORIAS_PRODUCAO.items():
+        for nome in map(Settings.nome_da_variavel, campos):
+            exigidas.add(nome)
+            assert papel in linhas[nome][1], (papel, nome)
+
+    assert {nome for nome, colunas in linhas.items() if colunas[2] == "Sim"} == exigidas
+
+
+def test_exemplo_nao_traz_valor_de_segredo():
+    segredos = {
+        Settings.nome_da_variavel(campo)
+        for campo, info in Settings.model_fields.items()
+        if not info.repr and campo != "database_url"
+    }
+
+    assert "ATHENA_SMTP_SENHA" in segredos
+    assert [nome for nome in segredos if exemplo()[nome].strip()] == []
