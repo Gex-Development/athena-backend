@@ -3,6 +3,7 @@ import logging
 from agno.db.postgres import PostgresDb
 from agno.os import AgentOS
 from agno.os.authz import Authorization
+from agno.os.config import CORSConfig
 
 from athena.api.app import app as base_app
 from athena.config.settings import ROTAS_PUBLICAS_AGENTOS, get_settings
@@ -21,6 +22,8 @@ def configurar_logs(nivel: str) -> None:
 def criar_agent_os() -> AgentOS:
     settings = get_settings()
     configurar_logs(settings.log_level)
+    if settings.papel != "api":
+        raise RuntimeError("A API só sobe com ATHENA_PAPEL=api")
     autorizacao: Authorization | bool = False
     if settings.producao:
         autorizacao = Authorization(
@@ -35,6 +38,7 @@ def criar_agent_os() -> AgentOS:
         base_app=base_app,
         on_route_conflict="preserve_base_app",
         authorization=autorizacao,
+        cors=CORSConfig(origins=settings.origens, merge_base_app=False),
     )
 
 
