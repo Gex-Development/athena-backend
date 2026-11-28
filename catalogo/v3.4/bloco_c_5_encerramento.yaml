@@ -1,0 +1,36 @@
+- codigo: C5
+  bloco: C_fechamento
+  tipo: choice
+  instrucao: Read the WHOLE case (all conversations and the case timeline). The customer got money back (refund
+    or payment dispute). Why did we lose this customer? Choose the main cause.
+  criterios:
+    problema_real: Real problem not solved.
+    irredutivel: Customer would not accept anything.
+    oferta_fraca: Offer was too weak.
+    ofertou_tarde: Offer came late.
+    outro: Other.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - por_que_perdeu
+- codigo: C13
+  bloco: C_fechamento
+  tipo: score
+  instrucao: Read the WHOLE case (all conversations and the case timeline). How satisfied does the customer seem
+    at the end?
+  criterios:
+  - very unhappy
+  - unhappy
+  - neutral
+  - satisfied
+  - very satisfied
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - como_termina
