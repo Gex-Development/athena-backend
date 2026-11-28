@@ -77,9 +77,8 @@ def trocar_codigo(settings: Settings, codigo: str) -> dict:
 
 def emitir_sessao(settings: Settings, email: str, nome: str) -> str:
     agora = datetime.now(UTC)
-    papel = "admin" if email in settings.emails_admin else "analista"
     privada, _ = chaves(settings)
-    claims = {"sub": email, "nome": nome, "papel": papel, "iat": agora}
+    claims = {"sub": email, "nome": nome, "iat": agora}
     claims["exp"] = agora + timedelta(days=settings.sessao_dias)
     return jwt.encode(claims, privada, algorithm="RS256")
 
@@ -104,7 +103,7 @@ def usuario_atual(
         id=claims["sub"],
         nome=nome,
         email=claims["sub"],
-        papel=claims["papel"],
+        papel="admin" if claims["sub"] in settings.emails_admin else "analista",
         nomeAssinatura=nome.split(" ")[0],
     )
 
