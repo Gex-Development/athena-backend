@@ -3,7 +3,7 @@
 Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca no repositório. O `.env.example` traz todos os nomes. Um teste confere este documento e o `.env.example` contra o código.
 
 - **Obrigatória:** fora do ambiente `local`, o serviço recusa subir sem ela.
-- **`ATHENA_AMBIENTE=producao` vem antes de tudo.** A imagem Docker já sobe assim. Em `local`, que é o padrão fora dela, nenhuma outra variável é conferida, a autorização do AgentOS fica desligada e o cookie de sessão sai sem `Secure`.
+- **`ATHENA_AMBIENTE=producao` vem antes de tudo.** Sem ela o padrão é `local`: nenhuma outra variável é conferida, a autorização do AgentOS fica desligada e o cookie de sessão sai sem `Secure`.
 - **Dono:** quem cria o valor e responde pela troca.
 
 ## Serviço e banco
@@ -53,15 +53,15 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 
 ## Lake
 
-Por enquanto, só o comando de saúde consulta o lake. As ferramentas do agente vêm depois.
+Reservadas: nenhum código consulta o lake ainda. Passam a valer com as ferramentas do lake e o comando de saúde.
 
 | Variável | Função | Serviço | Obrigatória | Dono | Origem |
 |---|---|---|---|---|---|
-| `AWS_REGION` | Região do lake | api, worker | Padrão `us-east-1` | Dados | AWS |
-| `AWS_ACCESS_KEY_ID` | Usuário só de leitura | api, worker | Quando a credencial existir | Dados | AWS IAM |
-| `AWS_SECRET_ACCESS_KEY` | Usuário só de leitura | api, worker | Quando a credencial existir | Dados | AWS IAM |
-| `ATHENA_WORKGROUP` | Workgroup das consultas | api, worker | Quando a credencial existir | Dados | Amazon Athena |
-| `ATHENA_OUTPUT` | Bucket dos resultados | api, worker | Quando a credencial existir | Dados | S3 |
+| `AWS_REGION` | Região do lake | reservada | Padrão `us-east-1` | Dados | AWS |
+| `AWS_ACCESS_KEY_ID` | Usuário só de leitura | reservada | Quando a credencial existir | Dados | AWS IAM |
+| `AWS_SECRET_ACCESS_KEY` | Usuário só de leitura | reservada | Quando a credencial existir | Dados | AWS IAM |
+| `ATHENA_WORKGROUP` | Workgroup das consultas | reservada | Quando a credencial existir | Dados | Amazon Athena |
+| `ATHENA_OUTPUT` | Bucket dos resultados | reservada | Quando a credencial existir | Dados | S3 |
 | `AWS_PROFILE` | Proibida fora do ambiente local | nenhum | Não | Dados | Máquina local |
 
 ## Fora da V2

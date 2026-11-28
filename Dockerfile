@@ -2,8 +2,7 @@ FROM agnohq/python:3.14
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app \
-    AGNO_TELEMETRY=false \
-    ATHENA_AMBIENTE=producao
+    AGNO_TELEMETRY=false
 
 WORKDIR /app
 

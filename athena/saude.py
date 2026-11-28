@@ -7,6 +7,7 @@ import boto3
 import httpx
 from botocore.config import Config
 from botocore.exceptions import ClientError
+from pydantic import ValidationError
 from sqlalchemy import create_engine, text
 
 from athena.config.settings import Settings, get_settings
@@ -14,6 +15,7 @@ from athena.config.settings import Settings, get_settings
 URL_DECISOES = "https://openrouter.ai/api/alpha/decisions"
 MODELO_JEV = "typesafe/jev-1.13"
 PROVEDOR_ZDR = {"zdr": True, "data_collection": "deny", "allow_fallbacks": False}
+PERGUNTA = {"type": "noul", "instructions": "Test?", "criteria": {"true": "yes", "false": "no"}}
 ESPERA_LAKE = 30
 
 
@@ -30,18 +32,18 @@ def testar_postgres(settings: Settings) -> str:
     try:
         with motor.connect() as conexao:
             vetor = conexao.execute(
-                text("SELECT count(*) FROM pg_available_extensions WHERE name = 'vector'")
+                text("SELECT count(*) FROM pg_extension WHERE extname = 'vector'")
             ).scalar_one()
     finally:
         motor.dispose()
     if not vetor:
-        raise Reprovado("PgVector não está disponível")
-    return "conectado, PgVector disponível"
+        raise Reprovado("PgVector não está instalado no banco")
+    return "conectado, PgVector instalado"
 
 
 def testar_chatwoot(settings: Settings, cliente: httpx.Client | None = None) -> str:
-    if not settings.chatwoot_api_token or not settings.chatwoot_api_url:
-        raise Pendente("falta ATHENA_CHATWOOT_API_TOKEN ou ATHENA_CHATWOOT_API_URL")
+    if not all((settings.chatwoot_api_token, settings.chatwoot_api_url, settings.chatwoot_conta)):
+        raise Pendente("falta o token, a URL ou a conta do Chatwoot")
     url = f"{settings.chatwoot_api_url.rstrip('/')}/api/v1/profile"
     resposta = (cliente or httpx).get(
         url, headers={"api_access_token": settings.chatwoot_api_token}, timeout=20
@@ -69,13 +71,7 @@ def testar_openrouter(settings: Settings, cliente: httpx.Client | None = None) -
             "model": MODELO_JEV,
             "provider": PROVEDOR_ZDR,
             "state": "Health check.",
-            "questions": {
-                "saude": {
-                    "type": "noul",
-                    "instructions": "Is this text a health check?",
-                    "criteria": {"true": "yes", "false": "no"},
-                }
-            },
+            "questions": {"saude": PERGUNTA},
         },
         timeout=60,
     )
@@ -120,7 +116,7 @@ TESTES: dict[str, Callable[[Settings], str]] = {
 
 
 def explicar(falha: Exception) -> str:
-    if isinstance(falha, Reprovado):
+    if isinstance(falha, (Pendente, Reprovado)):
         return str(falha)
     if isinstance(falha, httpx.HTTPStatusError):
         return f"HTTP {falha.response.status_code}"
@@ -134,13 +130,22 @@ def rodar(settings: Settings) -> bool:
     for nome, testar in TESTES.items():
         try:
             estado, detalhe = "ok", testar(settings)
-        except Pendente as falta:
-            estado, detalhe, tudo_certo = "PENDENTE", str(falta), False
         except Exception as falha:
-            estado, detalhe, tudo_certo = "FALHOU", explicar(falha), False
+            estado = "PENDENTE" if isinstance(falha, Pendente) else "FALHOU"
+            detalhe, tudo_certo = explicar(falha), False
         print(f"{nome:<11} {estado:<9} {detalhe}")
     return tudo_certo
 
 
+def principal() -> int:
+    try:
+        settings = get_settings()
+    except ValidationError as falha:
+        for erro in falha.errors(include_input=False, include_url=False):
+            print(f"{'config':<11} {'PENDENTE':<9} {erro['msg']}")
+        return 1
+    return 0 if rodar(settings) else 1
+
+
 if __name__ == "__main__":
-    sys.exit(0 if rodar(get_settings()) else 1)
+    sys.exit(principal())

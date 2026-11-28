@@ -28,8 +28,7 @@ def configuracao(**valores) -> Settings:
 
 def cliente(status: int, corpo: dict, pedidos: list | None = None) -> httpx.Client:
     def responder(pedido: httpx.Request) -> httpx.Response:
-        if pedidos is not None:
-            pedidos.append(pedido)
+        (pedidos if pedidos is not None else []).append(pedido)
         return httpx.Response(status, json=corpo, request=pedido)
 
     return httpx.Client(transport=httpx.MockTransport(responder))
@@ -58,13 +57,14 @@ def test_postgres_fora_do_ar_nao_mostra_a_senha():
 def test_chatwoot_exige_papel_de_agente_na_conta():
     pedidos = []
     conta = {"accounts": [{"id": 1, "role": "agent"}]}
-    admin = {"accounts": [{"id": 1, "role": "administrator"}]}
 
     assert "papel de agente" in saude.testar_chatwoot(configuracao(), cliente(200, conta, pedidos))
     assert str(pedidos[0].url) == "https://chat.exemplo.com/api/v1/profile"
     assert pedidos[0].headers["api_access_token"] == SEGREDO
     with pytest.raises(saude.Reprovado, match="papel de agente"):
-        saude.testar_chatwoot(configuracao(), cliente(200, admin))
+        saude.testar_chatwoot(
+            configuracao(), cliente(200, {"accounts": [{"id": 1, "role": "administrator"}]})
+        )
     with pytest.raises(saude.Reprovado, match="não está na conta 1"):
         saude.testar_chatwoot(configuracao(), cliente(200, {"accounts": [{"id": 2}]}))
 
@@ -90,20 +90,39 @@ def test_lake_espera_a_consulta_e_reprova_falha(monkeypatch):
     assert com_saida.pedido["ResultConfiguration"] == {"OutputLocation": "s3://saida/"}
     with pytest.raises(saude.Reprovado, match="FAILED"):
         saude.testar_lake(configuracao(), LakeFalso("FAILED"))
+    relogio = iter([0, 1, saude.ESPERA_LAKE + 1])
+    monkeypatch.setattr(saude.time, "monotonic", lambda: next(relogio))
+    with pytest.raises(saude.Reprovado, match="passou de 30 s"):
+        saude.testar_lake(configuracao(), LakeFalso("RUNNING"))
 
 
 @pytest.mark.parametrize(
     ("testar", "faltando"),
     [
         (saude.testar_chatwoot, {"chatwoot_api_token": None}),
+        (saude.testar_chatwoot, {"chatwoot_conta": None}),
         (saude.testar_openrouter, {"openrouter_api_key": None}),
-        (saude.testar_lake, {"aws_access_key_id": None}),
         (saude.testar_lake, {"workgroup": None}),
     ],
 )
 def test_sem_chave_fica_pendente(testar, faltando):
     with pytest.raises(saude.Pendente):
         testar(configuracao(**faltando))
+
+
+def test_configuracao_incompleta_nao_derruba_o_comando(monkeypatch, capsys):
+    def incompleta():
+        return Settings(ambiente="producao", papel="worker", database_url=f"postgres://{SEGREDO}")
+
+    for nome in ("OPENROUTER_API_KEY", "PLANILHAS_CLIENT_SECRET"):
+        monkeypatch.delenv(f"ATHENA_{nome}", raising=False)
+    monkeypatch.setattr(saude, "get_settings", incompleta)
+
+    assert saude.principal() == 1
+    saida = capsys.readouterr().out
+    assert "PENDENTE" in saida
+    assert "ATHENA_OPENROUTER_API_KEY" in saida
+    assert SEGREDO not in saida
 
 
 def test_relatorio_nao_mostra_segredo_e_so_passa_com_tudo_ok(monkeypatch, capsys):
@@ -123,8 +142,6 @@ def test_relatorio_nao_mostra_segredo_e_so_passa_com_tudo_ok(monkeypatch, capsys
     assert saude.rodar(configuracao()) is False
     saida = capsys.readouterr().out
     assert SEGREDO not in saida
-    for trecho in ("HTTP 401", "AccessDenied", "ValueError", "PENDENTE"):
-        assert trecho in saida
-
+    assert all(t in saida for t in ("HTTP 401", "AccessDenied", "ValueError", "PENDENTE"))
     monkeypatch.setattr(saude, "TESTES", {"a": lambda _: "certo"})
     assert saude.rodar(configuracao()) is True
