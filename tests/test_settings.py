@@ -1,0 +1,95 @@
+import base64
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from athena.config import settings as modulo_settings
+from athena.config.settings import OBRIGATORIAS_PRODUCAO, Settings
+from athena.main import criar_agent_os
+
+COMPLETO = {
+    "ambiente": "producao",
+    "database_url": "postgresql://u:s@h/db",
+    "chatwoot_conta": 1,
+    "integrations_key": base64.b64encode(b"k" * 32).decode(),
+}
+
+
+def completo(papel: str) -> dict:
+    valores = {campo: "valor-de-teste" for campo in OBRIGATORIAS_PRODUCAO[papel]}
+    return valores | COMPLETO | {"papel": papel}
+
+
+@pytest.fixture(autouse=True)
+def sem_ambiente(monkeypatch):
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    for campo in Settings.model_fields:
+        monkeypatch.delenv(Settings.nome_da_variavel(campo), raising=False)
+    yield
+
+
+@pytest.mark.parametrize("papel", ["api", "worker"])
+def test_cada_papel_exige_so_as_proprias_variaveis(papel):
+    assert Settings(**completo(papel)).papel == papel
+    for campo in OBRIGATORIAS_PRODUCAO[papel]:
+        valores = completo(papel) | {campo: None}
+        with pytest.raises(ValidationError, match=Settings.nome_da_variavel(campo)):
+            Settings(**valores)
+
+
+def test_worker_nao_recebe_chaves_de_login():
+    assert not {"jwt_chave_privada", "google_client_secret", "smtp_senha"} & set(
+        OBRIGATORIAS_PRODUCAO["worker"]
+    )
+
+
+def test_aws_profile_so_no_ambiente_local(monkeypatch):
+    monkeypatch.setenv("AWS_PROFILE", "default")
+
+    with pytest.raises(ValidationError, match="AWS_PROFILE"):
+        Settings(**completo("worker"))
+    assert Settings(database_url="postgresql://u:s@h/db").aws_profile == "default"
+
+
+def test_chave_de_integracoes_invalida_nao_aparece_no_erro():
+    with pytest.raises(ValidationError) as falha:
+        Settings(database_url="postgresql://u:senha-do-banco@h/db", integrations_key="chave-curta")
+
+    assert "32 bytes" in str(falha.value)
+    assert "chave-curta" not in str(falha.value)
+    assert "senha-do-banco" not in str(falha.value)
+
+
+def test_segredos_fora_do_repr():
+    texto = repr(Settings(**completo("api") | {"openrouter_api_key": "chave-secreta"}))
+
+    assert "chave-secreta" not in texto
+    assert "u:s@h" not in texto
+
+
+def test_cors_aceita_so_as_origens_permitidas(monkeypatch):
+    monkeypatch.setenv("ATHENA_DATABASE_URL", "postgresql://u:s@h/db")
+    monkeypatch.setenv("ATHENA_ORIGENS_PERMITIDAS", "https://athena.exemplo.com/")
+    modulo_settings.get_settings.cache_clear()
+    cliente = TestClient(criar_agent_os().get_app())
+
+    def origem_aceita(origem: str) -> bool:
+        pedido = {"Origin": origem, "Access-Control-Request-Method": "GET"}
+        resposta = cliente.options("/health", headers=pedido)
+        return resposta.headers.get("access-control-allow-origin") == origem
+
+    aceitas = [origem_aceita("https://athena.exemplo.com"), origem_aceita("https://os.agno.com")]
+    modulo_settings.get_settings.cache_clear()
+
+    assert aceitas == [True, False]
+
+
+def test_api_nao_sobe_com_papel_de_worker(monkeypatch):
+    monkeypatch.setenv("ATHENA_DATABASE_URL", "postgresql://u:s@h/db")
+    monkeypatch.setenv("ATHENA_PAPEL", "worker")
+    modulo_settings.get_settings.cache_clear()
+
+    with pytest.raises(RuntimeError, match="ATHENA_PAPEL=api"):
+        criar_agent_os()
+    modulo_settings.get_settings.cache_clear()

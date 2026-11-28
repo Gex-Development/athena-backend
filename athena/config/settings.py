@@ -1,28 +1,56 @@
+import base64
+import binascii
 from functools import cache
+from typing import Annotated, Literal
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROTAS_PUBLICAS_AGENTOS = ["/", "/health", "/info", "/v1/*"]
-OBRIGATORIAS_PRODUCAO = (
-    "jwt_chave_publica",
-    "jwt_chave_privada",
-    "google_client_id",
-    "google_client_secret",
+OBRIGATORIAS_COMUNS = (
+    "chatwoot_api_url",
+    "chatwoot_conta",
+    "openrouter_api_key",
+    "integrations_key",
+    "planilhas_client_id",
+    "planilhas_client_secret",
 )
+OBRIGATORIAS_PRODUCAO = {
+    "api": (
+        "jwt_chave_publica",
+        "jwt_chave_privada",
+        "google_client_id",
+        "google_client_secret",
+        "smtp_usuario",
+        "smtp_senha",
+        *OBRIGATORIAS_COMUNS,
+    ),
+    "worker": OBRIGATORIAS_COMUNS,
+}
+
+Segredo = Annotated[str | None, Field(repr=False)]
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="ATHENA_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="ATHENA_",
+        env_file=".env",
+        env_ignore_empty=True,
+        extra="ignore",
+        hide_input_in_errors=True,
+        populate_by_name=True,
+    )
 
+    papel: Literal["api", "worker"] = "api"
     ambiente: str = "local"
     log_level: str = "INFO"
-    database_url: str
+    database_url: Annotated[str, Field(repr=False)]
     jwt_chave_publica: str | None = None
-    jwt_chave_privada: str | None = None
+    jwt_chave_privada: Segredo = None
     google_client_id: str | None = None
-    google_client_secret: str | None = None
+    google_client_secret: Segredo = None
     url_publica: str = "http://localhost:5173"
+    origens_permitidas: str = ""
     dominios_permitidos: str = "gexcorp.com.br,institutoexperience.com.br"
     admins: str = ""
     sessao_dias: int = 30
@@ -30,14 +58,46 @@ class Settings(BaseSettings):
     smtp_host: str = "mail.gexcorp.com.br"
     smtp_porta: int = 465
     smtp_usuario: str | None = None
-    smtp_senha: str | None = None
+    smtp_senha: Segredo = None
     magic_link_minutos: int = 15
     magic_link_limite: int = 3
+    chatwoot_api_url: str | None = None
+    chatwoot_conta: int | None = None
+    chatwoot_api_token: Segredo = None
+    chatwoot_webhook_secret: Segredo = None
+    openrouter_api_key: Segredo = None
+    integrations_key: Segredo = None
+    planilhas_client_id: str | None = None
+    planilhas_client_secret: Segredo = None
+    workgroup: str | None = None
+    output: str | None = None
+    aws_region: str = Field(default="us-east-1", validation_alias="AWS_REGION")
+    aws_access_key_id: Segredo = Field(default=None, validation_alias="AWS_ACCESS_KEY_ID")
+    aws_secret_access_key: Segredo = Field(default=None, validation_alias="AWS_SECRET_ACCESS_KEY")
+    aws_profile: str | None = Field(default=None, validation_alias="AWS_PROFILE")
+
+    @classmethod
+    def nome_da_variavel(cls, campo: str) -> str:
+        alias = cls.model_fields[campo].validation_alias
+        return alias if isinstance(alias, str) else f"ATHENA_{campo.upper()}"
 
     @field_validator("jwt_chave_publica", "jwt_chave_privada")
     @classmethod
     def restaurar_quebras_de_linha(cls, valor: str | None) -> str | None:
         return valor.replace("\\n", "\n") if valor else valor
+
+    @field_validator("integrations_key")
+    @classmethod
+    def exigir_chave_de_32_bytes(cls, valor: str | None) -> str | None:
+        if valor is None:
+            return valor
+        try:
+            tamanho = len(base64.b64decode(valor, validate=True))
+        except binascii.Error, ValueError:
+            tamanho = 0
+        if tamanho != 32:
+            raise ValueError("ATHENA_INTEGRATIONS_KEY precisa ter 32 bytes em base64")
+        return valor
 
     @property
     def dominios(self) -> set[str]:
@@ -46,6 +106,11 @@ class Settings(BaseSettings):
     @property
     def emails_admin(self) -> set[str]:
         return {e.strip().lower() for e in self.admins.split(",") if e.strip()}
+
+    @property
+    def origens(self) -> list[str]:
+        lista = self.origens_permitidas or self.url_publica
+        return [o.strip().rstrip("/") for o in lista.split(",") if o.strip()]
 
     @field_validator("database_url")
     @classmethod
@@ -60,15 +125,18 @@ class Settings(BaseSettings):
         return self.ambiente != "local"
 
     @model_validator(mode="after")
-    def exigir_chave_fora_do_local(self) -> Settings:
-        if self.producao:
-            faltando = [
-                f"ATHENA_{nome.upper()}"
-                for nome in OBRIGATORIAS_PRODUCAO
-                if not getattr(self, nome)
-            ]
-            if faltando:
-                raise ValueError(f"Obrigatórias fora do ambiente local: {', '.join(faltando)}")
+    def conferir_fora_do_local(self) -> Settings:
+        if not self.producao:
+            return self
+        if self.aws_profile:
+            raise ValueError("AWS_PROFILE não é aceito fora do ambiente local")
+        faltando = [
+            self.nome_da_variavel(campo)
+            for campo in OBRIGATORIAS_PRODUCAO[self.papel]
+            if not getattr(self, campo)
+        ]
+        if faltando:
+            raise ValueError(f"Obrigatórias fora do ambiente local: {', '.join(faltando)}")
         return self
 
 

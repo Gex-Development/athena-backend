@@ -1,3 +1,5 @@
+import base64
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -10,11 +12,13 @@ from athena.main import criar_agent_os
 @pytest.fixture
 def producao(monkeypatch):
     privada, publica = auth.chaves_locais()
+    for campo in modulo_settings.OBRIGATORIAS_PRODUCAO["api"]:
+        monkeypatch.setenv(Settings.nome_da_variavel(campo), "valor-de-teste")
     monkeypatch.setenv("ATHENA_AMBIENTE", "producao")
+    monkeypatch.setenv("ATHENA_CHATWOOT_CONTA", "1")
+    monkeypatch.setenv("ATHENA_INTEGRATIONS_KEY", base64.b64encode(b"k" * 32).decode())
     monkeypatch.setenv("ATHENA_JWT_CHAVE_PRIVADA", privada.replace("\n", "\\n"))
     monkeypatch.setenv("ATHENA_JWT_CHAVE_PUBLICA", publica.replace("\n", "\\n"))
-    monkeypatch.setenv("ATHENA_GOOGLE_CLIENT_ID", "cliente-teste")
-    monkeypatch.setenv("ATHENA_GOOGLE_CLIENT_SECRET", "segredo-teste")
     modulo_settings.get_settings.cache_clear()
     yield
     modulo_settings.get_settings.cache_clear()
@@ -24,14 +28,6 @@ def test_database_url_ganha_driver_psycopg():
     settings = Settings(database_url="postgresql://u:s@host:5432/db")
 
     assert settings.database_url == "postgresql+psycopg://u:s@host:5432/db"
-
-
-def test_producao_sem_chaves_nao_sobe(monkeypatch):
-    for nome in modulo_settings.OBRIGATORIAS_PRODUCAO:
-        monkeypatch.delenv(f"ATHENA_{nome.upper()}", raising=False)
-
-    with pytest.raises(ValueError, match="ATHENA_GOOGLE_CLIENT_SECRET"):
-        Settings(ambiente="producao", database_url="postgresql://u:s@h/db")
 
 
 def test_chave_com_barra_n_vira_quebra_de_linha(producao):
