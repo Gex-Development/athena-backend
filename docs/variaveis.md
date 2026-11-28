@@ -1,0 +1,69 @@
+# Variáveis de ambiente
+
+Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca no repositório. O `.env.example` traz todos os nomes. Um teste confere este documento e o `.env.example` contra o código.
+
+- **Obrigatória:** fora do ambiente `local`, o serviço recusa subir sem ela.
+- **`ATHENA_AMBIENTE=producao` vem antes de tudo.** A imagem Docker já sobe assim. Em `local`, que é o padrão fora dela, nenhuma outra variável é conferida, a autorização do AgentOS fica desligada e o cookie de sessão sai sem `Secure`.
+- **Dono:** quem cria o valor e responde pela troca.
+
+## Serviço e banco
+
+| Variável | Função | Serviço | Obrigatória | Dono | Origem |
+|---|---|---|---|---|---|
+| `ATHENA_PAPEL` | `api` ou `worker`; define o que é obrigatório | api, worker | Padrão `api` | Backend | Dokploy |
+| `ATHENA_AMBIENTE` | `local` ou `producao` | api, worker | Sim | Backend | Dokploy |
+| `ATHENA_LOG_LEVEL` | Nível de log | api, worker | Não | Backend | Dokploy |
+| `ATHENA_DATABASE_URL` | Postgres com PgVector | api, worker | Sim | Backend | Serviço `athena-db` no Dokploy |
+| `AGNO_TELEMETRY` | Desliga a telemetria do Agno | api, worker | Não | Backend | Dockerfile e Dokploy |
+| `ATHENA_EVENTOS_RETENCAO_DIAS` | Dias de guarda dos eventos; o expurgo existe e ainda não está agendado | reservada | Padrão 180 | Backend | Código |
+| `ATHENA_TEST_DATABASE_URL` | Banco descartável dos testes | dev, CI | Não | Backend | Máquina local e CI |
+
+## Login e sessão
+
+| Variável | Função | Serviço | Obrigatória | Dono | Origem |
+|---|---|---|---|---|---|
+| `ATHENA_JWT_CHAVE_PUBLICA` | Confere a sessão | api | Sim | Backend | Par RS256 gerado pelo Backend |
+| `ATHENA_JWT_CHAVE_PRIVADA` | Assina a sessão | api | Sim | Backend | Par RS256 gerado pelo Backend |
+| `ATHENA_GOOGLE_CLIENT_ID` | Login com Google | api | Sim | Backend | Google Cloud, cliente da Athena V2 |
+| `ATHENA_GOOGLE_CLIENT_SECRET` | Login com Google | api | Sim | Backend | Google Cloud, cliente da Athena V2 |
+| `ATHENA_URL_PUBLICA` | Endereço da Athena | api | Sim | Backend | DNS |
+| `ATHENA_ORIGENS_PERMITIDAS` | Sites que chamam a API; no local, vazio usa `ATHENA_URL_PUBLICA` | api | Sim | Backend | Dokploy |
+| `ATHENA_DOMINIOS_PERMITIDOS` | Domínios de e-mail que entram | api | Padrão GEX | Backend | Dokploy |
+| `ATHENA_ADMINS` | E-mails com papel de admin | api | Não | Backend | Dokploy |
+| `ATHENA_SESSAO_DIAS` | Duração da sessão | api | Padrão 30 | Backend | Código |
+| `ATHENA_SMTP_HOST` | Servidor do Magic Link | api | Padrão GEX | Backend | WHM |
+| `ATHENA_SMTP_PORTA` | 587 em produção | api | Padrão 465 | Backend | WHM |
+| `ATHENA_SMTP_USUARIO` | Conta de envio | api | Sim | Backend | WHM |
+| `ATHENA_SMTP_SENHA` | Senha da conta de envio | api | Sim | Backend | WHM |
+| `ATHENA_MAGIC_LINK_MINUTOS` | Validade do link | api | Padrão 15 | Backend | Código |
+| `ATHENA_MAGIC_LINK_LIMITE` | Pedidos por 15 minutos | api | Padrão 3 | Backend | Código |
+
+## Integrações
+
+| Variável | Função | Serviço | Obrigatória | Dono | Origem |
+|---|---|---|---|---|---|
+| `ATHENA_CHATWOOT_API_URL` | Endereço do Chatwoot | api, worker | Sim | Backend | Chatwoot |
+| `ATHENA_CHATWOOT_CONTA` | Número da conta | api, worker | Sim | Backend | Chatwoot |
+| `ATHENA_CHATWOOT_API_TOKEN` | Acesso do usuário do agente, com papel de agente | api, worker | Quando o token existir | Backend | Perfil do usuário no Chatwoot |
+| `ATHENA_CHATWOOT_WEBHOOK_SECRET` | Confere a assinatura do webhook | api | Quando o webhook existir | Backend | Gerado pelo Chatwoot |
+| `ATHENA_OPENROUTER_API_KEY` | Modelos de IA, com ZDR exigido por requisição | api, worker | Sim | Backend | OpenRouter |
+| `ATHENA_INTEGRATIONS_KEY` | Cifra credenciais no banco; 32 bytes em base64 | api, worker | Sim | Backend | Gerada pelo Backend |
+| `ATHENA_PLANILHAS_CLIENT_ID` | Leitura das planilhas | api, worker | Sim | Backend | Google Cloud, cliente das planilhas |
+| `ATHENA_PLANILHAS_CLIENT_SECRET` | Leitura das planilhas | api, worker | Sim | Backend | Google Cloud, cliente das planilhas |
+
+## Lake
+
+Reservadas: por enquanto, só o comando de saúde consulta o lake. As ferramentas do agente vêm depois.
+
+| Variável | Função | Serviço | Obrigatória | Dono | Origem |
+|---|---|---|---|---|---|
+| `AWS_REGION` | Região do lake | reservada | Padrão `us-east-1` | Dados | AWS |
+| `AWS_ACCESS_KEY_ID` | Usuário só de leitura | reservada | Quando a credencial existir | Dados | AWS IAM |
+| `AWS_SECRET_ACCESS_KEY` | Usuário só de leitura | reservada | Quando a credencial existir | Dados | AWS IAM |
+| `ATHENA_WORKGROUP` | Workgroup das consultas | reservada | Quando a credencial existir | Dados | Amazon Athena |
+| `ATHENA_OUTPUT` | Bucket dos resultados | reservada | Quando a credencial existir | Dados | S3 |
+| `AWS_PROFILE` | Proibida fora do ambiente local | nenhum | Não | Dados | Máquina local |
+
+## Fora da V2
+
+`APPWRITE_*`, `VAPID_*`, `TRACK17_API_KEY`, MySQL de pedidos, Postgres do Chatwoot e modelos de IA. Os modelos são configuração do painel. O `athena-front` não usa variável de ambiente.

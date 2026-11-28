@@ -23,7 +23,7 @@ A API sobe em `http://127.0.0.1:8000`. `GET /health` responde `{"status":"ok"}`.
 
 ## Produção
 
-Roda no Dokploy a partir do `Dockerfile`. Variáveis obrigatórias: `ATHENA_DATABASE_URL` e, fora do ambiente `local`, `ATHENA_JWT_CHAVE_PUBLICA` (chave RS256 que o AgentOS usa para proteger as rotas dele). As rotas `/v1/*` usam o login da Athena. O comando `chill` deixa o container parado, para o worker enquanto ele não tem processo próprio.
+Roda no Dokploy a partir do `Dockerfile`. As variáveis, com dono e origem, estão em [docs/variaveis.md](docs/variaveis.md). `ATHENA_PAPEL` (`api` ou `worker`) define quais são obrigatórias, e com `ATHENA_AMBIENTE=producao` o serviço recusa subir se faltar alguma. As rotas `/v1/*` usam o login da Athena. O comando `chill` confere as variáveis e deixa o container parado, para o worker enquanto ele não tem processo próprio.
 
 ## Verificações
 
@@ -36,6 +36,10 @@ uv run pytest
 Os testes de banco só rodam com `ATHENA_TEST_DATABASE_URL` apontando para um Postgres descartável, com nome terminado em `_teste` ou `_test` (por exemplo `postgresql+psycopg://athena:athena@127.0.0.1:5432/athena_teste`). Eles apagam e recriam tabelas, e recusam qualquer outro nome. A variável pode vir do ambiente ou do `.env`.
 
 A CI roda ruff, pytest e gitleaks em toda PR para `development` e `main`.
+
+## Saúde
+
+`uv run python -m athena.saude` testa Postgres com PgVector, Chatwoot, lake e OpenRouter com ZDR, sem alterar dados e sem dado de cliente. Sai com código 0 só quando os quatro passam; chave que ainda não existe aparece como `PENDENTE`.
 
 ## Fluxo git
 
