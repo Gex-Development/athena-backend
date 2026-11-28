@@ -3,7 +3,7 @@
 Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca no repositório. O `.env.example` traz todos os nomes. Um teste confere este documento e o `.env.example` contra o código.
 
 - **Obrigatória:** fora do ambiente `local`, o serviço recusa subir sem ela.
-- **`ATHENA_AMBIENTE=producao` vem antes de tudo.** Sem ela o padrão é `local`: nenhuma outra variável é conferida, a autorização do AgentOS fica desligada e o cookie de sessão sai sem `Secure`.
+- **`ATHENA_AMBIENTE=producao` vem antes de tudo.** A imagem Docker já sobe assim. Em `local`, que é o padrão fora dela, nenhuma outra variável é conferida, a autorização do AgentOS fica desligada e o cookie de sessão sai sem `Secure`.
 - **Dono:** quem cria o valor e responde pela troca.
 
 ## Serviço e banco
