@@ -4,12 +4,20 @@ from typing import Any
 
 from athena.sensor.faixas import Tipo, margem
 
+FORA_DO_FORMATO = (AttributeError, KeyError, TypeError, ValueError)
+
 
 @dataclass(frozen=True)
 class PerguntaJev:
     tipo: Tipo
     instrucao: str
     criterios: dict[str, str] | list[str]
+
+    @property
+    def opcoes(self) -> set[str]:
+        if isinstance(self.criterios, dict):
+            return set(self.criterios)
+        return {str(nivel) for nivel in range(len(self.criterios))}
 
 
 @dataclass(frozen=True)
@@ -21,6 +29,7 @@ class Marca:
     confianca: float | None = None
     margem: float | None = None
     probabilidades: dict[str, float] | None = field(default=None, repr=False)
+    descarte: str | None = None
 
 
 def marcar_noul(codigo: str, resposta: Mapping[str, Any]) -> Marca:
@@ -39,20 +48,21 @@ def marcar_noul(codigo: str, resposta: Mapping[str, Any]) -> Marca:
 
 
 def marcar_opcao(codigo: str, pergunta: PerguntaJev, resposta: Mapping[str, Any]) -> Marca:
+    opcoes = pergunta.opcoes
     probabilidades = {str(k): float(v) for k, v in (resposta.get("probabilities") or {}).items()}
     confianca = float(resposta["confidence"])
-    if pergunta.tipo == "choice":
-        escolha = resposta["choice"]
-        conhecidas = set(pergunta.criterios)
-    else:
-        escolha = max(probabilidades, key=lambda nivel: probabilidades[nivel])
-        conhecidas = set(probabilidades)
-    if escolha not in conhecidas or not 0 <= confianca <= 1:
+    if not 0 <= confianca <= 1 or not all(0 <= p <= 1 for p in probabilidades.values()):
+        raise ValueError
+    lider = max(probabilidades, key=lambda opcao: probabilidades[opcao], default=None)
+    escolha = resposta["choice"] if pergunta.tipo == "choice" else lider
+    if escolha not in opcoes or not set(probabilidades) <= opcoes:
+        raise ValueError
+    if lider is not None and probabilidades.get(escolha) != probabilidades[lider]:
         raise ValueError
     return Marca(
         codigo,
         pergunta.tipo,
-        str(escolha),
+        escolha,
         None,
         confianca,
         margem(probabilidades),
@@ -61,11 +71,13 @@ def marcar_opcao(codigo: str, pergunta: PerguntaJev, resposta: Mapping[str, Any]
 
 
 def marcar(codigo: str, pergunta: PerguntaJev, resposta: Any) -> Marca:
+    if resposta is None:
+        return Marca(codigo, pergunta.tipo, descarte="ausente")
     try:
         if resposta.get("type", pergunta.tipo) != pergunta.tipo:
             raise ValueError
         if pergunta.tipo == "noul":
             return marcar_noul(codigo, resposta)
         return marcar_opcao(codigo, pergunta, resposta)
-    except AttributeError, KeyError, TypeError, ValueError:
-        return Marca(codigo, pergunta.tipo)
+    except FORA_DO_FORMATO as falha:
+        return Marca(codigo, pergunta.tipo, descarte=type(falha).__name__)
