@@ -56,6 +56,7 @@ def test_link_entra_uma_vez_so_e_cria_sessao(cliente, enviados):
     )
     assert entrada.headers["location"] == "http://localhost:5173/"
     assert auth.COOKIE_SESSAO in entrada.cookies
+    assert "Max-Age=2592000" in entrada.headers["set-cookie"]
     assert cliente.get("/v1/me").json()["email"] == "maria@gexcorp.com.br"
     de_novo = cliente.get(
         f"/v1/auth/magic-link/entrar?token={token_do(link)}", follow_redirects=False

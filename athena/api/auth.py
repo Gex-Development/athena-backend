@@ -104,7 +104,7 @@ def usuario_atual(
         id=claims["sub"],
         nome=nome,
         email=claims["sub"],
-        papel=claims["papel"],
+        papel="admin" if claims["sub"] in settings.emails_admin else "analista",
         nomeAssinatura=nome.split(" ")[0],
     )
 
