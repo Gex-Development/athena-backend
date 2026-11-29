@@ -40,7 +40,7 @@ MARCAS_PARA_ACUSAR = 3
 
 @dataclass(frozen=True)
 class Problema:
-    codigo: Literal["formato"]
+    codigo: Literal["formato", "prazo", "numero", "identificador", "oferta", "checagem"]
     detalhe: str = field(repr=False)
 
 

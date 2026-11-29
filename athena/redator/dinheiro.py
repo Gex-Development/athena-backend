@@ -19,6 +19,7 @@ from athena.redator.promessa import (
 
 MENOR_VALOR_SOLTO = 10
 CENTAVO = Decimal("0.01")
+MAIOR_VALOR = Decimal("1e12")
 LETRAS_ATE_O_PAGAMENTO = 60
 LETRAS_ATE_O_PERCENTUAL = 200
 LETRAS_DA_CITACAO = 300
@@ -80,9 +81,16 @@ class Valores:
     do_frete: frozenset[Decimal] = field(default=frozenset(), repr=False)
     quantidades: frozenset[Decimal] = field(default=frozenset(), repr=False)
 
+    @property
+    def conhecidos(self) -> frozenset[Decimal]:
+        do_caso = self.dos_pedidos | self.do_caso | self.do_cliente | self.do_frete
+        if not self.oferta:
+            return do_caso
+        return do_caso | {em_centavos(self.oferta.valor_usd), em_centavos(self.oferta.base_usd)}
+
 
 def em_centavos(valor: Decimal) -> Decimal:
-    return valor.quantize(CENTAVO, ROUND_HALF_UP)
+    return valor.quantize(CENTAVO, ROUND_HALF_UP) if abs(valor) < MAIOR_VALOR else valor
 
 
 def frases(texto: str) -> list[str]:

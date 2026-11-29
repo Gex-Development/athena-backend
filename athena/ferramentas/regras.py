@@ -1,5 +1,6 @@
 import re
 import unicodedata
+from collections.abc import Set
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import NamedTuple
@@ -179,7 +180,9 @@ def valores_em_dolar(texto: str) -> set[Decimal | None]:
     }
 
 
-def checar_resposta(entrada: EntradaChecagem) -> SaidaChecagem:
+def checar_resposta(
+    entrada: EntradaChecagem, valores_conhecidos: Set[Decimal] = frozenset()
+) -> SaidaChecagem:
     problemas: list[str] = []
     minusculo = entrada.texto.lower()
     for termo in JARGAO_INTERNO:
@@ -188,7 +191,7 @@ def checar_resposta(entrada: EntradaChecagem) -> SaidaChecagem:
     if entrada.canal == Canal.SMS and len(entrada.texto) > LIMITE_SMS:
         problemas.append(f"SMS com {len(entrada.texto)} caracteres; o limite é {LIMITE_SMS}")
     valores = valores_em_dolar(entrada.texto)
-    permitidos: set[Decimal] = set()
+    permitidos = set(valores_conhecidos)
     if entrada.oferta:
         permitidos |= {entrada.oferta.valor_usd, entrada.oferta.base_usd}
     if entrada.ficha:
