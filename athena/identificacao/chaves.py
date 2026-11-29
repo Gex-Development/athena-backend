@@ -1,7 +1,7 @@
 import hashlib
 import re
 
-TAMANHO_DO_TELEFONE = 10
+TELEFONE_DOS_EUA = re.compile(r"1?([2-9][0-8]\d{8})", re.ASCII)
 
 
 def resumo(texto: str) -> str:
@@ -14,10 +14,8 @@ def hash_do_email(email: str | None) -> str | None:
 
 
 def digitos_do_telefone(telefone: str | None) -> str | None:
-    digitos = re.sub(r"[^0-9]", "", telefone or "")
-    if len(digitos) < TAMANHO_DO_TELEFONE or not digitos.strip("0"):
-        return None
-    return digitos[-TAMANHO_DO_TELEFONE:]
+    numero = TELEFONE_DOS_EUA.fullmatch(re.sub(r"[^0-9]", "", telefone or ""))
+    return numero[1] if numero else None
 
 
 def hash_do_telefone(telefone: str | None) -> str | None:

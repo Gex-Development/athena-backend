@@ -14,7 +14,7 @@ def test_hash_do_email_ignora_caixa_e_espacos_como_no_lake():
 
 
 @pytest.mark.parametrize("telefone", [TELEFONE, "5551234567", "15551234567"])
-def test_hash_do_telefone_usa_os_ultimos_dez_digitos(telefone):
+def test_hash_do_telefone_usa_dez_digitos_como_no_lake(telefone):
     assert hash_do_telefone(telefone) == HASH_TELEFONE
 
 
@@ -24,8 +24,20 @@ def test_chave_vazia_nao_vira_hash(vazio):
     assert hash_do_telefone(vazio) is None
 
 
-@pytest.mark.parametrize("telefone", ["0000000000", "+0 (000) 000-0000", "abc", "123-4567"])
-def test_telefone_curto_ou_so_de_zeros_nao_vira_hash(telefone):
+@pytest.mark.parametrize(
+    "telefone",
+    [
+        "0000000000",
+        "+0 (000) 000-0000",
+        "abc",
+        "123-4567",
+        "(11) 98765-4321",
+        "(21) 98765-4321",
+        "+55 11 98765-4321",
+        "+44 20 7946 0958",
+    ],
+)
+def test_telefone_que_nao_e_dos_eua_nao_vira_hash(telefone):
     assert hash_do_telefone(telefone) is None
 
 
