@@ -159,6 +159,19 @@ def test_atendimento_fora_da_leitura_nao_sobe():
             com_caixas(leitura, "62")
 
 
+def test_escrita_no_chatwoot_nasce_desligada_e_o_time_e_por_celula():
+    settings = Settings(database_url="x", chatwoot_times=" sac=3, retencao=4,")
+    assert settings.times_do_chatwoot == {"sac": 3, "retencao": 4}
+    assert (com_caixas().chatwoot_escrita, com_caixas().times_do_chatwoot) == (False, {})
+    assert exemplo()["ATHENA_CHATWOOT_ESCRITA"] == "false"
+
+
+@pytest.mark.parametrize("errados", ["48h=1", "sac", "sac=0", "sac=1,sac=2", "bko=1234567890"])
+def test_times_invalidos_nao_sobem(errados):
+    with pytest.raises(ValidationError, match="ATHENA_CHATWOOT_TIMES"):
+        Settings(database_url="x", chatwoot_times=errados)
+
+
 def test_conta_proibida_no_chatwoot_nao_sobe(monkeypatch):
     monkeypatch.setenv("ATHENA_DATABASE_URL", "postgresql://u:s@h/db")
     for conta in ("2", " 02 "):
