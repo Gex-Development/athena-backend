@@ -8,6 +8,7 @@ dependencies = [
     "agno[os,pgvector,psycopg,openai]==3.1.12",
     "alembic>=1.16",
     "boto3>=1.40",
+    "dnspython>=2.8",
     "fastapi>=0.115",
     "httpx>=0.28",
     "pydantic-settings>=2.6",
