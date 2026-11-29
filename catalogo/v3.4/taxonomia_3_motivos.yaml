@@ -1,0 +1,105 @@
+motivos:
+- codigo: acompanhamento_reembolso
+  nome: Acompanhamento de devolução/reembolso
+  definicao_pt: Só acompanha um cancelamento, devolução ou reembolso já pedido, sem motivo original visível no caso.
+  criterio_en: >-
+    The customer's FIRST message already follows up a cancellation, return or refund requested BEFORE this case
+    (elsewhere or earlier): where is my refund, send the return label or address, here is my return tracking,
+    refund came smaller (restocking fee), charged or shipped after I cancelled. Concrete signs: the first message
+    already brings a RETURN tracking number, an RMA, a return label, or refers to an earlier contact or offer
+    ("the 20% offered to me by phone", "as I told you", "I already returned it"): that is follow-up, even if it
+    also says "I want my refund". NOT this: the case starts with
+    the request itself and later follows it up (classify by that first request: its reason, or Motivo não
+    declarado) · the original reason appears anywhere in the case (use that reason) · complaints about our offer.
+  exemplos_fronteira:
+  - '"Devolvi há 3 semanas e o crédito não caiu" e nada mais no caso -> aqui.'
+  - 'Caso começa com "o remédio conflita" e depois só cobra o estorno -> Saúde.'
+  submotivos:
+  - codigo: reembolso_nao_recebido
+    nome: Reembolso não recebido
+    definicao_pt: Pergunta pelo estorno prometido ou diz que devolveu e o crédito não caiu.
+    criterio_en: Asks where the promised refund is, or says they returned it and the money has not arrived.
+  - codigo: instrucoes_devolucao
+    nome: Aguardando instruções de devolução
+    definicao_pt: Pede ou cobra endereço, etiqueta ou autorização (RMA) para devolver.
+    criterio_en: Asks for or chases the return address, label or authorization (RMA).
+  - codigo: informa_devolucao
+    nome: Informa devolução enviada
+    definicao_pt: Informa que enviou ou recusou o pacote e/ou manda o rastreio da devolução.
+    criterio_en: Reports that they shipped back or refused the package, or sends the return tracking number.
+  - codigo: reembolso_menor
+    nome: Reembolso menor que o esperado
+    definicao_pt: Recebeu reembolso menor (taxa de reestoque, parcial) e contesta a diferença.
+    criterio_en: Received a smaller refund (restocking fee, partial) and contests the difference.
+  - codigo: cancelamento_nao_respeitado
+    nome: Cancelou e foi cobrado/enviado
+    definicao_pt: Diz que cancelou e mesmo assim foi cobrado ou o pedido foi enviado.
+    criterio_en: 'Says they cancelled but were still charged or the order was still shipped. Also this: order_summary shows the refund was already done BEFORE the first message and the customer says the package arrived anyway or asks what to do with it.'
+  - codigo: outro
+    nome: Outro acompanhamento
+    definicao_pt: Acompanhamento claro que não cabe acima.
+    criterio_en: A clear follow-up that fits none of the options above.
+- codigo: entrega_pedido
+  nome: Entrega & Pedido recebido
+  definicao_pt: Problema para receber o pedido ou com o que chegou na caixa (atraso, extravio, endereço, avaria, item errado/faltando).
+  criterio_en: >-
+    Problem receiving the order or with what arrived: not arrived, delayed, marked delivered but not received,
+    address problem, damaged/opened/empty, missing item or wrong product in the box. NOT this: "not shipped yet,
+    cancel it" (Motivo não declarado) · MORE bottles or an extra product than intended (Cobrança/upsell) ·
+    a package they say they never ordered (Compra não reconhecida) · shipped after cancelling, or a package that
+    arrived after the refund was already done (Acompanhamento / Cancelou e foi cobrado/enviado).
+  exemplos_fronteira:
+  - '"Faltou 1 frasco na caixa" -> aqui/conteudo_errado.'
+  - '"Vieram 28 frascos, pedi 19" -> Cobrança/upsell_nao_intencional.'
+  submotivos:
+  - codigo: onde_esta_pedido
+    nome: Não chegou / atraso / rastreio
+    definicao_pt: Ainda não recebeu; pergunta status, rastreio ou reclama do atraso.
+    criterio_en: Has not received it yet; asks for status or tracking, or complains it is late.
+  - codigo: consta_entregue_nao_recebeu
+    nome: Consta entregue, não recebeu
+    definicao_pt: Rastreio diz entregue mas o cliente não recebeu.
+    criterio_en: Tracking says delivered but the customer did not get it.
+  - codigo: endereco
+    nome: Endereço
+    definicao_pt: Endereço errado, incompleto ou quer alterar.
+    criterio_en: Wrong or incomplete address, or wants to change the shipping address.
+  - codigo: avariado
+    nome: Chegou danificado/violado
+    definicao_pt: Chegou quebrado, aberto, sem lacre ou vazio.
+    criterio_en: Arrived broken, opened, unsealed or empty.
+  - codigo: conteudo_errado
+    nome: Item faltando ou errado
+    definicao_pt: Faltou item/frasco ou veio produto diferente do comprado.
+    criterio_en: 'A bottle or item is missing, or a different product came instead of the one bought. NOT this: received MORE bottles or an extra product than they wanted (Cobrança/Upsell).'
+  - codigo: outro
+    nome: Outro problema de entrega
+    definicao_pt: Problema de entrega claro que não cabe acima.
+    criterio_en: A clear delivery problem that fits none of the options above.
+- codigo: duvida_uso
+  nome: Dúvida sobre produto ou uso
+  definicao_pt: Pergunta sem reclamação — como usar, o que é, se tem assinatura, bônus, se a cobrança está certa.
+  criterio_en: >-
+    A question with NO complaint and no request to cancel: dosage, how long to use, ingredients, origin, is this
+    a subscription, bonuses or member area. NOT this: wants to confirm the order or charge went through (Compra &
+    Checkout) · contests a charge (Cobrança) ·
+    asks where the order is (Entrega) · wants to buy more (Compra).
+  exemplos_fronteira:
+  - '"Isso é assinatura?" sem reclamar -> aqui; "cancele a assinatura que não autorizei" -> Cobrança/recorrencia.'
+  submotivos:
+  - codigo: dosagem_uso
+    nome: Dosagem e modo de uso
+    definicao_pt: Quantas vezes tomar, por quanto tempo, como usar.
+    criterio_en: How many times a day, for how long, or how to use it.
+  - codigo: informacao_produto
+    nome: Informação sobre o produto
+    definicao_pt: Ingredientes, origem, se é original, para que serve.
+    criterio_en: Ingredients, origin, whether it is the original product, what it is for.
+  - codigo: bonus_conteudo
+    nome: Bônus e área de membros
+    definicao_pt: E-books, bônus, área de membros, coaching.
+    criterio_en: E-books, bonuses, member area or coaching.
+  - codigo: outro
+    nome: Outra dúvida
+    definicao_pt: Pergunta clara que não cabe acima.
+    criterio_en: A clear question that fits none of the options above.

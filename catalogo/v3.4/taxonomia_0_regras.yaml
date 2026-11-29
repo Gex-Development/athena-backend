@@ -1,0 +1,34 @@
+versao: v3.12
+data: '2026-09-29'
+status: proposta_para_revisao
+regras_gerais:
+  primeira_demanda: >-
+    The reason is WHY the customer made their FIRST request, not the topic most repeated. The explanation of that
+    first request counts wherever it appears: "cancel my order" and, in the next message or when we ask, "you
+    charged me twice" -> the reason is the double charge (unless it is only an objection to our retention offer).
+    What does NOT count is a NEW, independent demand that starts later (first wants to buy more, a day later asks
+    where the order is): that goes to the message timeline, not to the reason.
+  causa_vence_rotulo: >-
+    If the customer calls it a scam, fraud or theft BECAUSE of a concrete problem (an extra charge or upsell, a
+    product that did not work, a late or missing delivery, a refund not received), the reason is that concrete
+    problem. Calling it a scam is the customer's reaction, like threatening a dispute; it is recorded by a
+    separate question, never as the reason. Two things ARE Confiança's own causes, not reactions: the ad, video
+    or pitch lied or changed after the purchase (bait and switch, 3 doses a day, buy more bottles), the customer
+    saying they NEVER ordered or authorized the purchase at all is its own reason (Compra não reconhecida).
+  ancora_temporal: >-
+    Classify by the reason the customer gives for the request. An objection to OUR OFFER itself (the partial
+    refund is too small or insulting, the restocking fee, "the guarantee said 100%", threat to dispute or call a
+    lawyer) does NOT change the reason. But a FACT about the purchase revealed later, even after our offer, IS
+    the reason: what was charged ("I ordered 6 bottles for $294 and you took $653"), health, the ad or video
+    being fake, not recognizing the order. A reason given when we ASK why still counts. "Cancel" with no reason
+    is only provisional: it becomes the reason revealed later in the case.
+  caso_vs_acompanhamento: >-
+    If the original reason (health, add-on, did not work, etc.) appears anywhere in the case, use it, even if
+    most messages are about refund status. Use 'acompanhamento_reembolso' only when the case shows no original
+    reason and the customer only follows up a request already made.
+  sem_mensagem: 'Case with no customer text at all -> sem_demanda/sem_mensagem_cliente by RULE, before calling the model.'
+  alavanca_nao_e_motivo: 'Dispute, chargeback, BBB, lawyer, "call my bank" are leverage, never the reason.'
+instrucao_c1_en: >-
+  Read the WHOLE case. Why did the customer contact us? Pick the reason the customer states for the request,
+  not objections to our offers. "Cancel / refund" with no stated reason is 'Motivo não declarado',
+  never 'Arrependimento'.
