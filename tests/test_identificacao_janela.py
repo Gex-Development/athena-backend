@@ -131,5 +131,22 @@ def test_compra_perto_da_citada_entra_junto_e_a_outra_leva_nao():
     assert resumo(resultado) == [("CIT1", "citado", False), ("DIA2", "perto_do_citado", False)]
 
 
+def test_codigo_vazio_nao_cita_compra_sem_codigo():
+    compras = [compra("A1", 6, [""]), compra("A2", 20)]
+
+    resultado = aplicar_janela(compras, T0, Jev(A2=0.9), ["#", " . "])
+
+    assert resumo(resultado) == [("A2", "na_janela_confirmado", False)]
+
+
+def test_garantia_conta_o_dia_em_nova_york():
+    comprada = datetime(2026, 8, 4, 2, tzinfo=UTC)
+    mensagem = datetime(2026, 10, 3, 3, tzinfo=UTC)
+
+    [caso] = aplicar_janela([Compra("buygoods", "A1", comprada)], mensagem, Jev())
+
+    assert caso.fora_da_garantia is False
+
+
 def test_sem_compra_devolve_vazio():
     assert aplicar_janela([], T0, Jev(), ["X"]) == []

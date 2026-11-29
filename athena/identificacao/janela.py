@@ -3,7 +3,9 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
+from zoneinfo import ZoneInfo
 
+NOVA_YORK = ZoneInfo("America/New_York")
 GARANTIA = timedelta(days=60)
 LEVA = timedelta(days=7)
 CORTE_VINCULO = 0.5
@@ -45,6 +47,11 @@ def normalizar_codigo(codigo: str) -> str:
     return SUFIXO_RENOVACAO.sub("", limpo)
 
 
+def na_garantia(compra: Compra, primeira_mensagem: datetime) -> bool:
+    dia_da_compra = compra.comprada_em.astimezone(NOVA_YORK).date()
+    return primeira_mensagem.astimezone(NOVA_YORK).date() - dia_da_compra <= GARANTIA
+
+
 def citada(compra: Compra, citados: set[str]) -> bool:
     return any(normalizar_codigo(c) in citados for c in (*compra.codigos, compra.id_grupo))
 
@@ -80,23 +87,22 @@ def aplicar_janela(
     perguntar: Perguntar,
     codigos_citados: Iterable[str] = (),
 ) -> list[CompraNoCaso]:
-    citados = {normalizar_codigo(codigo) for codigo in codigos_citados if codigo.strip()}
-    limite = primeira_mensagem - GARANTIA
+    citados = {normalizar_codigo(codigo) for codigo in codigos_citados} - {""}
+    fora = {c: not na_garantia(c, primeira_mensagem) for c in compras}
     das_citadas = [c for c in compras if citada(c, citados)]
-    entram = [CompraNoCaso(c, "citado", c.comprada_em < limite) for c in das_citadas]
+    entram = [CompraNoCaso(c, "citado", fora[c]) for c in das_citadas]
     restantes = []
     for compra in compras:
         if compra in das_citadas or compra.comprada_em > primeira_mensagem:
             continue
         if any(abs(compra.comprada_em - c.comprada_em) <= LEVA for c in das_citadas):
-            fora = compra.comprada_em < limite
-            entram.append(CompraNoCaso(compra, "perto_do_citado", fora))
+            entram.append(CompraNoCaso(compra, "perto_do_citado", fora[compra]))
         else:
             restantes.append(compra)
     if not entram and len(restantes) == 1:
         unica = restantes[0]
-        return [CompraNoCaso(unica, "unico_do_cliente", unica.comprada_em < limite)]
-    na_janela = [c for c in restantes if c.comprada_em >= limite]
+        return [CompraNoCaso(unica, "unico_do_cliente", fora[unica])]
+    na_janela = [c for c in restantes if not fora[c]]
     if na_janela:
         entram += escolher_da_janela(na_janela, perguntar, bool(entram))
     elif restantes and not entram:
