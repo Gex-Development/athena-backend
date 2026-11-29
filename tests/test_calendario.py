@@ -99,21 +99,19 @@ def test_feriado_de_hoje_aparece():
 
 
 @pytest.mark.parametrize(
-    ("inicio", "erro"),
+    ("inicio", "dias", "erro"),
     [
-        ("16/10/2026", "AAAA-MM-DD"),
-        ("2026-02-30", "AAAA-MM-DD"),
-        ("1990-01-01", "2 anos"),
-        ("2990-01-01", "2 anos"),
+        ("16/10/2026", 3, "AAAA-MM-DD"),
+        ("2026-02-30", 3, "AAAA-MM-DD"),
+        ("2024-10-14", 3, "2 anos"),
+        ("2026-10-17", 3, "2 anos"),
+        ("2026-10-09", 0, "1 a 60"),
+        ("2026-10-09", 61, "1 a 60"),
+        (None, 3, "precisa de data_inicio"),
     ],
 )
-def test_inicio_que_nao_serve_volta_com_erro(inicio, erro):
-    saida = calendario_eua(inicio, 3, "UPS", AGORA)
+def test_entrada_que_nao_serve_volta_com_erro(inicio, dias, erro):
+    saida = calendario_eua(inicio, dias, "UPS", AGORA)
 
     assert erro in saida["erro"]
     assert "prazo" not in saida
-
-
-@pytest.mark.parametrize("dias", [0, -1, 61])
-def test_prazo_fora_do_limite_e_ignorado(dias):
-    assert "prazo" not in calendario_eua("2026-10-09", dias, "UPS", AGORA)

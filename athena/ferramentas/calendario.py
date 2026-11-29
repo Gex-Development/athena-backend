@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 NOVA_YORK = ZoneInfo("America/New_York")
 DIAS_DA_SEMANA = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 SEGUNDA, QUINTA, SABADO, DOMINGO = 0, 3, 5, 6
-MAIOR_INICIO = timedelta(days=730)
+MAIOR_INICIO = timedelta(days=731)
 MAIOR_PRAZO = 60
 FECHA_TUDO = "praticamente tudo: USPS, UPS, FedEx e as demais"
 FECHA_SO_USPS = "só a USPS (UPS, FedEx e as demais funcionam)"
@@ -119,17 +119,17 @@ def listar(inicio: date, fim: date) -> list[dict[str, str]]:
     return [descrever(feriado) for feriado in feriados_entre(inicio, fim)]
 
 
-def ler_inicio(texto: str, hoje: date) -> date | Literal["invalida", "antiga"]:
+def ler_inicio(texto: str, hoje: date) -> date | Literal["invalida", "fora"]:
     try:
         inicio = datetime.strptime(texto, "%Y-%m-%d").date()
     except ValueError:
         return "invalida"
-    return inicio if abs(hoje - inicio) <= MAIOR_INICIO else "antiga"
+    return inicio if timedelta() <= hoje - inicio <= MAIOR_INICIO else "fora"
 
 
 ERROS_DE_INICIO = {
     "invalida": "data_inicio inválida: use AAAA-MM-DD.",
-    "antiga": "data_inicio precisa estar a até 2 anos de hoje.",
+    "fora": "data_inicio precisa estar entre 2 anos atrás e hoje.",
 }
 
 
@@ -151,6 +151,8 @@ def calendario_eua(
         "feriado_hoje": do_dia[0] if do_dia else None,
         "feriados_proximos_15_dias": listar(hoje + timedelta(days=1), hoje + timedelta(days=15)),
     }
+    if dias_uteis is not None and not (data_inicio and 1 <= dias_uteis <= MAIOR_PRAZO):
+        return saida | {"erro": "dias_uteis vai de 1 a 60 e precisa de data_inicio."}
     if not data_inicio:
         saida["feriados_ultimos_10_dias"] = listar(
             hoje - timedelta(days=10), hoje - timedelta(days=1)
@@ -166,7 +168,7 @@ def calendario_eua(
         "feriados_desde_inicio": listar(inicio + timedelta(days=1), hoje),
         "contagem_comeca_em": f"{somar_dias_uteis(inicio, 1, regra):%d/%m/%Y}",
     }
-    if dias_uteis is not None and 1 <= dias_uteis <= MAIOR_PRAZO:
+    if dias_uteis is not None:
         limite = somar_dias_uteis(inicio, dias_uteis, regra)
         no_prazo = feriados_entre(inicio + timedelta(days=1), limite)
         saida["prazo"] = {
