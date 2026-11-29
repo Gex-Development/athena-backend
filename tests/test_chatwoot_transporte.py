@@ -88,6 +88,14 @@ def test_pede_na_conta_ou_no_perfil_com_o_token_e_sem_guardar_cookie(caplog):
     assert (vistos, "GET /profile ok " in caplog.text) == ({(TOKEN, "identity", None)}, True)
 
 
+def test_pedido_seguinte_nao_leva_o_cookie_guardado_pelo_cliente():
+    servidor = servir(CERTA)
+    buscar(servidor)
+    assert servidor.http.cookies.get("sessao") == "1"
+    buscar(servidor)
+    assert "cookie" not in servidor.call_args.args[0].headers
+
+
 @pytest.mark.parametrize("opcoes", INVIAVEIS)
 def test_pedido_invalido_nao_sai(opcoes):
     falha, pedidos = falha_de(CERTA, **opcoes)

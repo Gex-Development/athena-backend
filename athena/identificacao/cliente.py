@@ -1,5 +1,5 @@
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from athena.identificacao.chaves import hash_do_email, hash_do_telefone
@@ -12,9 +12,9 @@ Buscar = Callable[[TipoChave, str], Sequence[str]]
 class ClienteAchado:
     status: Literal["match", "ambiguo", "sem_chave"]
     tinha_chave: bool
-    id_cliente: str | None = None
+    id_cliente: str | None = field(default=None, repr=False)
     chave: TipoChave | None = None
-    mesma_pessoa: tuple[str, ...] = ()
+    mesma_pessoa: tuple[str, ...] = field(default=(), repr=False)
 
 
 def resolver_cliente(

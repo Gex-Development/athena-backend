@@ -114,6 +114,7 @@ def test_numero_nao_nasce_da_juncao_de_duas_fontes(separador):
     assert novos("Protocol 55123.", fontes) == ["55123"]
     assert novos("Protocol 40055.", fontes) == ["40055"]
     assert novos("Protocol 0055-123456.", fontes) == ["0055123456"]
+    assert novos("Protocols 940055 123456. 60 days", "940055 e 123456") == []
 
 
 def test_codigo_e_numero_dentro_do_link_da_fonte_valem():

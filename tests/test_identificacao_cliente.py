@@ -99,3 +99,10 @@ def test_chave_que_nao_acha_ninguem_fica_sem_match():
     achado, _ = resolver({}, telefone=None)
 
     assert (achado.status, achado.tinha_chave) == ("sem_chave", True)
+
+
+def test_repr_do_cliente_achado_nao_mostra_os_cadastros():
+    achado, _ = resolver({"email": ["seg1"], "telefone": ["seg1", "seg2"]}, confiavel=True)
+
+    assert achado.mesma_pessoa == ("seg2",)
+    assert "seg" not in repr(achado)

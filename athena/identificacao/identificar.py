@@ -1,14 +1,15 @@
 import re
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
 
-from athena.ia.estruturado import Uso
+from athena.ia.estruturado import Uso, somar
 from athena.identificacao import resolucao
 from athena.identificacao.extracao import Candidatos, codigos_no_texto, unicos
 from athena.identificacao.janela import Compra, Regra, aplicar_janela, normalizar_codigo
 from athena.identificacao.pedidos import MIN_CODIGO_NO_TEXTO, Chaves, FontePedidos, Grupo, Indice
+from athena.identificacao.pessoa import OutroContato, chaves_da_pessoa
 from athena.identificacao.resolucao import ComoAchou, Contato, Dono
 from athena.sensor.estado import Msg
 
@@ -24,6 +25,7 @@ class Conversa:
     primeira_mensagem: datetime
     contatos: Sequence[Contato]
     codigos_do_campo: Sequence[str] = field(default=(), repr=False)
+    outros_contatos: Sequence[OutroContato] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:
         if self.primeira_mensagem.utcoffset() is None:
@@ -45,10 +47,17 @@ class Identificacao:
     pedidos: tuple[PedidoIdentificado, ...] = ()
     consultas: int = 0
     uso: Uso | None = None
+    clientes: tuple[str, ...] = field(default=(), repr=False)
+
+
+@dataclass(frozen=True)
+class Vinculo:
+    prob: float
+    custo_usd: float | None
 
 
 Extrair = Callable[[Sequence[Msg]], Candidatos]
-Perguntar = Callable[[Grupo], float]
+Perguntar = Callable[[Grupo], Vinculo]
 Achados = dict[Compra, tuple[Grupo, ComoAchou]]
 
 
@@ -77,9 +86,16 @@ def codigos_do_campo(valores: Iterable[str]) -> list[str]:
 
 
 def achar_dono(
-    conversa: Conversa, codigos: list[str], busca: Busca, extrair: Extrair | None
+    conversa: Conversa,
+    da_pessoa: Chaves,
+    codigos: list[str],
+    busca: Busca,
+    extrair: Extrair | None,
 ) -> tuple[Dono, Uso | None]:
     dono = resolucao.pelo_contato(conversa.contatos, busca.indice)
+    if dono.status != "sem_chave":
+        return dono, None
+    dono = resolucao.pela_pessoa(da_pessoa, busca.indice)
     if dono.status != "sem_chave":
         return dono, None
     dono = resolucao.pelo_codigo(codigos, busca.indice, "codigo")
@@ -94,18 +110,32 @@ def achar_dono(
     return (dono if pela_ia.status == "sem_chave" else pela_ia), lidos.uso
 
 
-def grupos_do_caso(dono: Dono, codigos: list[str], busca: Busca) -> Achados:
+def cadastros_do_dono(dono: Dono, busca: Busca) -> tuple[str, ...]:
     indice = busca.indice
     telefones = indice.telefones_confiaveis(dono.clientes)
     busca.trazer(Chaves(telefones=telefones))
     confirmados = telefones & indice.telefones_confiaveis(dono.clientes)
     mesma_pessoa = {c for t in confirmados for c in indice.buscar("telefone", t)}
-    do_dono = [g for c in {*dono.clientes, *mesma_pessoa} for g in indice.do_cliente(c)]
+    return tuple(dict.fromkeys([*dono.clientes, *sorted(mesma_pessoa)]))
+
+
+def grupos_do_caso(
+    dono: Dono, clientes: tuple[str, ...], codigos: list[str], busca: Busca
+) -> Achados:
+    indice = busca.indice
+    do_dono = [g for c in clientes for g in indice.do_cliente(c)]
     achados = {g.compra(): (g, dono.como_achou) for g in do_dono}
     for codigo in codigos:
         if not busca.de_duas_pessoas(codigo):
             achados = {g.compra(): (g, "codigo") for g in indice.do_codigo(codigo)} | achados
     return achados
+
+
+def com_o_vinculo(uso: Uso | None, vinculos: Iterable[Vinculo]) -> Uso | None:
+    for vinculo in vinculos:
+        uso = uso or Uso(None, 0.0, None, None)
+        uso = replace(uso, custo_usd=somar(uso.custo_usd, vinculo.custo_usd))
+    return uso
 
 
 def identificar(
@@ -117,17 +147,28 @@ def identificar(
     do_campo = codigos_do_campo(conversa.codigos_do_campo)[:MAX_CHAVES]
     codigos = unicos([*do_texto, *do_campo])
     busca = Busca(fonte)
-    busca.trazer(resolucao.chaves_dos_contatos(conversa.contatos, codigos))
-    dono, uso = achar_dono(conversa, codigos, busca, extrair)
+    dos_contatos = resolucao.chaves_dos_contatos(conversa.contatos, codigos)
+    da_pessoa = chaves_da_pessoa(
+        conversa.contatos, conversa.outros_contatos, conversa.primeira_mensagem
+    )
+    busca.trazer(Chaves(**{tipo: c | getattr(da_pessoa, tipo) for tipo, c in dos_contatos}))
+    dono, uso = achar_dono(conversa, da_pessoa, codigos, busca, extrair)
     if dono.status != "match":
         return Identificacao(dono.status, (), busca.consultas, uso)
-    achados = grupos_do_caso(dono, codigos, busca)
+    clientes = cadastros_do_dono(dono, busca)
+    achados = grupos_do_caso(dono, clientes, codigos, busca)
     grupos = sorted((g for g, _ in achados.values()), key=lambda g: (g.comprado_em, *g.chave))
     citados = busca.indice.citados_no_texto((m.texto for m in conversa.mensagens), grupos)
+    vinculos: list[Vinculo] = []
+
+    def prob_do_vinculo(compra: Compra) -> float:
+        vinculos.append(perguntar(achados[compra][0]))
+        return vinculos[-1].prob
+
     escolhidas = aplicar_janela(
         [g.compra() for g in grupos],
         conversa.primeira_mensagem,
-        lambda compra: perguntar(achados[compra][0]),
+        prob_do_vinculo,
         [*citados, *codigos, dono.codigo or ""],
     )
     pedidos = tuple(
@@ -135,4 +176,5 @@ def identificar(
         for e in escolhidas
     )
     status = "encontrado" if pedidos else "sem_grupo_na_janela"
-    return Identificacao(status, pedidos, busca.consultas, uso)
+    uso = com_o_vinculo(uso, vinculos)
+    return Identificacao(status, pedidos, busca.consultas, uso, clientes)

@@ -44,8 +44,10 @@ def test_motivo_so_vem_com_confianca_alta():
 
 def test_busca_de_pedido_exige_alguma_chave():
     assert EntradaBuscaPedido(codigo="A2KZ8KVJ").codigo == "A2KZ8KVJ"
-    with pytest.raises(ValidationError, match="informe e-mail, telefone ou código"):
+    with pytest.raises(ValidationError, match="informe e-mail, telefone, código ou as falas"):
         EntradaBuscaPedido()
+    with pytest.raises(ValidationError, match="informe e-mail"):
+        EntradaBuscaPedido(email=" ", telefone="", codigo=" ")
 
 
 def test_ficha_separa_valor_sem_taxas_do_cobrado():
@@ -137,6 +139,8 @@ COM_SEGREDO = [
     (EntradaBuscaPedido, dict.fromkeys(("email", "telefone", "codigo"), SEGREDO), "codigo"),
     (contratos.PedidoEncontrado, {"codigo": SEGREDO, "codigos_do_grupo": [SEGREDO]}, "produto"),
     (contratos.FichaPedido, {"codigo": SEGREDO}, "plataforma"),
+    (contratos.EntradaFicha, {"codigo": SEGREDO}, "plataforma"),
+    (contratos.EntradaRastreio, {"codigo": SEGREDO, "plataforma": "x"}, "codigo"),
     (contratos.Rastreio, {"codigo_rastreio": SEGREDO}, "status"),
     (contratos.EntradaConhecimento, {"pergunta": SEGREDO}, "motivo"),
     (contratos.EntradaChecagem, {"texto": SEGREDO}, "texto"),
