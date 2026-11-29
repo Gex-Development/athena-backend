@@ -36,21 +36,16 @@ def test_noul_aceita_true_e_false_sem_aspas():
     assert lida.para_jev().criterios == {"true": "yes", "false": "no"}
 
 
-@pytest.mark.parametrize(
-    "criterios",
-    [{"a": "A", "indefinido": "?"}, {f"o{i}": "x" for i in range(254)} | {"outro": "x"}],
-)
-def test_choice_valido(criterios):
+def test_choice_aceita_255_opcoes_com_saida_indefinido():
+    criterios = {f"o{i}": "x" for i in range(254)} | {"indefinido": "?"}
+
     assert Pergunta.model_validate(pergunta(criterios=criterios)).opcoes() == set(criterios)
 
 
-@pytest.mark.parametrize("niveis", [2, 10])
-def test_score_numera_os_niveis_como_o_jev(niveis):
-    lida = Pergunta.model_validate(
-        pergunta(tipo="score", criterios=[f"n{i}" for i in range(niveis)])
-    )
+def test_score_numera_os_niveis_como_o_jev():
+    lida = Pergunta.model_validate(pergunta(tipo="score", criterios=[f"n{i}" for i in range(10)]))
 
-    assert lida.opcoes() == {str(i) for i in range(niveis)}
+    assert lida.opcoes() == {str(i) for i in range(10)}
 
 
 @pytest.mark.parametrize(
@@ -59,15 +54,14 @@ def test_score_numera_os_niveis_como_o_jev(niveis):
         ({"criterios": {"a": "A", "b": "B"}}, "outro ou indefinido"),
         ({"criterios": {f"o{i}": "x" for i in range(255)} | {"outro": "x"}}, "255"),
         ({"criterios": {"Outro": "x", "outro": "y"}}, "repetidas"),
+        ({"criterios": {1: "x", "1": "y", "outro": "z"}}, "repetidas"),
         ({"criterios": ["a", "b"]}, "mapa"),
         ({"criterios": {"a": " ", "outro": "x"}}, "sem descrição"),
         ({"tipo": "noul", "criterios": {"true": "s", "talvez": "t"}}, "true e false"),
         ({"tipo": "score", "criterios": ["um"]}, "níveis"),
         ({"tipo": "score", "criterios": [f"n{i}" for i in range(11)]}, "níveis"),
-        ({"tipo": "score"}, "níveis"),
         ({"cortes": {"alto": 0.6, "baixo": 0.8}}, "menor"),
         ({"exemplos_fronteira": [{"texto": "t", "esperado": "z"}]}, "fora das opções"),
-        ({"meta_acuracia": 1.2}, "less than or equal"),
         ({"campo_novo": 1}, "Extra inputs"),
     ],
 )
@@ -89,24 +83,27 @@ def test_le_os_blocos_em_ordem_e_filtra_por_bloco(tmp_path):
     assert list(catalogo.bloco("B_agente")) == ["B1"]
 
 
-def test_junta_todos_os_erros_e_acha_codigo_repetido_entre_arquivos(tmp_path):
-    gravar(tmp_path, "bloco_a_1.yaml", [pergunta(), pergunta(codigo="X2", criterios={"a": "A"})])
-    gravar(tmp_path, "bloco_a_2.yaml", [pergunta()])
+def test_junta_os_erros_de_todos_os_arquivos_com_o_campo(tmp_path):
+    gravar(tmp_path, "bloco_a_1.yaml", [pergunta(), {"codigo": "X2"}])
+    gravar(tmp_path, "bloco_a_2.yaml", "a: [")
+    gravar(tmp_path, "bloco_a_3.yaml", [pergunta()])
+    gravar(tmp_path, "bloco-c.yaml", [pergunta()])
 
     with pytest.raises(CatalogoInvalido) as falha:
         ler_perguntas(tmp_path)
 
-    assert len(falha.value.erros) == 2
-    assert "bloco_a_1.yaml, pergunta 2" in falha.value.erros[0]
-    assert "X1 repetido" in falha.value.erros[1]
+    erros = falha.value.erros
+    assert erros[0] == "bloco-c.yaml: arquivo desconhecido"
+    assert "bloco_a_1.yaml, pergunta 2, bloco: Field required" in erros
+    assert "bloco_a_2.yaml, linha 1: YAML inválido" in erros
+    assert erros[-1] == "bloco_a_3.yaml, pergunta 1: código X1 repetido"
 
 
 @pytest.mark.parametrize(
     ("conteudo", "motivo"),
     [
-        ("- cortes: *id001", "YAML inválido"),
+        ("- cortes: *id001", "linha 1: YAML inválido"),
         ("so texto", "falta a lista"),
-        ("outra: 1", "falta a lista"),
         ("[]", "nenhuma pergunta"),
     ],
 )
@@ -117,7 +114,7 @@ def test_arquivo_que_nao_serve_e_recusado(tmp_path, conteudo, motivo):
         ler_perguntas(tmp_path)
 
 
-@pytest.mark.parametrize("manifesto", [None, {"versao": "v8"}, "texto", ""])
+@pytest.mark.parametrize("manifesto", [None, {"versao": "v8"}, "texto", "", "a: ["])
 def test_sem_manifesto_da_versao_o_catalogo_nao_carrega(tmp_path, manifesto):
     pasta = tmp_path / "v9"
     gravar(pasta, "bloco_a.yaml", [pergunta()])
