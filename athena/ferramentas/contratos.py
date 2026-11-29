@@ -131,6 +131,12 @@ class Classificacao(Modelo):
         return self
 
 
+class SaidaClassificacao(Modelo):
+    classificacao: Classificacao
+    custo_usd: float | None
+    falha_do_submotivo: str | None = None
+
+
 class EntradaBuscaPedido(Modelo):
     email: str | None = None
     telefone: str | None = None

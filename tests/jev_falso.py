@@ -16,11 +16,12 @@ class JevFalso:
     def __init__(self, *respostas, custo=0.01):
         self.respostas = list(respostas)
         self.uso = {} if custo is None else {"cost": custo}
-        self.pedidos, self.esperas = [], []
+        self.pedidos, self.esperas, self.perguntas = [], [], []
 
     def responder(self, pedido):
         corpo = json.loads(pedido.content)
         self.pedidos.append(corpo)
+        self.perguntas += corpo["questions"]
         self.esperas.append(pedido.extensions["timeout"]["read"])
         resposta = self.respostas.pop(0)
         if isinstance(resposta, Exception):

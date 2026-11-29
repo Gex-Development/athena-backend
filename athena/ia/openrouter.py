@@ -1,3 +1,5 @@
+import json
+import math
 import time
 from collections.abc import Mapping
 from typing import Any
@@ -69,7 +71,7 @@ def tentar(
     for n in range(1, tentativas + 1):
         try:
             resposta = http.post(**pedido, timeout=min(espera, fim - time.monotonic()))
-        except httpx.TransportError as falha:
+        except httpx.RequestError as falha:
             if n == tentativas or not isinstance(falha, ANTES_DE_ENVIAR) or not pausou(3 * n, fim):
                 raise ErroModelo(f"sem resposta do modelo: {type(falha).__name__}") from None
             continue
@@ -88,7 +90,8 @@ def erro_no_corpo(dados: dict[str, Any], status: int) -> ErroModelo:
 
 def custo_informado(uso: Mapping[str, Any]) -> float | None:
     custo = uso.get("cost")
-    return None if custo is None else float(custo)
+    valor = None if custo is None else float(str(custo))
+    return valor if valor is not None and 0 <= valor < math.inf else None
 
 
 def enviar(
@@ -104,8 +107,9 @@ def enviar(
     if not chave:
         raise ErroModelo("falta a chave do OpenRouter")
     seguro = {**corpo, "provider": {**corpo.get("provider", {}), **PROVEDOR_ZDR}}
+    legivel = json.loads(json.dumps(seguro, ensure_ascii=False).encode("utf-8", "replace"))
     autorizacao = {"Authorization": f"Bearer {chave}"}
-    pedido = {"url": f"{URL_BASE}{caminho}", "json": seguro, "headers": autorizacao}
+    pedido = {"url": f"{URL_BASE}{caminho}", "json": legivel, "headers": autorizacao}
     fim = float("inf") if prazo is None else prazo
     if not fim - time.monotonic() >= MENOR_ESPERA:
         raise ErroTempo("acabou o tempo para falar com o modelo")
