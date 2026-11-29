@@ -139,6 +139,8 @@ COM_SEGREDO = [
     (EntradaBuscaPedido, dict.fromkeys(("email", "telefone", "codigo"), SEGREDO), "codigo"),
     (contratos.PedidoEncontrado, {"codigo": SEGREDO, "codigos_do_grupo": [SEGREDO]}, "produto"),
     (contratos.FichaPedido, {"codigo": SEGREDO}, "plataforma"),
+    (contratos.EntradaFicha, {"codigo": SEGREDO}, "plataforma"),
+    (contratos.EntradaRastreio, {"codigo": SEGREDO, "plataforma": "x"}, "codigo"),
     (contratos.Rastreio, {"codigo_rastreio": SEGREDO}, "status"),
     (contratos.EntradaConhecimento, {"pergunta": SEGREDO}, "motivo"),
     (contratos.EntradaChecagem, {"texto": SEGREDO}, "texto"),
