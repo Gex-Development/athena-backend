@@ -1,10 +1,13 @@
 import os
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
+
+from athena.sensor.cortes import certificados
 
 URL_TESTE = os.environ.get("ATHENA_TEST_DATABASE_URL")
 
@@ -60,3 +63,25 @@ def test_corte_guarda_a_pergunta_e_atualiza_a_data_da_mudanca(motor):
 def test_corte_fora_de_ordem_ou_de_zero_a_um_e_recusado(motor, alto, baixo):
     with pytest.raises(IntegrityError, match="cortes_em_ordem"), motor.begin() as conexao:
         conexao.execute(INSERIR, {"alto": alto, "baixo": baixo})
+
+
+@pytest.mark.parametrize("fuso", ["Pacific/Kiritimati", "Etc/GMT+12"])
+def test_so_o_corte_certificado_ate_hoje_vale(motor, fuso):
+    hoje = datetime.now(UTC).date()
+    with motor.begin() as conexao:
+        conexao.execute(
+            text(
+                "INSERT INTO athena.cortes (pergunta, alto, baixo, certificada_em) VALUES "
+                "('C1', 0.9, 0.7, :hoje), ('C5', 0.9, 0.7, NULL), "
+                "('A4', 0.9, 0.7, :amanha), ('A5', 1, 1, '2026-01-01')"
+            ),
+            {"hoje": hoje, "amanha": hoje + timedelta(days=1)},
+        )
+    em_outro_fuso = create_engine(URL_TESTE, connect_args={"options": f"-c timezone={fuso}"})
+
+    lidos = certificados(em_outro_fuso)
+
+    em_outro_fuso.dispose()
+    assert set(lidos) == {"C1", "A5"}
+    assert (lidos["C1"].alto, lidos["C1"].baixo) == (0.9, 0.7)
+    assert lidos["A5"].baixo < lidos["A5"].alto < 1
