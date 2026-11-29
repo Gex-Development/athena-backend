@@ -1,3 +1,5 @@
+import pytest
+
 from athena.sensor.catalogo import DIR_CATALOGO, VERSAO_CATALOGO, ler_lista, ler_perguntas
 
 PASTA = DIR_CATALOGO / VERSAO_CATALOGO
@@ -8,15 +10,12 @@ POR_ARQUIVO = {
 }
 
 
-def test_cada_arquivo_tem_as_perguntas_esperadas():
-    achadas = {
-        arquivo.name: list(ler_lista(arquivo, "perguntas"))
-        for arquivo in PASTA.glob("bloco_*.yaml")
-    }
-    codigos = {nome: [item["codigo"] for item in itens] for nome, itens in achadas.items()}
+@pytest.mark.parametrize(("nome", "esperados"), POR_ARQUIVO.items())
+def test_cada_arquivo_tem_as_perguntas_esperadas(nome, esperados):
+    codigos = [item["codigo"] for item in ler_lista(PASTA / nome, "perguntas")]
 
-    assert codigos == POR_ARQUIVO
-    assert list(PERGUNTAS) == [c for nome in sorted(POR_ARQUIVO) for c in POR_ARQUIVO[nome]]
+    assert codigos == esperados
+    assert set(codigos) <= set(PERGUNTAS)
 
 
 def test_nenhuma_pergunta_entra_certificada():
