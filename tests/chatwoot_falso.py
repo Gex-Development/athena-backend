@@ -69,7 +69,8 @@ class Chatwoot:
         alvo = self.conversas[int(numero)]
         if recurso == "messages":
             lista = self.mensagens.setdefault(int(numero), [])
-            lista.append(mensagem(len(lista) + 1001, **corpo | {"message_type": 1}))
+            fixos = {"message_type": 1, "conversation_id": int(numero)}
+            lista.append(mensagem(len(lista) + 1001, **corpo | fixos))
             return lista[-1]
         if recurso == "assignments":
             alvo["meta"] = alvo["meta"] | {"team": {"id": corpo["team_id"]}}
