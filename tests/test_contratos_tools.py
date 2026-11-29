@@ -44,8 +44,10 @@ def test_motivo_so_vem_com_confianca_alta():
 
 def test_busca_de_pedido_exige_alguma_chave():
     assert EntradaBuscaPedido(codigo="A2KZ8KVJ").codigo == "A2KZ8KVJ"
-    with pytest.raises(ValidationError, match="informe e-mail, telefone ou código"):
+    with pytest.raises(ValidationError, match="informe e-mail, telefone, código ou as falas"):
         EntradaBuscaPedido()
+    with pytest.raises(ValidationError, match="informe e-mail"):
+        EntradaBuscaPedido(email=" ", telefone="", codigo=" ")
 
 
 def test_ficha_separa_valor_sem_taxas_do_cobrado():
