@@ -77,16 +77,21 @@ def pelo_contato(contatos: Sequence[Contato], indice: Indice) -> Dono:
 
 
 def pela_pessoa(chaves: Chaves, indice: Indice) -> Dono:
-    buscas: list[tuple[TipoChave, frozenset[str]]] = [
-        ("email", chaves.clientes),
-        ("telefone", chaves.telefones),
-    ]
-    achados = (c for tipo, hashes in buscas for h in hashes for c in indice.buscar(tipo, h))
-    clientes = sem_vazios(achados)
-    if len(clientes) > 1:
+    com_dono = Indice(grupo for grupo in indice.grupos.values() if grupo.id_cliente)
+    pelo_email = {c for h in chaves.clientes for c in com_dono.buscar("email", h)}
+    donos = {h: set(com_dono.buscar("telefone", h)) for h in chaves.telefones}
+    donos = {telefone: achados for telefone, achados in donos.items() if achados}
+    confiaveis = {h for h in donos if com_dono.telefone_confiavel(h)}
+    if len(pelo_email) > 1:
         return Dono("ambiguo", "outra_conversa")
-    if clientes:
-        return Dono("match", "outra_conversa", tuple(clientes))
+    if pelo_email:
+        outros = {c for h in confiaveis for c in donos[h]} - pelo_email
+        return Dono("match", "outra_conversa", (*pelo_email, *sorted(outros)))
+    pelo_telefone = {c for achados in donos.values() for c in achados}
+    if len(pelo_telefone) == 1 or (len(donos) == 1 and confiaveis):
+        return Dono("match", "outra_conversa", tuple(sorted(pelo_telefone)))
+    if pelo_telefone:
+        return Dono("ambiguo", "outra_conversa")
     return Dono("sem_chave")
 
 

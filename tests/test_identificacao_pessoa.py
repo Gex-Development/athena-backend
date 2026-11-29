@@ -111,19 +111,56 @@ def test_liga_por_email_por_telefone_ou_pelo_mesmo_contato(contato):
     assert chaves(*outros, contatos=()) == NADA
 
 
-def test_um_cliente_da_match_e_mais_de_um_da_ambiguo():
-    telefone = {"telefone": TELEFONE, "clientes_no_telefone": 2}
+def do_indice(clientes_no_telefone=2, **buscadas):
+    telefone = {"telefone": TELEFONE, "clientes_no_telefone": clientes_no_telefone}
     indice = Indice([grupo("A1", ANA, **telefone), grupo("B1", BIA, **telefone)])
-    achado = Dono("match", "outra_conversa", (H_ANA,))
+    return pela_pessoa(Chaves(**buscadas), indice)
 
-    assert pela_pessoa(Chaves(clientes={H_ANA, H_NOVO}), indice) == achado
-    assert pela_pessoa(Chaves(telefones={H_TELEFONE}), Indice([grupo("A1", ANA, **telefone)])) == (
-        achado
+
+def match(*clientes):
+    return Dono("match", "outra_conversa", clientes)
+
+
+AMBIGUO = Dono("ambiguo", "outra_conversa")
+DUAS = tuple(sorted((H_ANA, H_BIA)))
+
+
+@pytest.mark.parametrize(
+    ("cadastros", "buscadas", "esperado"),
+    [
+        (2, {"clientes": {H_ANA, H_NOVO}}, match(H_ANA)),
+        (2, {"clientes": {H_ANA, H_BIA}}, AMBIGUO),
+        (2, {"clientes": {H_ANA}, "telefones": {H_TELEFONE}}, match(H_ANA, H_BIA)),
+        (9, {"clientes": {H_ANA}, "telefones": {H_TELEFONE}}, match(H_ANA)),
+        (None, {"clientes": {H_ANA}, "telefones": {H_TELEFONE}}, match(H_ANA)),
+        (2, {"telefones": {H_TELEFONE, H_OUTRO_TELEFONE}}, match(*DUAS)),
+        (9, {"telefones": {H_TELEFONE}}, AMBIGUO),
+        (2, {"clientes": {H_NOVO}}, Dono("sem_chave")),
+        (2, {}, Dono("sem_chave")),
+    ],
+)
+def test_a_outra_conversa_segue_a_regra_do_contato(cadastros, buscadas, esperado):
+    assert do_indice(cadastros, **buscadas) == esperado
+
+
+def test_dois_telefones_de_pessoas_diferentes_sao_ambiguos():
+    um = grupo("A1", ANA, telefone=TELEFONE)
+    outro_cadastro = grupo("B1", BIA, telefone=OUTRO_TELEFONE)
+    telefones = Chaves(telefones={H_TELEFONE, H_OUTRO_TELEFONE})
+
+    assert pela_pessoa(telefones, Indice([um])) == match(H_ANA)
+    assert pela_pessoa(telefones, Indice([um, outro_cadastro])) == AMBIGUO
+
+
+def test_telefone_compartilhado_nao_esconde_quem_o_email_acha():
+    telefone = {"telefone": OUTRO_TELEFONE, "clientes_no_telefone": 9}
+    lake = LakeFalso(grupo("AAAA1111", ANA, **telefone), grupo("BBBB2222", BIA, **telefone))
+
+    resultado = rodar(
+        lake, outro(email=H_ANA, telefone=H_OUTRO_TELEFONE), outro(telefone=H_TELEFONE, email=H_ANA)
     )
-    for ambigua in (Chaves(clientes={H_ANA, H_BIA}), Chaves(telefones={H_TELEFONE})):
-        assert pela_pessoa(ambigua, indice) == Dono("ambiguo", "outra_conversa")
-    assert pela_pessoa(Chaves(clientes={H_NOVO}), indice) == Dono("sem_chave")
-    assert pela_pessoa(NADA, indice) == Dono("sem_chave")
+
+    assert resumo(resultado) == [("AAAA1111", "unico_do_cliente", "outra_conversa")]
 
 
 def test_conversa_sem_cliente_usa_a_outra_conversa_em_uma_consulta_sem_modelo():
