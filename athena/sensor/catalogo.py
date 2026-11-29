@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal, Self
@@ -154,12 +155,49 @@ def ler_perguntas(pasta: Path) -> dict[str, Pergunta]:
     return perguntas
 
 
+class Submotivo(BaseModel):
+    codigo: str = Field(min_length=1)
+    nome: str = Field(min_length=1)
+
+    @property
+    def opcao(self) -> str:
+        return "outro" if self.codigo == "outro" else self.nome
+
+
+class Motivo(Submotivo):
+    submotivos: list[Submotivo]
+
+    @property
+    def pergunta(self) -> str:
+        sem_acento = unicodedata.normalize("NFKD", self.nome).encode("ascii", "ignore").decode()
+        return "C2_" + re.sub(r"[^a-z0-9]+", "_", sem_acento.lower()).strip("_")
+
+
 class Catalogo(BaseModel):
     versao: str
     perguntas: dict[str, Pergunta]
+    motivos: list[Motivo]
+
+    @model_validator(mode="after")
+    def motivos_batem_com_as_perguntas(self) -> Self:
+        for itens in (self.motivos, *(m.submotivos for m in self.motivos)):
+            if len({i.codigo for i in itens}) != len(itens):
+                raise ValueError("há código repetido na taxonomia")
+        esperadas = {m.pergunta: {s.opcao for s in m.submotivos} for m in self.motivos}
+        esperadas = {codigo: opcoes for codigo, opcoes in esperadas.items() if opcoes}
+        esperadas["C1"] = {m.opcao for m in self.motivos}
+        for codigo, opcoes in esperadas.items():
+            if codigo not in self.perguntas or self.perguntas[codigo].opcoes() != opcoes:
+                raise ValueError(f"{codigo} não bate com a taxonomia")
+        if sobra := {c for c in self.perguntas if c.startswith("C2_")} - set(esperadas):
+            raise ValueError(f"pergunta sem motivo na taxonomia: {', '.join(sorted(sobra))}")
+        return self
 
     def bloco(self, nome: str) -> dict[str, Pergunta]:
         return {codigo: p for codigo, p in self.perguntas.items() if p.bloco == nome}
+
+    def motivo(self, opcao: str) -> Motivo | None:
+        return next((m for m in self.motivos if m.opcao == opcao), None)
 
 
 def carregar(versao: str = VERSAO_CATALOGO, raiz: Path = DIR_CATALOGO) -> Catalogo:
@@ -170,4 +208,14 @@ def carregar(versao: str = VERSAO_CATALOGO, raiz: Path = DIR_CATALOGO) -> Catalo
     dados = ler_yaml(manifesto)
     if not isinstance(dados, dict) or str(dados.get("versao")) != versao:
         raise CatalogoInvalido([f"{versao}: a versão do manifesto não é a da pasta"])
-    return Catalogo(versao=versao, perguntas=ler_perguntas(pasta))
+    perguntas = ler_perguntas(pasta)
+    motivos = [
+        motivo
+        for arquivo in sorted(pasta.glob("taxonomia_[1-9]_*.yaml"))
+        for motivo in ler_lista(arquivo, "motivos")
+    ]
+    try:
+        return Catalogo(versao=versao, perguntas=perguntas, motivos=motivos)
+    except ValidationError as falha:
+        erros = [f"taxonomia: {erro['msg']}" for erro in falha.errors(include_input=False)]
+        raise CatalogoInvalido(erros) from falha
