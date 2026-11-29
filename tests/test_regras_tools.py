@@ -97,6 +97,14 @@ def test_oferta_de_saude_vai_para_humano():
     assert definir_oferta(EntradaOferta(motivo="saude", ficha=ficha())).precisa_humano
 
 
+def test_oferta_sobre_base_incompleta_vai_para_humano():
+    incompleta = ficha().model_copy(update={"base_incompleta": True})
+
+    oferta = definir_oferta(EntradaOferta(motivo="arrependimento", ficha=incompleta))
+
+    assert (oferta.precisa_humano, oferta.valor_usd) == (True, Decimal("17.40"))
+
+
 def test_checagem_barra_jargao_sms_longo_e_valor_inventado():
     oferta = definir_oferta(EntradaOferta(motivo="cancelamento", ficha=ficha()))
     certo = "Podemos devolver 5% do produto de US$ 348,00, ou seja, US$ 17,40."

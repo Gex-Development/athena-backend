@@ -191,29 +191,51 @@ class SaidaBuscaPedido(Modelo):
 
 class EntradaFicha(Modelo):
     codigo: str
+    plataforma: str | None = Field(default=None, pattern=r"\S")
+
+
+Desfecho = Literal[
+    "sem_estorno", "estorno_parcial", "estorno_com_restocking", "estorno_total", "disputa"
+]
 
 
 class FichaPedido(Modelo):
     codigo: str
     plataforma: str
     valor_sem_taxas_usd: Decimal
+    base_incompleta: bool = False
     valor_cobrado_usd: Decimal
     estornado_usd: Decimal = Decimal("0")
-    desfecho: Literal[
-        "sem_estorno", "estorno_parcial", "estorno_com_restocking", "estorno_total", "disputa"
-    ]
+    desfecho: Desfecho
     garantia_ate: date | None = None
+
+
+class SaidaFicha(Modelo):
+    status: Literal["encontrada", "nao_encontrada", "ambigua"]
+    ficha: FichaPedido | None = None
+
+    @model_validator(mode="after")
+    def encontrada_so_com_ficha(self) -> SaidaFicha:
+        if (self.status == "encontrada") != bool(self.ficha):
+            raise ValueError("encontrada exige ficha, e os outros status não têm ficha")
+        return self
 
 
 class EntradaRastreio(Modelo):
     codigo: str
+    plataforma: str = Field(pattern=r"\S")
 
 
 class Rastreio(Modelo):
     codigo_rastreio: str | None = None
     transportadora: str | None = None
     status: str | None = None
-    entregue_em: datetime | None = None
+    enviado_em: AwareDatetime | None = None
+    entregue_em: AwareDatetime | None = None
+
+
+class SaidaRastreio(Modelo):
+    rastreios: list[Rastreio]
 
 
 class EntradaRisco(Modelo):

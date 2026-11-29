@@ -124,7 +124,11 @@ def definir_oferta(entrada: EntradaOferta) -> Oferta:
     base = entrada.ficha.valor_sem_taxas_usd
     inicio = OFERTA_IRRITADO if entrada.irritado else PRIMEIRA_OFERTA
     desejado = inicio + DEGRAU * entrada.recusas_anteriores
-    humano = desejado > TETO_OFERTA or (entrada.motivo or "") in MOTIVOS_SO_HUMANO
+    humano = (
+        desejado > TETO_OFERTA
+        or entrada.motivo in MOTIVOS_SO_HUMANO
+        or entrada.ficha.base_incompleta
+    )
     percentual = min(desejado, TETO_OFERTA)
     valor = (base * percentual).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     return Oferta(percentual=percentual, valor_usd=valor, base_usd=base, precisa_humano=humano)
