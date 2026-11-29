@@ -59,6 +59,19 @@ def saida_da_busca(
     )
 
 
+def procurar(
+    entrada: EntradaBuscaPedido,
+    fonte: FontePedidos,
+    agora: datetime,
+    perguntar: Perguntar = sem_vinculo,
+    extrair: Extrair | None = None,
+) -> tuple[SaidaBuscaPedido, Identificacao, Conversa]:
+    conversa = conversa_da_busca(entrada, agora)
+    identificacao = identificar(conversa, fonte, perguntar, extrair)
+    saida = saida_da_busca(identificacao, entrada.codigo, conversa.mensagens)
+    return saida, identificacao, conversa
+
+
 def lake_buscar_pedido(
     entrada: EntradaBuscaPedido,
     fonte: FontePedidos,
@@ -66,6 +79,4 @@ def lake_buscar_pedido(
     perguntar: Perguntar = sem_vinculo,
     extrair: Extrair | None = None,
 ) -> SaidaBuscaPedido:
-    conversa = conversa_da_busca(entrada, agora)
-    identificacao = identificar(conversa, fonte, perguntar, extrair)
-    return saida_da_busca(identificacao, entrada.codigo, conversa.mensagens)
+    return procurar(entrada, fonte, agora, perguntar, extrair)[0]
