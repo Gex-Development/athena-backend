@@ -80,6 +80,18 @@ def test_chave_de_integracoes_invalida_nao_aparece_no_erro():
     assert "senha-do-banco" not in str(falha.value)
 
 
+def test_teto_de_bytes_do_lake_tem_padrao_e_o_minimo_da_aws(monkeypatch):
+    base = {"database_url": "postgresql://u:s@h/db"}
+
+    assert Settings(**base).lake_teto_bytes == 5 * 1024**3
+    assert int(exemplo()["ATHENA_LAKE_TETO_BYTES"]) == 5 * 1024**3
+    monkeypatch.setenv("ATHENA_LAKE_TETO_BYTES", "10000000")
+    assert Settings(**base).lake_teto_bytes == 10_000_000
+    monkeypatch.setenv("ATHENA_LAKE_TETO_BYTES", "9999999")
+    with pytest.raises(ValidationError, match="greater than or equal"):
+        Settings(**base)
+
+
 def test_segredos_fora_do_repr():
     texto = repr(Settings(**completo("api") | {"openrouter_api_key": "chave-secreta"}))
 

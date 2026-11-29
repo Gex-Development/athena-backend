@@ -62,6 +62,7 @@ Reservadas: por enquanto, só o comando de saúde consulta o lake. As ferramenta
 | `AWS_SECRET_ACCESS_KEY` | Usuário só de leitura | reservada | Quando a credencial existir | Dados | AWS IAM |
 | `ATHENA_WORKGROUP` | Workgroup das consultas | reservada | Quando a credencial existir | Dados | Amazon Athena |
 | `ATHENA_OUTPUT` | Bucket dos resultados | reservada | Quando a credencial existir | Dados | S3 |
+| `ATHENA_LAKE_TETO_BYTES` | Teto de bytes lidos por consulta; passou, a consulta é cancelada | reservada | Padrão 5 GiB | Backend | Código |
 | `AWS_PROFILE` | Proibida fora do ambiente local | nenhum | Não | Dados | Máquina local |
 
 ## Fora da V2
