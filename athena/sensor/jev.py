@@ -12,24 +12,27 @@ MODELO = "typesafe/jev-1.13"
 @dataclass(frozen=True)
 class Leitura:
     marcas: dict[str, Marca]
-    modelo: str
-    id: str
+    modelo: str | None
+    id: str | None
     custo_usd: float | None
-    tokens_entrada: int
+    tokens_entrada: int | None
     ausentes: list[str]
+    invalidas: list[str]
 
 
 def ler(dados: dict[str, Any], perguntas: Mapping[str, PerguntaJev]) -> Leitura:
     respostas = dados.get("answers") or {}
     marcas = {codigo: marcar(codigo, p, respostas.get(codigo)) for codigo, p in perguntas.items()}
     uso = dados.get("usage") or {}
+    tokens = uso.get("input_tokens")
     return Leitura(
         marcas=marcas,
-        modelo=dados.get("model", MODELO),
-        id=dados.get("id", ""),
+        modelo=dados.get("model"),
+        id=dados.get("id"),
         custo_usd=custo_informado(uso),
-        tokens_entrada=int(uso.get("input_tokens") or 0),
-        ausentes=[codigo for codigo, marca in marcas.items() if marca.resposta is None],
+        tokens_entrada=None if tokens is None else int(tokens),
+        ausentes=[c for c, m in marcas.items() if m.descarte == "ausente"],
+        invalidas=[c for c, m in marcas.items() if m.descarte not in (None, "ausente")],
     )
 
 
@@ -53,5 +56,6 @@ def decidir(
     dados = enviar(CAMINHO, corpo, **opcoes)
     try:
         return ler(dados, perguntas)
-    except FORA_DO_FORMATO:
-        raise ErroFormato("resposta do Jev em formato inesperado") from None
+    except FORA_DO_FORMATO as falha:
+        tipo = type(falha).__name__
+        raise ErroFormato(f"resposta do Jev em formato inesperado: {tipo}") from None

@@ -6,12 +6,13 @@ from typing import Any, Literal
 MAX_CARACTERES = 3000
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-TELEFONE = re.compile(r"(?<!\w)\+?\d[\d\s().-]{7,}\d(?!\w)")
+TELEFONE = re.compile(r"(?<!\w)(?!\d{4}-\d\d-\d\d(?!\d))\+?\d[\d\s().-]{7,}\d(?!\w)")
 PEDIDO = re.compile(
-    r"(?<![\w#])(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{8}(?:-[BL]\d{2,3})?(?!\w)|#\d{5,7}\b"
+    r"(?i:(?<![\w#])(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{8}(?:-[BL]\d{2,3})?(?!\w))"
+    r"|#(?:\d{5,}|[A-Z0-9]{6,16})\b|(?i:#(?=[A-Z]*\d)[A-Z0-9]{6,16}\b)"
 )
 LINHA_CITADA = re.compile(r"(?m)^\s*>.*$")
-HISTORICO_CITADO = re.compile(r"(?is)\n\s*On .{0,200}?wrote:.*$")
+CABECALHO = re.compile(r"(?is)(?:\A|\n)\s*(?:On|Em)\b.{0,200}?\b(?:wrote|escreveu):")
 
 
 @dataclass(frozen=True)
@@ -22,13 +23,24 @@ class Msg:
 
 
 def limpar(texto: str | None) -> str:
-    sem_citacao = LINHA_CITADA.sub("", HISTORICO_CITADO.sub("", texto or ""))
-    return re.sub(r"\n{3,}", "\n\n", sem_citacao).strip()
+    limpo = texto or ""
+    if cabecalho := CABECALHO.search(limpo):
+        antes, depois = limpo[: cabecalho.start()], limpo[cabecalho.end() :]
+        limpo = f"{antes}\n{depois}" if not antes.strip() or LINHA_CITADA.search(depois) else antes
+    return re.sub(r"\n{3,}", "\n\n", LINHA_CITADA.sub("", limpo)).strip()
 
 
 def mascarar(texto: str) -> str:
     sem_email = EMAIL.sub("[EMAIL]", texto)
     return TELEFONE.sub("[PHONE]", PEDIDO.sub("[ORDER]", sem_email))
+
+
+def mascarar_tudo(valor: Any) -> Any:
+    if isinstance(valor, dict):
+        return {chave: mascarar_tudo(item) for chave, item in valor.items()}
+    if isinstance(valor, list | tuple):
+        return [mascarar_tudo(item) for item in valor]
+    return mascarar(valor) if isinstance(valor, str) else valor
 
 
 def montar(
@@ -54,6 +66,6 @@ def montar(
         conversa.append(item)
     estado: dict[str, Any] = {"channel": canal, "conversation": conversa}
     if produto:
-        estado["inbox_product"] = produto
-    estado["order_summary"] = resumo_pedido or {"identified": False}
+        estado["inbox_product"] = mascarar(produto)
+    estado["order_summary"] = mascarar_tudo(resumo_pedido or {"identified": False})
     return estado
