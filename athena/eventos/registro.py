@@ -51,6 +51,7 @@ MENOR_TELEFONE = 10**9
 MAIOR_CODIGO = 120
 MAIOR_CONTAGEM = 9999
 MAIOR_NIVEL = 20
+LOTE = 5000
 RECUSA = "evento não guarda texto nem dado pessoal"
 FORMATO = "evento só guarda objeto com número, código, lista e objeto"
 ERROS_DE_JSON = (TypeError, ValueError, OverflowError, RecursionError)
@@ -181,7 +182,14 @@ def listar(
 
 def apagar_antigos(engine: Engine, dias: int) -> int:
     limite = datetime.now(UTC) - timedelta(days=dias)
-    with engine.begin() as conexao:
-        return conexao.execute(
-            text("DELETE FROM athena.eventos WHERE em_utc < :limite"), {"limite": limite}
-        ).rowcount
+    comando = text(
+        "DELETE FROM athena.eventos WHERE id IN "
+        "(SELECT id FROM athena.eventos WHERE em_utc < :limite ORDER BY em_utc LIMIT :lote)"
+    )
+    total = 0
+    while True:
+        with engine.begin() as conexao:
+            apagados = conexao.execute(comando, {"limite": limite, "lote": LOTE}).rowcount
+        total += apagados
+        if apagados < LOTE:
+            return total
