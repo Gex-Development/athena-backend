@@ -9,7 +9,7 @@ EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 TELEFONE = re.compile(r"(?<!\w)(?!\d{4}-\d\d-\d\d(?!\d))\+?\d[\d\s().-]{7,}\d(?!\w)")
 PEDIDO = re.compile(
     r"(?i:(?<![\w#])(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{8}(?:-[BL]\d{2,3})?(?!\w))"
-    r"|#\d{5,}\b|(?i:#(?=[A-Z]*\d)[A-Z0-9]{6,16}\b)|(?<!\w)#?A[A-Z0-9]{2}Z[A-Z0-9]{4}(?!\w)"
+    r"|#\d{5,}\b|(?i:#(?=[A-Z]*\d)[A-Z0-9]{6,16}\b)|#A[A-Z0-9]{2}Z[A-Z0-9]{4}(?!\w)"
 )
 LINHA_CITADA = re.compile(r"(?m)^\s*>.*$")
 CABECALHO = re.compile(r"(?is)(?:\A|\n)\s*(?:On|Em)\b.{0,200}?\b(?:wrote|escreveu):")

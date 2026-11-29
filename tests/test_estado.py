@@ -43,13 +43,11 @@ def test_mascara_email_telefone_e_pedido():
     assert texto == "mail [EMAIL] phone [PHONE] order [ORDER] and [ORDER]"
 
 
-@pytest.mark.parametrize(
-    "codigo", ["#AIJZDUEV", "AIJZDUEV", "a2kz8kvi", "#a2kz8kvi", "A2KZ8KVI-B001"]
-)
+@pytest.mark.parametrize("codigo", ["#AIJZDUEV", "a2kz8kvi", "#a2kz8kvi", "A2KZ8KVI-B001"])
 def test_mascara_codigo_com_jogo_da_velha_e_em_minusculas(codigo):
-    texto = mascarar(f"pedido {codigo} atrasado, cupom #BLACKFRIDAY")
+    texto = mascarar(f"pedido {codigo} atrasado, cupom #BLACKFRIDAY AMAZONAS")
 
-    assert texto == "pedido [ORDER] atrasado, cupom #BLACKFRIDAY"
+    assert texto == "pedido [ORDER] atrasado, cupom #BLACKFRIDAY AMAZONAS"
 
 
 def test_email_no_limite_do_corte_nao_vaza():
