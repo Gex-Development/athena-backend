@@ -105,6 +105,7 @@ def conferir_host(host: str) -> str:
 def conferir_url(texto: str, base: httpx.URL | None = None) -> httpx.URL:
     try:
         url = base.join(texto.strip()) if base else httpx.URL(texto.strip())
+        url = url.copy_with(fragment=None)
         host = url.host
     except URL_INVALIDA:
         raise EnderecoRecusado("invalido") from None
@@ -117,4 +118,4 @@ def conferir_url(texto: str, base: httpx.URL | None = None) -> httpx.URL:
     if url.port is not None:
         raise EnderecoRecusado("porta")
     conferir_host(url.raw_host.decode("ascii", "replace"))
-    return url.copy_with(fragment=None)
+    return url

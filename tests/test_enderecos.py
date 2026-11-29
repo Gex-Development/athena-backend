@@ -56,6 +56,8 @@ def test_endereco_interno_e_recusado(url):
         ("http://exemplo_com_sublinhado/", "invalido"),
         ("http://exemplo..com/", "invalido"),
         ("http://exemplo.com:porta/", "invalido"),
+        ("https://exemplo.com/" + "é" * 30_000, "invalido"),
+        ("https://exemplo.com/?" + "é" * 30_000, "invalido"),
         ("https://xn--0.com/x", "invalido"),
         ("https://xn--a/", "invalido"),
         ("http://xn--/", "invalido"),
