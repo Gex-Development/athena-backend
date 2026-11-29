@@ -23,6 +23,10 @@ class Leitura:
 def ler(dados: dict[str, Any], perguntas: Mapping[str, PerguntaJev]) -> Leitura:
     respostas = dados.get("answers") or {}
     marcas = {codigo: marcar(codigo, p, respostas.get(codigo)) for codigo, p in perguntas.items()}
+    ausentes = [c for c, marca in marcas.items() if marca.descarte == "ausente"]
+    invalidas = [c for c, marca in marcas.items() if marca.descarte not in (None, "ausente")]
+    if invalidas and len(invalidas) + len(ausentes) == len(marcas):
+        raise ErroFormato("nenhuma resposta do Jev no formato pedido")
     uso = dados.get("usage") or {}
     tokens = uso.get("input_tokens")
     return Leitura(
@@ -31,8 +35,8 @@ def ler(dados: dict[str, Any], perguntas: Mapping[str, PerguntaJev]) -> Leitura:
         id=dados.get("id"),
         custo_usd=custo_informado(uso),
         tokens_entrada=None if tokens is None else int(tokens),
-        ausentes=[c for c, m in marcas.items() if m.descarte == "ausente"],
-        invalidas=[c for c, m in marcas.items() if m.descarte not in (None, "ausente")],
+        ausentes=ausentes,
+        invalidas=invalidas,
     )
 
 

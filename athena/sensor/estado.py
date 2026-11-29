@@ -9,7 +9,7 @@ EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 TELEFONE = re.compile(r"(?<!\w)(?!\d{4}-\d\d-\d\d(?!\d))\+?\d[\d\s().-]{7,}\d(?!\w)")
 PEDIDO = re.compile(
     r"(?i:(?<![\w#])(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{8}(?:-[BL]\d{2,3})?(?!\w))"
-    r"|#(?:\d{5,}|[A-Z0-9]{6,16})\b|(?i:#(?=[A-Z]*\d)[A-Z0-9]{6,16}\b)"
+    r"|#\d{5,}\b|(?i:#(?=[A-Z]*\d)[A-Z0-9]{6,16}\b)|(?<!\w)#?A[A-Z0-9]{2}Z[A-Z0-9]{4}(?!\w)"
 )
 LINHA_CITADA = re.compile(r"(?m)^\s*>.*$")
 CABECALHO = re.compile(r"(?is)(?:\A|\n)\s*(?:On|Em)\b.{0,200}?\b(?:wrote|escreveu):")
@@ -26,7 +26,7 @@ def limpar(texto: str | None) -> str:
     limpo = texto or ""
     if cabecalho := CABECALHO.search(limpo):
         antes, depois = limpo[: cabecalho.start()], limpo[cabecalho.end() :]
-        limpo = f"{antes}\n{depois}" if not antes.strip() or LINHA_CITADA.search(depois) else antes
+        limpo = f"{antes}\n{depois}" if LINHA_CITADA.search(depois) else antes
     return re.sub(r"\n{3,}", "\n\n", LINHA_CITADA.sub("", limpo)).strip()
 
 

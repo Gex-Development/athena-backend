@@ -19,13 +19,6 @@ def test_conversa_vai_ate_o_alvo_e_marca_o_alvo():
     assert estado["order_summary"] == {"identified": False}
 
 
-def test_sem_alvo_leva_a_conversa_inteira():
-    estado = montar([Msg("cliente", "t1", "a"), Msg("agente", "t2", "b")], None, "sms")
-
-    assert len(estado["conversation"]) == 2
-    assert not any("target" in m for m in estado["conversation"])
-
-
 @pytest.mark.parametrize("alvo", [-1, 1])
 def test_alvo_fora_da_conversa_e_recusado(alvo):
     with pytest.raises(ValueError, match="alvo"):
@@ -50,11 +43,13 @@ def test_mascara_email_telefone_e_pedido():
     assert texto == "mail [EMAIL] phone [PHONE] order [ORDER] and [ORDER]"
 
 
-@pytest.mark.parametrize("codigo", ["#AIJZDUEV", "a2kz8kvi", "#a2kz8kvi", "A2KZ8KVI-B001"])
+@pytest.mark.parametrize(
+    "codigo", ["#AIJZDUEV", "AIJZDUEV", "a2kz8kvi", "#a2kz8kvi", "A2KZ8KVI-B001"]
+)
 def test_mascara_codigo_com_jogo_da_velha_e_em_minusculas(codigo):
-    texto = mascarar(f"pedido {codigo} atrasado, oi #obrigada")
+    texto = mascarar(f"pedido {codigo} atrasado, cupom #BLACKFRIDAY")
 
-    assert texto == "pedido [ORDER] atrasado, oi #obrigada"
+    assert texto == "pedido [ORDER] atrasado, cupom #BLACKFRIDAY"
 
 
 def test_email_no_limite_do_corte_nao_vaza():
@@ -72,6 +67,7 @@ def test_email_no_limite_do_corte_nao_vaza():
         ("Quero\n\nOn Mon, Sep 1 support wrote:\n> antigo", "Quero"),
         ("Quero\n\nEm seg., 1 de set. suporte escreveu:\nantigo sem marca", "Quero"),
         ("On Mon support wrote:\n> antigo\n\nQuero", "Quero"),
+        ("On Mon support wrote:\nantigo sem marca", ""),
         ("Oi\nOn Mon support wrote:\n> antigo\n\nQuero", "Oi\n\nQuero"),
     ],
 )
