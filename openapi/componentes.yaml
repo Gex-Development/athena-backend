@@ -36,6 +36,8 @@ components:
         - devolvida_humano
         - feedback
         - controle_alterado
+        - passo
+        - falhou
 
     Usuario:
       type: object
@@ -176,7 +178,9 @@ components:
         id: { type: string }
         conversaId:
           type: [integer, "null"]
-          description: ID da conversa no Chatwoot. Nulo só em evento global (`controle_alterado`).
+          description: |
+            ID da conversa no Chatwoot. Nulo só em evento global: `controle_alterado`, `passo` ou
+            `falhou` sem conversa.
         tipo: { $ref: "#/components/schemas/TipoEvento" }
         emUtc: { type: string, format: date-time }
         versaoCatalogo: { type: [string, "null"] }
