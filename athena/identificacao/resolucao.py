@@ -8,13 +8,23 @@ from athena.identificacao.extracao import Candidatos
 from athena.identificacao.janela import normalizar_codigo
 from athena.identificacao.pedidos import Chaves, Indice
 
-ComoAchou = Literal["contato", "codigo", "ia"]
+ComoAchou = Literal["contato", "outra_conversa", "codigo", "ia"]
+
+
+def exigir_id_do_contato(id_contato: object) -> None:
+    if type(id_contato) is not int or id_contato <= 0:
+        raise ValueError("o id do contato precisa ser um inteiro positivo")
 
 
 @dataclass(frozen=True)
 class Contato:
     email: str | None = field(default=None, repr=False)
     telefone: str | None = field(default=None, repr=False)
+    id_contato: int | None = field(default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.id_contato is not None:
+            exigir_id_do_contato(self.id_contato)
 
 
 @dataclass(frozen=True)
@@ -63,6 +73,25 @@ def pelo_contato(contatos: Sequence[Contato], indice: Indice) -> Dono:
         return Dono("match", "contato", tuple(dict.fromkeys(clientes)))
     if any(achado.status == "ambiguo" for achado in achados):
         return Dono("ambiguo", "contato")
+    return Dono("sem_chave")
+
+
+def pela_pessoa(chaves: Chaves, indice: Indice) -> Dono:
+    com_dono = Indice(grupo for grupo in indice.grupos.values() if grupo.id_cliente)
+    pelo_email = {c for h in chaves.clientes for c in com_dono.buscar("email", h)}
+    donos = {h: set(com_dono.buscar("telefone", h)) for h in chaves.telefones}
+    donos = {telefone: achados for telefone, achados in donos.items() if achados}
+    confiaveis = {h for h in donos if com_dono.telefone_confiavel(h)}
+    if len(pelo_email) > 1:
+        return Dono("ambiguo", "outra_conversa")
+    if pelo_email:
+        outros = {c for h in confiaveis for c in donos[h]} - pelo_email
+        return Dono("match", "outra_conversa", (*pelo_email, *sorted(outros)))
+    pelo_telefone = {c for achados in donos.values() for c in achados}
+    if len(pelo_telefone) == 1 or (len(donos) == 1 and confiaveis):
+        return Dono("match", "outra_conversa", tuple(sorted(pelo_telefone)))
+    if pelo_telefone:
+        return Dono("ambiguo", "outra_conversa")
     return Dono("sem_chave")
 
 

@@ -10,10 +10,10 @@ from athena.identificacao.identificar import Identificacao
 from athena.identificacao.pedidos import DoLake, Estorno, Grupo, Item
 
 MAX_COMPRAS_DETALHADAS = 15
-LIMITE_USD = 100_000
+LIMITE_USD = Decimal("99999.995")
 PARTE_TOTAL = Decimal("0.99495")
 RESTOCKING = (Decimal("0.78995"), Decimal("0.81005"))
-TIPO_NUMERADO = re.compile(r"(upsell|up|downsell|dw)_*(\d*)")
+TIPO_NUMERADO = re.compile(r"(upsell|up|downsell|dw)_*(\d+)")
 NOME_DO_TIPO = {"upsell": "upsell", "up": "upsell", "downsell": "downsell", "dw": "downsell"}
 
 Chave = tuple[str, str]
@@ -82,7 +82,7 @@ def tipo_do_item(codigo: str | None) -> str | None:
     achado = TIPO_NUMERADO.fullmatch(codigo or "")
     if not achado:
         return codigo or None
-    return f"{NOME_DO_TIPO[achado[1]]} {achado[2]}".strip()
+    return f"{NOME_DO_TIPO[achado[1]]} {achado[2]}"
 
 
 def itens_da_venda(venda: Venda) -> list[dict[str, Any]]:
@@ -157,11 +157,13 @@ def pedido_do_caso(
     grupo: Grupo, venda: Venda | None, primeira_mensagem: datetime
 ) -> dict[str, Any]:
     comprado_em = venda.comprada_em if venda else grupo.comprado_em
-    dias = primeira_mensagem.astimezone(UTC).date() - comprado_em.astimezone(UTC).date()
+    dias = (primeira_mensagem.astimezone(UTC).date() - comprado_em.astimezone(UTC).date()).days
     return {
         "platform": grupo.gateway,
         "purchase_date": dia(comprado_em),
-        "days_before_first_customer_message": dias.days,
+        "days_before_first_customer_message": (
+            min(dias, -1) if comprado_em > primeira_mensagem else dias
+        ),
         "items": itens_da_venda(venda) if venda else None,
         **dinheiro(venda, primeira_mensagem),
         "return_status": venda.devolucao if venda else None,
@@ -194,15 +196,15 @@ def montar_resumo(
     if primeira_mensagem.utcoffset() is None:
         raise ValueError("a data da primeira mensagem precisa ter fuso")
     grupos = [pedido.grupo for pedido in identificacao.pedidos]
-    if not grupos:
-        return {"identified": False, "reason": identificacao.status}
     do_caso = frozenset(grupo.chave for grupo in grupos)
-    clientes = frozenset(grupo.id_cliente for grupo in grupos if grupo.id_cliente)
+    clientes = frozenset((*identificacao.clientes, *(g.id_cliente for g in grupos))) - {""}
+    if not (grupos or clientes):
+        return {"identified": False, "reason": identificacao.status}
     vendas = {venda.chave: venda for venda in fonte.buscar(do_caso, clientes)}
-    resumo: dict[str, Any] = {
-        "identified": True,
-        "orders": [pedido_do_caso(g, vendas.get(g.chave), primeira_mensagem) for g in grupos],
-    }
+    resumo: dict[str, Any] = {"identified": False, "reason": identificacao.status}
+    if grupos:
+        pedidos = [pedido_do_caso(g, vendas.get(g.chave), primeira_mensagem) for g in grupos]
+        resumo = {"identified": True, "orders": pedidos}
     if vendas:
         resumo["customer_purchase_history"] = historico(vendas.values(), do_caso)
     return resumo

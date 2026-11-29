@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -67,6 +68,9 @@ def pedido(*itens, **campos):
         ("upsell_1", "upsell 1"),
         ("up1", "upsell 1"),
         ("upsell", "upsell"),
+        ("up", "up"),
+        ("dw_", "dw_"),
+        ("upsell_", "upsell_"),
         ("downsell_2", "downsell 2"),
         ("dw2", "downsell 2"),
         ("bump", "bump"),
@@ -144,6 +148,34 @@ def test_sem_pedido_diz_o_motivo_e_nao_consulta(status):
         "reason": status,
     }
     assert fonte.pedidos == []
+
+
+def sem_pedido(*vendas):
+    fonte = VendasFalsas(*vendas)
+    clientes = (DA_ANA.id_cliente, grupo("BBBB2222", BIA).id_cliente)
+    achada = Identificacao("sem_grupo_na_janela", clientes=clientes)
+    return montar_resumo(achada, T0, fonte), fonte.pedidos, clientes
+
+
+def test_cliente_achado_sem_pedido_na_janela_leva_o_historico():
+    resumo, pedidos, clientes = sem_pedido(venda(item("10")), venda(id_grupo="BBBB2222"))
+
+    assert pedidos == [(frozenset(), frozenset(clientes))]
+    historico = resumo.pop("customer_purchase_history")
+    assert resumo == {"identified": False, "reason": "sem_grupo_na_janela"}
+    assert (historico["orders"], historico["total_spent_usd"]) == (2, 110.0)
+    assert [compra["linked"] for compra in historico["recent_orders"]] == [False, False]
+    sem_venda = {"identified": False, "reason": "sem_grupo_na_janela"}
+    assert sem_pedido()[0] == sem_venda
+
+
+def test_com_pedido_o_historico_busca_tambem_os_outros_cadastros_do_cliente():
+    da_bia, fonte = grupo("BBBB2222", BIA), VendasFalsas()
+    achada = replace(achado(DA_ANA), clientes=(da_bia.id_cliente,))
+
+    assert montar_resumo(achada, T0, fonte)["identified"] is True
+    clientes = frozenset((DA_ANA.id_cliente, da_bia.id_cliente))
+    assert fonte.pedidos == [(frozenset((DA_ANA.chave,)), clientes)]
 
 
 def test_uma_consulta_com_os_grupos_e_os_clientes_do_caso():
@@ -281,6 +313,18 @@ def test_historico_detalha_as_15_mais_recentes_e_soma_todas():
     assert (historico["first_purchase"], datas[0]) == ("2026-06-23", "2026-06-28")
 
 
+@pytest.mark.parametrize(
+    ("horas", "dias"), [(-1, 0), (0, 0), (1, -1), (19, -1), (30, -1), (60, -2)]
+)
+def test_compra_depois_da_mensagem_sai_negativa_mesmo_no_mesmo_dia(horas, dias):
+    quando = datetime(2026, 9, 30, 1, tzinfo=UTC)
+    depois = venda(item(comprado_em=quando + timedelta(hours=horas)))
+
+    [do_caso] = resumir(depois, quando=quando)["orders"]
+
+    assert do_caso["days_before_first_customer_message"] == dias
+
+
 def test_mesmo_codigo_em_outra_plataforma_nao_e_o_pedido_do_caso():
     outra = venda().model_copy(update={"gateway": "clickbank"})
 
@@ -309,7 +353,7 @@ def test_dados_do_cliente_nao_entram_no_resumo_nem_no_repr():
         assert dado not in texto
 
 
-@pytest.mark.parametrize("valor", ["1E400", "-1E400", "100000.01"])
+@pytest.mark.parametrize("valor", ["1E400", "-1E400", "100000.01", "99999.995", "-99999.995"])
 def test_numero_que_nao_cabe_no_contrato_ou_na_mascara_sai_desconhecido(valor):
     do_caso = pedido(item(valor), estornos=[])
 
@@ -339,7 +383,10 @@ def test_falha_do_lake_sobe_como_veio():
         montar_resumo(achado(DA_ANA), T0, Fora())
 
 
-@pytest.mark.parametrize("resumo", [completo(), resumir(), resumir(venda(item("99999.99")))])
+@pytest.mark.parametrize(
+    "resumo",
+    [completo(), resumir(), resumir(venda(item("99999.99"))), sem_pedido(venda())[0]],
+)
 def test_resumo_chega_inteiro_ao_motivo_e_ao_submotivo(resumo):
     jev = JevFalso(escolha("Cobrança & Preço"), escolha("Achou caro"))
     fala = {"autor": "cliente", "em_utc": T0.astimezone(UTC), "texto": "extra bottles"}
