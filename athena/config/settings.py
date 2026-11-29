@@ -1,5 +1,6 @@
 import base64
 import re
+from decimal import Decimal
 from functools import cache
 from typing import Annotated, Literal
 
@@ -76,6 +77,7 @@ class Settings(BaseSettings):
     admins: str = ""
     sessao_dias: int = 30
     eventos_retencao_dias: int = Field(default=180, ge=30, le=3650)
+    teto_contato_usd: Decimal = Field(default=Decimal("0.50"), gt=0)
     smtp_host: str = "mail.gexcorp.com.br"
     smtp_porta: int = 465
     smtp_usuario: str | None = None
