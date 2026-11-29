@@ -104,7 +104,7 @@ def test_falha_no_starttls_nao_faz_login(smtp, monkeypatch, caplog):
 
 
 def test_nivel_de_log_em_minusculas_ou_invalido_nao_derruba():
-    from athena.main import configurar_logs
+    from athena.config.logs import configurar_logs
 
     configurar_logs("debug")
     assert logging.getLogger("athena").level == logging.DEBUG

@@ -199,7 +199,10 @@ class Settings(BaseSettings):
             if campo not in self.model_fields_set or not str(getattr(self, campo) or "").strip(", ")
         ]
         if faltando:
-            raise ValueError(f"Obrigatórias fora do ambiente local: {', '.join(faltando)}")
+            raise ValueError(
+                f"Obrigatórias fora do ambiente local com ATHENA_PAPEL={self.papel}: "
+                f"{', '.join(faltando)}"
+            )
         return self
 
 

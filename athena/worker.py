@@ -1,6 +1,8 @@
 import asyncio
 import logging
+import signal
 from collections.abc import Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -11,6 +13,9 @@ from athena.agentes.etapas import Portas
 from athena.agentes.fluxo import atender
 from athena.agentes.modelos import Entrada, EntradaRecusada
 from athena.agentes.passo import Execucao, FalhaDoPasso, interrompida
+from athena.config.banco import get_engine
+from athena.config.logs import configurar_logs
+from athena.config.settings import Settings, get_settings
 from athena.eventos.medicao import Medicao, Passo, gravar_medicao
 from athena.eventos.registro import TipoEvento
 from athena.ferramentas.contratos import EntradaGravacao, SaidaGravacao
@@ -29,6 +34,7 @@ from athena.fila import (
 logger = logging.getLogger("athena.worker")
 
 VAGAS = 2
+FIOS = 8
 OCIOSO = 1.0
 FORA_DO_AR = 5.0
 INTERVALO_DE_RECUPERACAO = 30.0
@@ -240,3 +246,47 @@ async def trabalhar(oficina: Oficina, parar: asyncio.Event) -> None:
     await asyncio.gather(*tarefas, return_exceptions=True)
     if sozinha:
         raise RuntimeError("Um laço do worker terminou sem pedido de parada")
+
+
+def impedimento(settings: Settings, ligacoes: Ligacoes | None) -> str | None:
+    if not settings.caixas_de_atendimento:
+        return "nenhuma caixa em ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO"
+    if not (settings.chatwoot_api_token or "").strip():
+        return "falta ATHENA_CHATWOOT_API_TOKEN"
+    return None if ligacoes else "as portas do fluxo ainda não estão ligadas"
+
+
+def pedir_parada(laco: asyncio.AbstractEventLoop, parar: asyncio.Event, *_: object) -> None:
+    if not laco.is_closed():
+        laco.call_soon_threadsafe(parar.set)
+
+
+async def servir(settings: Settings, engine: Engine, ligacoes: Ligacoes | None) -> None:
+    parar, laco = asyncio.Event(), asyncio.get_running_loop()
+    laco.set_default_executor(ThreadPoolExecutor(FIOS))
+    for sinal in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sinal, partial(pedir_parada, laco, parar))
+    motivo = impedimento(settings, ligacoes)
+    if motivo or ligacoes is None:
+        logger.warning("Worker parado: %s", motivo)
+        await parar.wait()
+        return
+    logger.info("Worker atende as caixas %s", sorted(settings.caixas_de_atendimento))
+    await trabalhar(Oficina(engine, settings.caixas_de_atendimento, ligacoes), parar)
+
+
+def sem_ligacoes(_: Settings, __: Engine) -> Ligacoes | None:
+    return None
+
+
+def main(ligar: Callable[[Settings, Engine], Ligacoes | None] = sem_ligacoes) -> None:
+    settings = get_settings()
+    configurar_logs(settings.log_level)
+    if settings.papel != "worker":
+        raise RuntimeError("O worker só sobe com ATHENA_PAPEL=worker")
+    engine = get_engine()
+    asyncio.run(servir(settings, engine, ligar(settings, engine)))
+
+
+if __name__ == "__main__":
+    main()
