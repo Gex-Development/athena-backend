@@ -13,6 +13,7 @@ dependencies = [
     "pydantic-settings>=2.6",
     "pyjwt[crypto]>=2.10",
     "pyyaml>=6.0",
+    "sqlglot==30.20.0",
     "tzdata>=2026.6",
     "uvicorn[standard]>=0.32",
 ]
