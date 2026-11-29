@@ -23,7 +23,28 @@ A API sobe em `http://127.0.0.1:8000`. `GET /health` responde `{"status":"ok"}`.
 
 ## Produção
 
-Roda no Dokploy a partir do `Dockerfile`. As variáveis, com dono e origem, estão em [docs/variaveis.md](docs/variaveis.md). `ATHENA_PAPEL` (`api` ou `worker`) define quais são obrigatórias, e com `ATHENA_AMBIENTE=producao` o serviço recusa subir se faltar alguma. As rotas `/v1/*` usam o login da Athena. O worker roda com `python -m athena.worker` e `ATHENA_PAPEL=worker`; sem caixa em `ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO`, sem token do Chatwoot ou sem portas ligadas, ele fica parado e não pega item da fila. Na parada, uma nota em gravação termina antes de o processo sair: dê ao container ao menos 90 s de tolerância. O comando `chill` confere as variáveis e deixa o container parado.
+Roda no Dokploy a partir do `Dockerfile`. As variáveis, com dono e origem, estão em [docs/variaveis.md](docs/variaveis.md). `ATHENA_PAPEL` (`api` ou `worker`) define quais são obrigatórias, e com `ATHENA_AMBIENTE=producao` o serviço recusa subir se faltar alguma. As rotas `/v1/*` usam o login da Athena. O worker roda com `python -m athena.worker` e `ATHENA_PAPEL=worker`; sem caixa em `ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO`, sem token ou endereço do Chatwoot ou sem chave do OpenRouter, ele fica parado, diz o motivo no log e não pega item da fila. Ele não roda migrations: suba a API antes. Na parada, o item em curso volta para a fila e uma nota em gravação termina antes de o processo sair: dê ao container ao menos 90 s de tolerância. O comando `chill` confere as variáveis e deixa o container parado.
+
+## Atendimento
+
+`POST /v1/webhooks/chatwoot` confere a assinatura e guarda os ids na fila. O worker lê a conversa no Chatwoot e roda o fluxo: guarda, classificar e buscar o pedido em paralelo, célula e risco, conhecimento, oferta, redigir, checar e decidir. O resultado é no máximo uma nota privada por mensagem; nada vai ao cliente. Mensagem repetida, em rajada ou acima do teto de custo para na guarda, sem nota. `athena/agentes/ligacoes.py` liga cada passo à ferramenta real.
+
+- **Escrita desligada** (`ATHENA_CHATWOOT_ESCRITA=false`, o padrão): o fluxo roda e termina sem nota.
+- **Sem lake:** o pedido sai como não consultado e o caso vai para uma pessoa.
+- **Lake fora ou lento:** o pedido também sai como não consultado, sem repetir o que já foi pago.
+- **Modelo fora na busca do pedido:** o item volta para a fila; na quarta tentativa, o pedido sai como não consultado.
+- **Redator fora ou lento:** o item volta para a fila; na quarta tentativa, a nota sai sem texto.
+- **Nota que saiu pública:** o item morre com alerta grave e a nota nunca é repetida.
+- **Assinatura:** o texto sugerido sai com `[nome do analista]`, para quem envia preencher.
+- **Trilha:** `GET /v1/agente/eventos?conversa=N`, só para admin, sem texto nem contato do cliente.
+
+`athena/agentes/ferramentas.py` entrega as mesmas ferramentas, só de leitura, para o agente do chat.
+
+Para rodar o worker local, com a API já no ar:
+
+```bash
+ATHENA_PAPEL=worker uv run python -m athena.worker
+```
 
 ## Verificações
 
