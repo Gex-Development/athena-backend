@@ -8,13 +8,23 @@ from athena.identificacao.extracao import Candidatos
 from athena.identificacao.janela import normalizar_codigo
 from athena.identificacao.pedidos import Chaves, Indice
 
-ComoAchou = Literal["contato", "codigo", "ia"]
+ComoAchou = Literal["contato", "outra_conversa", "codigo", "ia"]
+
+
+def exigir_id_do_contato(id_contato: object) -> None:
+    if type(id_contato) is not int or id_contato <= 0:
+        raise ValueError("o id do contato precisa ser um inteiro positivo")
 
 
 @dataclass(frozen=True)
 class Contato:
     email: str | None = field(default=None, repr=False)
     telefone: str | None = field(default=None, repr=False)
+    id_contato: int | None = field(default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.id_contato is not None:
+            exigir_id_do_contato(self.id_contato)
 
 
 @dataclass(frozen=True)
@@ -63,6 +73,20 @@ def pelo_contato(contatos: Sequence[Contato], indice: Indice) -> Dono:
         return Dono("match", "contato", tuple(dict.fromkeys(clientes)))
     if any(achado.status == "ambiguo" for achado in achados):
         return Dono("ambiguo", "contato")
+    return Dono("sem_chave")
+
+
+def pela_pessoa(chaves: Chaves, indice: Indice) -> Dono:
+    buscas: list[tuple[TipoChave, frozenset[str]]] = [
+        ("email", chaves.clientes),
+        ("telefone", chaves.telefones),
+    ]
+    achados = (c for tipo, hashes in buscas for h in hashes for c in indice.buscar(tipo, h))
+    clientes = sem_vazios(achados)
+    if len(clientes) > 1:
+        return Dono("ambiguo", "outra_conversa")
+    if clientes:
+        return Dono("match", "outra_conversa", tuple(clientes))
     return Dono("sem_chave")
 
 

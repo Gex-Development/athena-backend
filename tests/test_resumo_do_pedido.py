@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -144,6 +145,34 @@ def test_sem_pedido_diz_o_motivo_e_nao_consulta(status):
         "reason": status,
     }
     assert fonte.pedidos == []
+
+
+def sem_pedido(*vendas):
+    fonte = VendasFalsas(*vendas)
+    clientes = (DA_ANA.id_cliente, grupo("BBBB2222", BIA).id_cliente)
+    achada = Identificacao("sem_grupo_na_janela", clientes=clientes)
+    return montar_resumo(achada, T0, fonte), fonte.pedidos, clientes
+
+
+def test_cliente_achado_sem_pedido_na_janela_leva_o_historico():
+    resumo, pedidos, clientes = sem_pedido(venda(item("10")), venda(id_grupo="BBBB2222"))
+
+    assert pedidos == [(frozenset(), frozenset(clientes))]
+    historico = resumo.pop("customer_purchase_history")
+    assert resumo == {"identified": False, "reason": "sem_grupo_na_janela"}
+    assert (historico["orders"], historico["total_spent_usd"]) == (2, 110.0)
+    assert [compra["linked"] for compra in historico["recent_orders"]] == [False, False]
+    sem_venda = {"identified": False, "reason": "sem_grupo_na_janela"}
+    assert sem_pedido()[0] == sem_venda
+
+
+def test_com_pedido_o_historico_busca_tambem_os_outros_cadastros_do_cliente():
+    da_bia, fonte = grupo("BBBB2222", BIA), VendasFalsas()
+    achada = replace(achado(DA_ANA), clientes=(da_bia.id_cliente,))
+
+    assert montar_resumo(achada, T0, fonte)["identified"] is True
+    clientes = frozenset((DA_ANA.id_cliente, da_bia.id_cliente))
+    assert fonte.pedidos == [(frozenset((DA_ANA.chave,)), clientes)]
 
 
 def test_uma_consulta_com_os_grupos_e_os_clientes_do_caso():
@@ -339,7 +368,10 @@ def test_falha_do_lake_sobe_como_veio():
         montar_resumo(achado(DA_ANA), T0, Fora())
 
 
-@pytest.mark.parametrize("resumo", [completo(), resumir(), resumir(venda(item("99999.99")))])
+@pytest.mark.parametrize(
+    "resumo",
+    [completo(), resumir(), resumir(venda(item("99999.99"))), sem_pedido(venda())[0]],
+)
 def test_resumo_chega_inteiro_ao_motivo_e_ao_submotivo(resumo):
     jev = JevFalso(escolha("Cobrança & Preço"), escolha("Achou caro"))
     fala = {"autor": "cliente", "em_utc": T0.astimezone(UTC), "texto": "extra bottles"}

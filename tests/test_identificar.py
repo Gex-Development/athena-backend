@@ -75,6 +75,35 @@ def test_codigo_de_outra_pessoa_entra_marcado_e_sem_cliente_ou_de_duas_pessoas_n
     assert len(rodar(LakeFalso(DA_ANA, sem_cliente), "my order is BBBB2222").pedidos) == 1
 
 
+@pytest.mark.parametrize(
+    ("vinculo", "regra"), [(0.9, "na_janela_confirmado"), (0.1, "na_duvida_todos")]
+)
+def test_caso_001_pergunta_so_da_compra_na_janela(vinculo, regra):
+    antiga = grupo("KF3YMVKE", "ana@aol.com", 176, TELEFONE, 2, ("KF3YMVKE",))
+    antiga = antiga.model_copy(update={"gateway": "clickbank"})
+    recente = grupo("AIJZA213", "ana@ail.com", 47, TELEFONE, 2)
+    lake, perguntar = LakeFalso(antiga, recente), Mock(return_value=vinculo)
+    texto = "please do not charge the restocking fee"
+    conversa = Conversa([Msg("cliente", "t", texto)], T0, (Contato("ana@aol.com"),))
+
+    resultado = identificar(conversa, lake, perguntar, NAO_CHAMAR)
+
+    assert resumo(resultado) == [("AIJZA213", regra, "contato")]
+    perguntar.assert_called_once_with(recente)
+    assert lake.pedidos[1] == Chaves(telefones={hash_do_telefone(TELEFONE)})
+    assert resultado.clientes == (antiga.id_cliente, recente.id_cliente)
+
+
+def test_codigo_de_outro_cadastro_sem_ligacao_nao_traz_os_outros_pedidos_dele():
+    grupos = [grupo("AAAA1111", ANA, 11), grupo("BBBB2222", BIA, 21), grupo("CCCC3333", BIA, 16)]
+    lake = Mock(buscar=Mock(return_value=grupos))
+
+    resultado = rodar(lake, "order BBBB2222")
+
+    assert resumo(resultado) == [("BBBB2222", "citado", "codigo")]
+    assert resultado.clientes == (DA_ANA.id_cliente,)
+
+
 def test_telefone_confiavel_do_cadastro_traz_a_outra_conta():
     lake = LakeFalso(*com_telefone(ANA, BIA, quantos=2))
     resultado = rodar(lake, vinculo=0.9)
@@ -118,7 +147,8 @@ def test_chave_ja_consultada_nao_vai_de_novo_ao_lake():
 
 def test_contato_ambiguo_para_sem_chamar_o_modelo():
     lake = LakeFalso(*com_telefone(ANA, BIA, quantos=9))
-    assert rodar(lake, contatos=(Contato(None, TELEFONE),), extrair=NAO_CHAMAR).status == "ambiguo"
+    resultado = rodar(lake, contatos=(Contato(None, TELEFONE),), extrair=NAO_CHAMAR)
+    assert (resultado.status, resultado.clientes) == ("ambiguo", ())
 
 
 @pytest.mark.parametrize(("texto", "emails"), [("#DUPL11", [ANA]), ("#DUPL11 AAAA1111", [])])
@@ -139,7 +169,9 @@ def test_muitos_codigos_no_texto_nao_tiram_o_do_campo():
 
 
 def test_compra_depois_da_mensagem_fica_fora_da_janela_e_antiga_sai_marcada():
-    assert rodar(LakeFalso(grupo("A1", ANA, -2))).status == "sem_grupo_na_janela"
+    sem_pedido = rodar(LakeFalso(grupo("A1", ANA, -2)))
+    assert (sem_pedido.status, sem_pedido.pedidos) == ("sem_grupo_na_janela", ())
+    assert sem_pedido.clientes == (DA_ANA.id_cliente,)
     assert rodar(LakeFalso(grupo("A1", ANA, 90))).pedidos[0].fora_da_garantia is True
 
 

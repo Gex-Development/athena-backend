@@ -194,15 +194,15 @@ def montar_resumo(
     if primeira_mensagem.utcoffset() is None:
         raise ValueError("a data da primeira mensagem precisa ter fuso")
     grupos = [pedido.grupo for pedido in identificacao.pedidos]
-    if not grupos:
-        return {"identified": False, "reason": identificacao.status}
     do_caso = frozenset(grupo.chave for grupo in grupos)
-    clientes = frozenset(grupo.id_cliente for grupo in grupos if grupo.id_cliente)
+    clientes = frozenset((*identificacao.clientes, *(g.id_cliente for g in grupos))) - {""}
+    if not (grupos or clientes):
+        return {"identified": False, "reason": identificacao.status}
     vendas = {venda.chave: venda for venda in fonte.buscar(do_caso, clientes)}
-    resumo: dict[str, Any] = {
-        "identified": True,
-        "orders": [pedido_do_caso(g, vendas.get(g.chave), primeira_mensagem) for g in grupos],
-    }
+    resumo: dict[str, Any] = {"identified": False, "reason": identificacao.status}
+    if grupos:
+        pedidos = [pedido_do_caso(g, vendas.get(g.chave), primeira_mensagem) for g in grupos]
+        resumo = {"identified": True, "orders": pedidos}
     if vendas:
         resumo["customer_purchase_history"] = historico(vendas.values(), do_caso)
     return resumo
