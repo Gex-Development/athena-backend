@@ -52,6 +52,10 @@ def test_endereco_interno_e_recusado(url):
         ("exemplo.com/pagina", "invalido"),
         ("http://", "invalido"),
         ("http://exemplo.com:porta/", "invalido"),
+        ("https://xn--0.com/x", "invalido"),
+        ("https://xn--a/", "invalido"),
+        ("http://xn--/", "invalido"),
+        ("https://xn--exemplo-.com", "invalido"),
         ("ftp://exemplo.com/", "esquema"),
         ("file:///etc/passwd", "invalido"),
         ("gopher://exemplo.com/", "esquema"),
@@ -94,6 +98,8 @@ def test_redirecionamento_relativo_usa_a_base_e_interno_e_recusado():
         conferir_url("//127.0.0.1/", base)
     with pytest.raises(EnderecoRecusado):
         conferir_url("file:///etc/passwd", base)
+    with pytest.raises(EnderecoRecusado):
+        conferir_url("//xn--0.com/", base)
 
 
 @pytest.mark.parametrize("texto", ["", "abc", "fe80::1%eth0", "256.1.1.1", "203.0.113.7"])

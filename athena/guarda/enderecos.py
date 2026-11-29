@@ -36,6 +36,7 @@ REDES_PROIBIDAS: list[IPv4Network | IPv6Network] = [
         "ff00::/8",
     )
 ]
+URL_INVALIDA = (httpx.InvalidURL, TypeError, ValueError)
 NAT64 = ip_network("64:ff9b::/96")
 COMPATIVEL = ip_network("::/96")
 MENSAGENS = {
@@ -101,9 +102,10 @@ def conferir_host(host: str) -> str:
 def conferir_url(texto: str, base: httpx.URL | None = None) -> httpx.URL:
     try:
         url = base.join(texto.strip()) if base else httpx.URL(texto.strip())
-    except httpx.InvalidURL, TypeError, ValueError:
+        host = url.host
+    except URL_INVALIDA:
         raise EnderecoRecusado("invalido") from None
-    if not url.scheme or not url.host:
+    if not url.scheme or not host:
         raise EnderecoRecusado("invalido")
     if url.scheme not in ("http", "https"):
         raise EnderecoRecusado("esquema")
