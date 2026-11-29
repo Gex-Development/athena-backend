@@ -37,10 +37,15 @@ def mascarar(texto: str) -> str:
 
 def mascarar_tudo(valor: Any) -> Any:
     if isinstance(valor, dict):
-        return {chave: mascarar_tudo(item) for chave, item in valor.items()}
+        saida: dict[str, Any] = {}
+        for chave, item in valor.items():
+            nome = mascarar(str(chave))
+            saida[f"{nome} {len(saida) + 1}" if nome in saida else nome] = mascarar_tudo(item)
+        return saida
     if isinstance(valor, list | tuple):
         return [mascarar_tudo(item) for item in valor]
-    return mascarar(valor) if isinstance(valor, str) else valor
+    mascarado = mascarar(str(valor))
+    return valor if mascarado == str(valor) else mascarado
 
 
 def montar(

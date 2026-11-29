@@ -4,7 +4,7 @@ from typing import Any
 
 from athena.sensor.faixas import Tipo, margem
 
-FORA_DO_FORMATO = (AttributeError, KeyError, TypeError, ValueError)
+FORA_DO_FORMATO = (AttributeError, KeyError, OverflowError, TypeError, ValueError)
 
 
 @dataclass(frozen=True)
