@@ -33,6 +33,7 @@ SEM_IRRITACAO_LIDA = 1
 class Caso:
     classificacao: Classificacao
     pedido: SaidaPedido
+    avaliacao: Avaliacao
     oferta: Oferta | None
     rascunho: Rascunho
     checagem: SaidaChecagem
@@ -40,6 +41,10 @@ class Caso:
 
 def so_humano(classificacao: Classificacao) -> bool:
     return not MOTIVOS_SO_HUMANO.isdisjoint({classificacao.motivo, classificacao.provavel})
+
+
+def motivo_confirmado(lida: Classificacao) -> bool:
+    return lida.confianca == Confianca.ALTA and lida.motivo in CELULA_POR_MOTIVO
 
 
 def mensagens_na_hora(falas: Iterable[Fala], agora: datetime) -> int:
@@ -102,14 +107,18 @@ def pedido_incerto(pedido: SaidaPedido) -> bool:
     )
 
 
+def oferta_de_uma_pessoa(oferta: Oferta | None) -> bool:
+    return oferta is not None and (oferta.precisa_humano or oferta.valor_usd <= 0)
+
+
 def decidir(caso: Caso) -> Decisao:
-    lida, oferta, rascunho = caso.classificacao, caso.oferta, caso.rascunho
+    lida, rascunho = caso.classificacao, caso.rascunho
     razoes = {
         "so_humano": so_humano(lida) or rascunho.sem_texto == "so_humano",
         "falta_dado": rascunho.sem_texto == "falta_dado",
         "checagem": rascunho.texto is None or not caso.checagem.aprovada,
-        "sem_confianca": lida.confianca != Confianca.ALTA or lida.motivo not in CELULA_POR_MOTIVO,
-        "oferta": oferta is not None and (oferta.precisa_humano or oferta.valor_usd <= 0),
+        "sem_confianca": not motivo_confirmado(lida),
+        "oferta": oferta_de_uma_pessoa(caso.oferta),
         "pedido": pedido_incerto(caso.pedido),
     }
     motivo = next((razao for razao, vale in razoes.items() if vale), "ok")

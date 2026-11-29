@@ -1,7 +1,7 @@
 from functools import partial
 
 from athena.agentes.etapas import Portas
-from athena.ferramentas.contratos import SaidaClassificacao, SaidaConhecimento
+from athena.ferramentas.contratos import SaidaClassificacao, SaidaConhecimento, SaidaGravacao
 from tests.test_regras_fluxo import ACHADO, TEXTO, classe, irritacao
 
 
@@ -13,6 +13,7 @@ class PortasFalsas:
             "medir": irritacao(2),
             "conhecimento": SaidaConhecimento(trechos=[]),
             "redigir": TEXTO,
+            "gravar": SaidaGravacao(gravados=["nota_privada"]),
         } | trocas
         self.pedidos = {nome: [] for nome in self.respostas}
 
@@ -21,6 +22,8 @@ class PortasFalsas:
         if medicao:
             medicao.somar_ia(0.01, "typesafe/jev")
         resposta = self.respostas[nome]
+        if isinstance(resposta, list):
+            resposta = resposta.pop(0)
         if callable(resposta):
             return await resposta(pedido)
         if isinstance(resposta, Exception):
@@ -30,3 +33,7 @@ class PortasFalsas:
     @property
     def portas(self):
         return Portas(**{nome: partial(self.responder, nome) for nome in self.respostas})
+
+    @property
+    def notas(self):
+        return [gravacao.nota_privada for gravacao in self.pedidos["gravar"]]

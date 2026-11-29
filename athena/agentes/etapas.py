@@ -6,7 +6,9 @@ from agno.workflow import Parallel
 from athena.agentes import regras
 from athena.agentes.modelos import (
     Avaliacao,
+    Decisao,
     Entrada,
+    GravacaoRecusada,
     Irritacao,
     PedidoDeTexto,
     Rascunho,
@@ -14,6 +16,7 @@ from athena.agentes.modelos import (
     SaidaOferta,
     SaidaPedido,
 )
+from athena.agentes.nota import montar_atributos, montar_nota
 from athena.agentes.passo import Contexto, Etapa, Execucao, Resumo
 from athena.eventos.medicao import Medicao, Passo
 from athena.eventos.registro import TipoEvento
@@ -22,9 +25,11 @@ from athena.ferramentas.contratos import (
     EntradaClassificacao,
     EntradaConhecimento,
     EntradaFlood,
+    EntradaGravacao,
     SaidaChecagem,
     SaidaClassificacao,
     SaidaConhecimento,
+    SaidaGravacao,
 )
 from athena.ferramentas.regras import guarda_flood
 
@@ -36,6 +41,7 @@ class Portas:
     medir: Callable[[EntradaClassificacao, Medicao], Awaitable[Irritacao]]
     conhecimento: Callable[[EntradaConhecimento], Awaitable[SaidaConhecimento]]
     redigir: Callable[[PedidoDeTexto, Medicao], Awaitable[Rascunho]]
+    gravar: Callable[[EntradaGravacao], Awaitable[SaidaGravacao]]
 
 
 def para_o_sensor(entrada: Entrada) -> EntradaClassificacao:
@@ -49,6 +55,17 @@ def para_o_sensor(entrada: Entrada) -> EntradaClassificacao:
 
 def ler_classificacao(contexto: Contexto) -> Classificacao:
     return contexto.ler(Passo.CLASSIFICACAO, SaidaClassificacao).classificacao
+
+
+def ler_caso(contexto: Contexto) -> regras.Caso:
+    return regras.Caso(
+        classificacao=ler_classificacao(contexto),
+        pedido=contexto.ler(Passo.PEDIDO, SaidaPedido),
+        avaliacao=contexto.ler(Passo.RISCO, Avaliacao),
+        oferta=contexto.ler(Passo.OFERTA, SaidaOferta).oferta,
+        rascunho=contexto.ler(Passo.REDACAO, Rascunho),
+        checagem=contexto.ler(Passo.CHECAGEM, SaidaChecagem),
+    )
 
 
 def resumo_classificacao(saida: SaidaClassificacao) -> Resumo:
@@ -128,3 +145,23 @@ class Etapas:
             contexto.ler(Passo.OFERTA, SaidaOferta).oferta,
             contexto.ler(Passo.PEDIDO, SaidaPedido).ficha,
         )
+
+    async def decisao(self, contexto: Contexto, _: Medicao) -> Decisao:
+        caso = ler_caso(contexto)
+        decisao = regras.decidir(caso)
+        recusada = Decisao(acao="devolvida_humano", motivo="nota_recusada")
+        for saida, campos in ((decisao, montar_atributos(caso)), (recusada, {})):
+            gravacao = EntradaGravacao(
+                conversa_id=contexto.entrada.mensagem.conversa_id,
+                mensagem_id=contexto.entrada.mensagem_id,
+                atributos=campos,
+                nota_privada=montar_nota(caso, decisao, completa=saida is decisao),
+            )
+            try:
+                feita = await self.portas.gravar(gravacao)
+            except GravacaoRecusada:
+                continue
+            if "nota_privada" in feita.gravados:
+                return saida
+            break
+        return Decisao(acao="devolvida_humano", motivo="sem_nota")

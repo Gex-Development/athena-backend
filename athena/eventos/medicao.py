@@ -30,6 +30,7 @@ class Passo(StrEnum):
     DECISAO = "decisao"
     GRAVACAO = "gravacao"
     CHAT = "chat"
+    FLUXO = "fluxo"
 
 
 def custo_valido(custo: Any) -> float | None:

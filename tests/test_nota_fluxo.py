@@ -1,0 +1,104 @@
+from decimal import Decimal
+
+import pytest
+
+from athena.agentes.modelos import Decisao, Rascunho, SaidaPedido
+from athena.agentes.nota import PEDIDO as SITUACOES
+from athena.agentes.nota import RAZAO, montar_nota
+from athena.agentes.regras import decidir
+from athena.ferramentas.contratos import Confianca
+from tests.test_modelos_fluxo import PEDIDO
+from tests.test_regras_fluxo import ACHADO, OFERTA, REPROVADA, ajustar, caso, classe
+
+SUGESTAO = """Athena: sugestão de resposta
+Motivo: arrependimento, confirmado
+Célula: retencao. Prioridade: P3
+Pedido: encontrado
+Oferta: 5%, US$ 4.50
+
+Texto sugerido:
+Dear customer, we can help."""
+
+
+def nota(motivo=None, completa=True, **campos):
+    montado = caso(**campos)
+    decisao = Decisao(acao="devolvida_humano", motivo=motivo) if motivo else decidir(montado)
+    return montar_nota(montado, decisao, completa)
+
+
+def test_nota_da_sugestao_traz_o_texto_e_nenhum_codigo_de_pedido():
+    assert nota() == SUGESTAO
+    assert PEDIDO.codigo not in nota()
+
+
+@pytest.mark.parametrize(
+    ("campos", "razao", "com_texto"),
+    [
+        ({"classificacao": classe("saude")}, "so_humano", False),
+        ({"rascunho": Rascunho(sem_texto="falta_dado")}, "falta_dado", False),
+        ({"checagem": REPROVADA}, "checagem", False),
+        ({"classificacao": classe("ruido", Confianca.A_CONFIRMAR)}, "sem_confianca", True),
+        ({"oferta": ajustar(OFERTA, precisa_humano=True)}, "oferta", True),
+        ({"oferta": ajustar(OFERTA, valor_usd=Decimal("0"))}, "oferta", True),
+        ({"pedido": SaidaPedido(situacao="indisponivel")}, "pedido", True),
+    ],
+)
+def test_caso_para_revisar_diz_a_razao_e_so_traz_texto_aprovado(campos, razao, com_texto):
+    texto = nota(**campos)
+
+    assert texto.startswith("Athena: caso para revisar\n")
+    assert f"Atenção: {RAZAO[razao]}" in texto
+    assert ("Dear customer" in texto) == com_texto
+    assert texto.count(", precisa de uma pessoa") == (razao == "oferta")
+    assert texto.count("\nOferta: 5%") == 1
+
+
+@pytest.mark.parametrize(
+    ("lida", "linha"),
+    [
+        (classe(), "arrependimento, confirmado"),
+        (classe("ruido", Confianca.A_CONFIRMAR), "ruido, a confirmar"),
+        (classe("inventado"), "inventado, a confirmar"),
+        (classe(confianca=Confianca.INDEFINIDO), "não identificado"),
+        (classe(None), "não identificado"),
+    ],
+)
+def test_motivo_so_sai_confirmado_quando_a_leitura_e_certa(lida, linha):
+    assert nota(classificacao=lida).splitlines()[1] == f"Motivo: {linha}"
+
+
+def test_falta_e_problemas_saem_em_uma_linha_cada():
+    falta = Rascunho(sem_texto="falta_dado", falta="qual é\n\n o produto")
+    assert nota(rascunho=falta).endswith("\n- qual é o produto")
+    assert nota(checagem=REPROVADA).endswith("\n- valor US$ 77.00 sem origem")
+    vazia = Rascunho(sem_texto="falta_dado", falta=" ")
+    assert nota(rascunho=vazia).endswith(RAZAO["falta_dado"])
+
+
+def test_nota_cortada_guarda_a_razao_e_tira_o_que_veio_de_fora():
+    for texto in (nota(completa=False), nota(completa=False, checagem=REPROVADA)):
+        assert texto.startswith("Athena: caso para revisar\n")
+        assert texto.endswith("Atenção: a nota completa foi recusada, e parte dela ficou de fora")
+        assert "Dear customer" not in texto
+        assert "77.00" not in texto
+    assert RAZAO["checagem"] in texto
+
+
+def test_texto_reprovado_nao_entra_nem_com_outra_razao():
+    assert "Dear customer" not in nota("pedido", checagem=REPROVADA)
+    assert "Dear customer" not in nota("so_humano")
+
+
+def test_pedido_duvidoso_aparece_mesmo_quando_a_razao_e_outra():
+    achado = ajustar(ACHADO, pedidos=[ajustar(PEDIDO, como_achou="ia")])
+    texto = nota(classificacao=classe("ruido", Confianca.A_CONFIRMAR), pedido=achado)
+    assert "\nPedido: encontrado, a confirmar\n" in texto
+
+
+def test_cada_situacao_do_pedido_tem_frase_e_sem_oferta_nao_ha_linha():
+    assert SITUACOES["sem_chave"] == "nenhuma compra achada pelos dados da conversa"
+    for situacao, frase in SITUACOES.items():
+        pedido = ACHADO if situacao == "encontrado" else SaidaPedido(situacao=situacao)
+        texto = nota(pedido=pedido, oferta=None)
+        assert f"Pedido: {frase}" in texto
+        assert "Oferta:" not in texto
