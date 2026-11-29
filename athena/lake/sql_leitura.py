@@ -57,6 +57,7 @@ REGRAS = (
     (exp.TableAlias, lambda no: no.columns, "lista de colunas no apelido"),
     (exp.Select, lambda no: not no.expressions, "SELECT sem colunas"),
     (exp.Alias, lambda no: troca_o_nome(no), "apelido com nome de outra coluna"),
+    (exp.SetOperation, lambda no: nomes_trocados(no), "UNION trocado: use os mesmos nomes"),
     (exp.Join, lambda no: not (no.args.get("on") or no.args.get("using")), "JOIN sem ON ou USING"),
     (exp.Join, lambda no: {no.side, no.kind} - JUNCOES, "esse tipo de JOIN"),
     (exp.Is, lambda no: not isinstance(no.expression, exp.Null), "IS TRUE ou IS FALSE"),
@@ -93,8 +94,15 @@ def ler(sql: str) -> exp.Query:
 
 
 def troca_o_nome(apelido: exp.Alias) -> bool:
-    coluna, nome = apelido.this.unnest(), apelido.alias.lower()
-    return isinstance(coluna, exp.Column) and coluna.name.lower() != nome in esquema.COLUNAS
+    nome = apelido.alias.lower()
+    lidas = {coluna.name.lower() for coluna in apelido.this.find_all(exp.Column)}
+    return nome in esquema.COLUNAS and lidas != {nome}
+
+
+def nomes_trocados(conjunto: exp.SetOperation) -> bool:
+    lados = (conjunto.left.named_selects, conjunto.right.named_selects)
+    esquerda, direita = ([nome.lower() for nome in lado] for lado in lados)
+    return "*" not in esquerda + direita and esquerda != direita
 
 
 def asteriscos(arvore: exp.Query) -> list[exp.Star]:

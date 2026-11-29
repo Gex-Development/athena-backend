@@ -22,6 +22,7 @@ SELECT DISTINCT CASE WHEN fl_teste = 0 THEN 'n' END $F WHERE ds_cupom ILIKE '%x%
 WITH $T AS (SELECT * $F) SELECT count(*), coalesce(min(ds_cupom), 'DROP TABLE x; --') $F
 (SELECT id_cliente $F) UNION (SELECT id_cliente $F) ORDER BY id_cliente LIMIT 3
 WITH c AS (SELECT sum(vl_iva_usd) AS vl_iva_usd, id_conta AS x $F) SELECT q.x FROM c AS q
+SELECT round(avg(vl_iva_usd), 2) AS VL_IVA_USD, sum(vl_iva_usd) AS total $F
 """
 COMANDOS = [
     f"INSERT INTO {T} SELECT 1", f"UPDATE {T} SET fl_teste = 1", f"DELETE {F}", "VALUES (1)", "",
@@ -42,6 +43,11 @@ ON ou USING: SELECT a.id_cliente $F a, $T b | JOIN METHOD: SELECT 1 $F a ASOF JO
 tipo de: SELECT 1 $F a CROSS JOIN $T b ON TRUE | tipo de: SELECT 1 $F a STRAIGHT_JOIN $T b ON TRUE
 no apelido: SELECT a.y $F a (x, y) | no apelido: WITH c AS (SELECT 1 $F) SELECT y FROM c AS d (y)
 no apelido: SELECT x FROM (SELECT 1 $F) c (x) | outra coluna: SELECT (vl_iva_usd) AS VL_PRECO_USD $F
+outra coluna: SELECT sum(vl_iva_usd) AS vl_preco_usd $F | outra coluna: SELECT 1 AS vl_iva_usd $F
+outra coluna: WITH c AS (SELECT vl_iva_usd AS x $F) SELECT max(x) AS vl_preco_usd FROM c
+outra coluna: SELECT vl_iva_usd + vl_preco_usd AS vl_iva_usd $F
+UNION trocado: SELECT vl_preco_usd $F UNION SELECT vl_iva_usd $F
+UNION trocado: SELECT * FROM (SELECT vl_preco_usd $F) EXCEPT SELECT vl_iva_usd $F
 no apelido: WITH c (vl_preco_usd) AS (SELECT vl_iva_usd $F) SELECT vl_preco_usd FROM c
 LIMIT EXPRESSIONS: SELECT 1 $F LIMIT 5 BY id_conta | STAR ILIKE: SELECT * ILIKE 'x' $F
 MATERIALIZED: WITH a AS MATERIALIZED (SELECT 1 $F) SELECT 1 FROM a | Coluna: SELECT lower(*) $F
