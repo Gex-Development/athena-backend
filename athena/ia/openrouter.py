@@ -7,7 +7,9 @@ import httpx
 URL_BASE = "https://openrouter.ai/api"
 PROVEDOR_ZDR = {"zdr": True, "data_collection": "deny", "allow_fallbacks": False}
 TRANSITORIOS = {429, 500, 502, 503, 504, 520, 522, 524, 529}
-SINAIS_DE_ZDR = ("zdr", "no endpoints found", "data policy", "data_collection")
+SINAIS_DE_ZDR = ("data policy", "zero data retention")
+ANTES_DE_ENVIAR = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+MAIOR_PAUSA = 30
 
 
 class ErroModelo(Exception):
@@ -34,18 +36,19 @@ class ErroSemSaldo(ErroBloqueante):
     pass
 
 
-def conferir(resposta: httpx.Response) -> None:
-    status = resposta.status_code
-    if status < 400:
-        return
-    corpo = resposta.text[:2000].lower()
+def falha_do(status: int, corpo: str) -> ErroModelo:
     if status == 402 or (status == 403 and "limit" in corpo):
-        raise ErroSemSaldo(f"HTTP {status}: sem saldo ou limite da chave no OpenRouter")
+        return ErroSemSaldo(f"HTTP {status}: sem saldo ou limite da chave no OpenRouter")
     if any(sinal in corpo for sinal in SINAIS_DE_ZDR):
-        raise ErroZDR(f"HTTP {status}: nenhum provedor cumpre ZDR")
+        return ErroZDR(f"HTTP {status}: nenhum provedor cumpre ZDR")
     if "max_tokens_exceeded" in corpo:
-        raise ErroEstadoGrande(f"HTTP {status}: texto maior que o limite do modelo")
-    raise ErroModelo(f"HTTP {status}")
+        return ErroEstadoGrande(f"HTTP {status}: texto maior que o limite do modelo")
+    return ErroModelo(f"HTTP {status}")
+
+
+def pausa(resposta: httpx.Response, tentativa: int) -> float:
+    pedida = resposta.headers.get("retry-after", "")
+    return min(int(pedida), MAIOR_PAUSA) if pedida.isdigit() else 2 * tentativa
 
 
 def tentar(
@@ -57,14 +60,20 @@ def tentar(
                 url, json=corpo, headers={"Authorization": f"Bearer {chave}"}, timeout=espera
             )
         except httpx.TransportError as falha:
-            if n == tentativas:
+            if n == tentativas or not isinstance(falha, ANTES_DE_ENVIAR):
                 raise ErroModelo(f"sem resposta do modelo: {type(falha).__name__}") from None
             time.sleep(3 * n)
             continue
         if resposta.status_code not in TRANSITORIOS or n == tentativas:
             return resposta
-        time.sleep(2 * n)
+        time.sleep(pausa(resposta, n))
     raise ErroModelo("nenhuma tentativa foi feita")
+
+
+def erro_no_corpo(dados: dict[str, Any], status: int) -> ErroModelo:
+    erro = dados["error"]
+    codigo = erro.get("code") if isinstance(erro, dict) else None
+    return falha_do(codigo if isinstance(codigo, int) else status, str(erro)[:2000].lower())
 
 
 def custo_informado(uso: Mapping[str, Any]) -> float | None:
@@ -90,7 +99,8 @@ def enviar(
     finally:
         if cliente is None:
             http.close()
-    conferir(resposta)
+    if resposta.status_code >= 400:
+        raise falha_do(resposta.status_code, resposta.text[:2000].lower())
     try:
         dados = resposta.json()
     except ValueError:
@@ -98,5 +108,5 @@ def enviar(
     if not isinstance(dados, dict):
         raise ErroFormato("a resposta do modelo não é um objeto")
     if dados.get("error"):
-        raise ErroModelo("o modelo devolveu erro com HTTP 200")
+        raise erro_no_corpo(dados, resposta.status_code)
     return dados
