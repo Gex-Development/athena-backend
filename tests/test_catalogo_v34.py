@@ -9,6 +9,13 @@ POR_ARQUIVO = {
     "bloco_c_5_encerramento.yaml": ["C5", "C13"],
     "bloco_a_2_motivo.yaml": ["A12", "A13"],
     "bloco_c_1_motivo.yaml": ["C1"],
+    "bloco_b_agente.yaml": ["B1", "B2", "B3", "B4", "B8"],
+    "bloco_c_2_submotivos.yaml": [
+        "C2_arrependimento_motivo_pessoal",
+        "C2_cobranca_preco",
+        "C2_confianca_fraude",
+        "C2_compra_nao_reconhecida",
+    ],
 }
 
 
@@ -35,3 +42,8 @@ def test_c1_e_a12_tem_os_mesmos_motivos():
 
 def test_c1_manda_conferir_os_dados_do_pedido():
     assert "order_summary" in PERGUNTAS["C1"].instrucao
+
+
+def test_b2_tem_opcao_para_mensagem_sem_oferta():
+    assert "nenhuma" in PERGUNTAS["B2"].criterios
+    assert "answer nenhuma" in PERGUNTAS["B2"].instrucao
