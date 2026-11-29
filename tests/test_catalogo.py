@@ -70,17 +70,54 @@ def test_pergunta_invalida_e_recusada(mudancas, motivo):
         Pergunta.model_validate(pergunta(**mudancas))
 
 
-def test_le_os_blocos_em_ordem_e_filtra_por_bloco(tmp_path):
-    pasta = tmp_path / "v9"
+def montar_v9(raiz, motivos):
+    pasta = raiz / "v9"
+    dor = {"Dor": "x", "outro": "y"}
     gravar(pasta, "manifesto.yaml", {"versao": "v9"})
-    gravar(pasta, "bloco_a_2.yaml", [pergunta(codigo="A2")])
-    gravar(pasta, "bloco_a_1.yaml", {"perguntas": [pergunta(codigo="A1")]})
-    gravar(pasta, "bloco_b.yaml", [pergunta(codigo="B1", bloco="B_agente")])
+    gravar(pasta, "bloco_a.yaml", {"perguntas": [pergunta(codigo="A1")]})
+    gravar(pasta, "bloco_c_2.yaml", [pergunta(codigo="C2_saude", criterios=dor)])
+    gravar(pasta, "bloco_c_1.yaml", [pergunta(codigo="C1", criterios={"Saúde": "x", "outro": "y"})])
+    gravar(pasta, "taxonomia_1_motivos.yaml", {"motivos": motivos})
+
+
+def motivo(codigo, nome, **submotivos):
+    lista = [{"codigo": c, "nome": n} for c, n in submotivos.items()]
+    return {"codigo": codigo, "nome": nome, "submotivos": lista}
+
+
+OUTRO = motivo("outro", "Outro")
+
+
+def test_le_os_arquivos_em_ordem_e_liga_a_opcao_ao_codigo(tmp_path):
+    montar_v9(tmp_path, [motivo("saude", "Saúde", dor="Dor", outro="Outra queixa"), OUTRO])
 
     catalogo = carregar("v9", tmp_path)
 
-    assert list(catalogo.perguntas) == ["A1", "A2", "B1"]
-    assert list(catalogo.bloco("B_agente")) == ["B1"]
+    assert list(catalogo.bloco("A_cliente")) == ["A1", "C1", "C2_saude"]
+    assert catalogo.bloco("B_agente") == {}
+    saude = catalogo.motivo("Saúde")
+    assert (saude.codigo, saude.pergunta) == ("saude", "C2_saude")
+    assert [s.opcao for s in saude.submotivos] == ["Dor", "outro"]
+    assert catalogo.motivo("outro").codigo == "outro"
+    assert catalogo.motivo("inexistente") is None
+
+
+@pytest.mark.parametrize(
+    ("motivos", "recusa"),
+    [
+        ([OUTRO], "C1 não bate"),
+        ([motivo("saude", "Saúde", dor="Dor"), OUTRO], "C2_saude não bate"),
+        ([motivo("saude", "Saúde"), OUTRO], "sem motivo na taxonomia: C2_saude"),
+        ([OUTRO, OUTRO], "código repetido"),
+        ([motivo("saude", "", dor="Dor")], "at least 1 character"),
+        ([{"codigo": "saude"}], "Field required"),
+    ],
+)
+def test_taxonomia_que_nao_bate_com_as_perguntas_e_recusada(tmp_path, motivos, recusa):
+    montar_v9(tmp_path, motivos)
+
+    with pytest.raises(CatalogoInvalido, match=recusa):
+        carregar("v9", tmp_path)
 
 
 def test_junta_os_erros_de_todos_os_arquivos_com_o_campo(tmp_path):

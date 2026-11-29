@@ -1,0 +1,14 @@
+versao: v3.4
+data: '2026-10-01'
+autor: Gabriel (régua)
+taxonomia: v3.12
+base: v3.3
+mudancas:
+- 'C6: comprou o que o vídeo sugeriu e contesta = Cobrança & Preço / Upsell; Confiança & Fraude só sem a compra
+  a mais (A12 e C1). Caso 002 da revisão caso a caso.'
+- 'C7: A10 só com devolução feita (rastreio, RMA); intenção de devolver = não. A7: confuso com upsell mas reconhece
+  a compra = não. Caso 002. Decisões do Gabriel em 01/10.'
+- 'Na Athena: a instrução da B2 manda responder nenhuma, que é o nome da opção; na POC dizia none.'
+pendente:
+- Certificação das perguntas.
+- Revisão de submotivos com o Gabriel (FR-028).
