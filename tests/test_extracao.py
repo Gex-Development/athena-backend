@@ -2,13 +2,10 @@ import json
 import logging
 
 import httpx
+import pytest
 
-from athena.identificacao.extracao import (
-    MAX_CONVERSA,
-    codigos_no_texto,
-    extrair,
-    transcrever,
-)
+from athena.ia.openrouter import ErroSemSaldo
+from athena.identificacao.extracao import MAX_CONVERSA, extrair, transcrever
 from athena.sensor.estado import Msg
 
 EMAIL = "cliente-inventado@example.com"
@@ -34,18 +31,19 @@ def rodar(**achados):
 def test_normaliza_e_tira_repetidos():
     candidatos, _ = rodar(
         order_ids=["#adkz2xxw-b001", "A2KZ8KVJ-L002", "ADKZ2XXW", " #123456 ", "#"],
-        emails=[" Ana.Teste@Exemplo.com ", "<ana.teste@exemplo.com>", "nao-e-email"],
-        phones=["+1 (555) 123-4567", "0000000000", "12"],
+        emails=[" Ana.Teste@Exemplo.com ", "Ana <ana.teste@exemplo.com>", "nao-e-email"],
+        phones=["+1 (555) 123-4567", "555-123-4567", "0000000000", "12"],
     )
 
     assert candidatos.pedidos == ["ADKZ2XXW", "A2KZ8KVJ", "123456"]
-    assert candidatos.emails == ["ana.teste@exemplo.com"]
-    assert candidatos.telefones == ["15551234567"]
+    assert candidatos.emails == ["ana.teste@exemplo.com", EMAIL]
+    assert candidatos.telefones == ["5551234567"]
 
 
-def test_le_a_conversa_inteira_com_zdr_e_no_modelo_do_claude():
-    _, pedido = rodar()
+def test_le_a_conversa_inteira_com_zdr_e_junta_o_codigo_que_o_modelo_nao_devolve():
+    achados, pedido = rodar()
 
+    assert achados.pedidos == ["ADKZ2XXW", "A2KZ8KVJ"]
     texto = pedido["messages"][1]["content"]
     assert "[CUSTOMER] My order" in texto
     assert "[AGENT] Thanks" in texto
@@ -53,11 +51,21 @@ def test_le_a_conversa_inteira_com_zdr_e_no_modelo_do_claude():
     assert pedido["model"].startswith("anthropic/")
 
 
-def test_codigo_que_o_modelo_nao_devolve_vem_do_texto():
-    candidatos, _ = rodar(order_ids=["ADKZ2XXW"])
+def falhar(mensagens):
+    def responder(_):
+        return httpx.Response(402)
 
-    assert candidatos.pedidos == ["ADKZ2XXW", "A2KZ8KVJ"]
-    assert codigos_no_texto(MENSAGENS) == ["ADKZ2XXW", "A2KZ8KVJ"]
+    with httpx.Client(transport=httpx.MockTransport(responder)) as cliente:
+        return extrair(mensagens, chave="k", cliente=cliente)
+
+
+def test_falha_do_modelo_nao_perde_o_que_esta_no_texto():
+    achados = falhar([*MENSAGENS, Msg("cliente", "t3", "call 555-123-4567")])
+
+    assert achados.pedidos == ["ADKZ2XXW", "A2KZ8KVJ"]
+    assert (achados.emails, achados.telefones) == ([EMAIL], ["5551234567"])
+    with pytest.raises(ErroSemSaldo):
+        falhar([Msg("cliente", "t", "quero ajuda")])
 
 
 def test_conversa_enorme_mantem_o_comeco_e_o_fim():

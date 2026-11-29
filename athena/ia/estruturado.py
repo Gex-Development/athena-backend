@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from athena.ia.openrouter import ErroFormato, enviar
 
 CAMINHO = "/v1/chat/completions"
-FORA_DO_FORMATO = (AttributeError, IndexError, KeyError, TypeError, ValueError)
+FORA_DO_FORMATO = (AttributeError, IndexError, KeyError, OverflowError, TypeError, ValueError)
 CERCA = re.compile(r"^```(?:json)?\s*|\s*```$")
 
 
@@ -26,19 +26,21 @@ class ErroSemResposta(ErroFormato):
         self.custo_usd = custo_usd
 
 
-def inteiro(valor: Any) -> int | None:
-    return valor if isinstance(valor, int) else None
+def numero[T: (int, float)](tipo: type[T], valor: Any) -> T | None:
+    try:
+        return tipo(valor)
+    except FORA_DO_FORMATO:
+        return None
 
 
 def ler_uso(dados: dict[str, Any]) -> Uso:
     uso = dados.get("usage")
     uso = uso if isinstance(uso, dict) else {}
-    custo = uso.get("cost")
     return Uso(
         modelo=dados.get("model"),
-        custo_usd=float(custo) if isinstance(custo, int | float) else None,
-        tokens_entrada=inteiro(uso.get("prompt_tokens")),
-        tokens_saida=inteiro(uso.get("completion_tokens")),
+        custo_usd=numero(float, uso.get("cost")),
+        tokens_entrada=numero(int, uso.get("prompt_tokens")),
+        tokens_saida=numero(int, uso.get("completion_tokens")),
     )
 
 
