@@ -126,6 +126,47 @@ def test_api_nao_sobe_com_papel_de_worker(monkeypatch):
     modulo_settings.get_settings.cache_clear()
 
 
+def com_caixas(leitura: str = "", atendimento: str = "") -> Settings:
+    listas = {"chatwoot_caixas": leitura, "chatwoot_caixas_atendimento": atendimento}
+    return Settings(database_url="postgresql://u:s@h/db", **listas)
+
+
+def test_caixas_vazias_nao_liberam_nenhuma():
+    for settings in (com_caixas(), com_caixas(" , ", " ")):
+        assert settings.caixas_de_leitura == frozenset()
+        assert settings.caixas_de_atendimento == frozenset()
+
+
+@pytest.mark.parametrize("errada", ["todas", "*", "62;70", "0", "-1", "6 2", "62,x", "٦", "1" * 10])
+def test_lista_de_caixas_invalida_nao_sobe_e_diz_qual(errada):
+    for campo in ("chatwoot_caixas", "chatwoot_caixas_atendimento"):
+        with pytest.raises(ValidationError, match=f"(?m)^{campo}$\n.*números inteiros"):
+            Settings(database_url="postgresql://u:s@h/db", **{campo: errada})
+
+
+def test_leitura_e_atendimento_sao_listas_separadas(monkeypatch):
+    monkeypatch.setenv("ATHENA_DATABASE_URL", "postgresql://u:s@h/db")
+    monkeypatch.setenv("ATHENA_CHATWOOT_CAIXAS", " 62, 999999999,62,")
+    monkeypatch.setenv("ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO", "999999999")
+
+    assert Settings().caixas_de_leitura == {62, 999999999}
+    assert Settings().caixas_de_atendimento == {999999999}
+
+
+def test_atendimento_fora_da_leitura_nao_sobe():
+    for leitura in ("", "70"):
+        with pytest.raises(ValidationError, match="ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO"):
+            com_caixas(leitura, "62")
+
+
+def test_conta_proibida_no_chatwoot_nao_sobe(monkeypatch):
+    monkeypatch.setenv("ATHENA_DATABASE_URL", "postgresql://u:s@h/db")
+    for conta in ("2", " 02 "):
+        monkeypatch.setenv("ATHENA_CHATWOOT_CONTA", conta)
+        with pytest.raises(ValidationError, match="conta proibida"):
+            Settings()
+
+
 def linhas_do_documento() -> dict[str, list[str]]:
     documento = (RAIZ / "docs" / "variaveis.md").read_text(encoding="utf-8")
     linhas = re.findall(r"^\| `([A-Z0-9_]+)` \|(.+)\|$", documento, re.M)
