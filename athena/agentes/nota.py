@@ -40,7 +40,8 @@ def detalhes(caso: Caso, decisao: Decisao) -> list[str]:
 
 def montar_nota(caso: Caso, decisao: Decisao, completa: bool = True) -> str:
     risco, oferta = caso.avaliacao.risco, caso.oferta
-    duvida = ", a confirmar" if caso.pedido.pedidos and pedido_incerto(caso.pedido) else ""
+    incerto = caso.pedido.pedidos and pedido_incerto(caso.pedido, caso.citados)
+    duvida = ", a confirmar" if incerto else ""
     sugestao = completa and decisao.motivo == "ok"
     linhas = [
         "Athena: sugestão de resposta" if sugestao else "Athena: caso para revisar",
@@ -49,7 +50,7 @@ def montar_nota(caso: Caso, decisao: Decisao, completa: bool = True) -> str:
         f"Pedido: {PEDIDO[caso.pedido.situacao]}{duvida}",
     ]
     if oferta:
-        pessoa = ", precisa de uma pessoa" if oferta_de_uma_pessoa(oferta) else ""
+        pessoa = ", precisa de uma pessoa" if incerto or oferta_de_uma_pessoa(oferta) else ""
         linhas.append(f"Oferta: {oferta.percentual:.0%}, US$ {oferta.valor_usd:.2f}{pessoa}")
     if decisao.motivo in RAZAO:
         linhas.append(f"Atenção: {RAZAO[decisao.motivo]}")

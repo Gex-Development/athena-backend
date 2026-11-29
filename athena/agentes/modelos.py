@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, Field, JsonValue, model_validator
@@ -106,6 +107,7 @@ class Rascunho(Modelo):
     sem_texto: Literal["so_humano", "falta_dado", "reprovado"] | None = None
     falta: str | None = Field(default=None, repr=False)
     problemas: list[str] = Field(default=[], repr=False)
+    valores_conhecidos: frozenset[Decimal] = Field(default=frozenset(), repr=False)
 
     @model_validator(mode="after")
     def texto_ou_a_razao(self) -> Rascunho:

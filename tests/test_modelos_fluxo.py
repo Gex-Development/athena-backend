@@ -16,6 +16,7 @@ FICHA = FichaPedido(
     valor_sem_taxas_usd="90",
     valor_cobrado_usd="100",
     desfecho="sem_estorno",
+    garantia_ate=AGORA.date(),
 )
 
 

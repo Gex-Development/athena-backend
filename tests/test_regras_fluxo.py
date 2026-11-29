@@ -1,10 +1,13 @@
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 
 from athena.agentes import regras
 from athena.agentes.modelos import Irritacao, Rascunho, SaidaPedido
+from athena.agentes.nota import montar_nota
 from athena.ferramentas.contratos import Canal, Classificacao, Confianca, Oferta, SaidaChecagem
+from tests.fluxo_falso import AGORA, fala
 from tests.test_modelos_fluxo import FICHA, PEDIDO
 
 
@@ -12,6 +15,7 @@ def ajustar(modelo, **campos):
     return modelo.model_copy(update=campos)
 
 
+DIA = AGORA.date()
 ACHADO = SaidaPedido(situacao="encontrado", pedidos=[PEDIDO], ficha=FICHA)
 ESTORNADA = ajustar(FICHA, desfecho="estorno_parcial")
 OFERTA = Oferta(percentual="0.05", valor_usd="4.50", base_usd="90")
@@ -56,7 +60,7 @@ def caso(**campos):
 )
 def test_so_irritacao_com_confianca_alta_muda_a_oferta(medida, lida, irritado):
     saida = avaliacao(medida=medida)
-    oferta = regras.escolher_oferta(classe(), saida, FICHA, 0).oferta
+    oferta = regras.escolher_oferta(classe(), saida, FICHA, 0, DIA).oferta
 
     assert (saida.irritacao, saida.irritado) == (lida, irritado)
     assert oferta.percentual == Decimal("0.15" if irritado else "0.05")
@@ -77,7 +81,17 @@ def test_so_irritacao_com_confianca_alta_muda_a_oferta(medida, lida, irritado):
 def test_oferta_so_com_ficha_motivo_de_retencao_e_sem_estorno(classificacao, ficha, razao):
     saida = regras.avaliar(classificacao, ficha, irritacao(2), 1)
 
-    assert regras.escolher_oferta(classificacao, saida, ficha, 0).sem_oferta == razao
+    assert regras.escolher_oferta(classificacao, saida, ficha, 0, DIA).sem_oferta == razao
+
+
+@pytest.mark.parametrize(
+    ("fim", "humano"), [(DIA, False), (DIA - timedelta(days=1), True), (None, True)]
+)
+def test_oferta_fora_da_garantia_e_de_uma_pessoa(fim, humano):
+    ficha = ajustar(FICHA, garantia_ate=fim)
+    oferta = regras.escolher_oferta(classe(), avaliacao(), ficha, 0, DIA).oferta
+
+    assert oferta.precisa_humano is humano
 
 
 def test_conferencia_soma_os_problemas_do_redator_e_da_regra():
@@ -124,6 +138,32 @@ def test_so_sugere_quando_nada_pede_uma_pessoa(mudanca, motivo):
 
     assert decisao.motivo == motivo
     assert decisao.acao == ("sugerida" if motivo == "ok" else "devolvida_humano")
+
+
+@pytest.mark.parametrize(
+    ("texto", "incerto"),
+    [
+        ("Cancel my order please", False),
+        ("Cancel #ab12cd34-B001, tracking 1z23AB45", False),
+        ("Cancel order G1234567", False),
+        ("Cancel order BB22CC33", False),
+        ("Cancel CD34EF56", True),
+        ("I got AB12CD34, cancel CD34EF56", True),
+        ("On Monday, Ana wrote:\n> order CD34EF56", False),
+    ],
+)
+def test_codigo_que_nao_e_do_pedido_achado_vai_para_uma_pessoa(texto, incerto):
+    do_grupo = ajustar(PEDIDO, grupo="G1234567", codigos_do_grupo=["BB22CC33"])
+    envio = {"codigo_rastreio": "1Z23AB45"}
+    achado = SaidaPedido(situacao="encontrado", pedidos=[do_grupo], rastreios=[envio])
+    citados = regras.codigos_citados([fala(texto), fala("order ZZ99ZZ99", autor="agente")])
+
+    pronto = caso(pedido=achado, citados=citados)
+    decisao = regras.decidir(pronto)
+
+    assert decisao.motivo == ("pedido" if incerto else "ok")
+    assert ("US$ 4.50, precisa de uma pessoa" in montar_nota(pronto, decisao)) is incerto
+    assert not regras.pedido_incerto(SaidaPedido(situacao="sem_chave"), citados)
 
 
 def test_a_primeira_razao_da_ordem_vence():

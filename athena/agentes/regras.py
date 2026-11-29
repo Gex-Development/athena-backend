@@ -1,6 +1,6 @@
-from collections.abc import Iterable
+from collections.abc import Iterable, Set
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from athena.agentes.modelos import Avaliacao, Decisao, Irritacao, Rascunho, SaidaOferta, SaidaPedido
 from athena.ferramentas.contratos import (
@@ -14,6 +14,7 @@ from athena.ferramentas.contratos import (
     Fala,
     FichaPedido,
     Oferta,
+    PedidoEncontrado,
     SaidaChecagem,
 )
 from athena.ferramentas.regras import (
@@ -23,6 +24,8 @@ from athena.ferramentas.regras import (
     checar_resposta,
     definir_oferta,
 )
+from athena.identificacao.janela import normalizar_codigo
+from athena.sensor import estado
 
 HORA = timedelta(hours=1)
 IRRITACAO_ALTA = 4
@@ -37,6 +40,7 @@ class Caso:
     oferta: Oferta | None
     rascunho: Rascunho
     checagem: SaidaChecagem
+    citados: Set[str] = frozenset()
 
 
 def so_humano(classificacao: Classificacao) -> bool:
@@ -72,6 +76,7 @@ def escolher_oferta(
     avaliacao: Avaliacao,
     ficha: FichaPedido | None,
     recusas: int | None,
+    dia: date,
 ) -> SaidaOferta:
     if ficha is None:
         return SaidaOferta(sem_oferta="sem_ficha")
@@ -86,7 +91,8 @@ def escolher_oferta(
         irritado=avaliacao.irritado,
     )
     oferta = definir_oferta(pedido)
-    humano = oferta.precisa_humano or recusas is None
+    fora_da_garantia = ficha.garantia_ate is None or dia > ficha.garantia_ate
+    humano = oferta.precisa_humano or recusas is None or fora_da_garantia
     return SaidaOferta(oferta=oferta.model_copy(update={"precisa_humano": humano}))
 
 
@@ -96,19 +102,36 @@ def conferir(
     if rascunho.texto is None:
         return SaidaChecagem(aprovada=False, problemas=rascunho.problemas)
     saida = checar_resposta(
-        EntradaChecagem(texto=rascunho.texto, canal=canal, oferta=oferta, ficha=ficha)
+        EntradaChecagem(texto=rascunho.texto, canal=canal, oferta=oferta, ficha=ficha),
+        rascunho.valores_conhecidos,
     )
     problemas = [*rascunho.problemas, *saida.problemas]
     return SaidaChecagem(aprovada=not problemas, problemas=problemas)
 
 
-def pedido_incerto(pedido: SaidaPedido) -> bool:
+def codigos_citados(falas: Iterable[Fala]) -> Set[str]:
+    textos = [estado.limpar(fala.texto) for fala in falas if fala.autor == "cliente"]
+    return {normalizar_codigo(c) for texto in textos for c in estado.PEDIDO.findall(texto)}
+
+
+def codigos_de(pedidos: Iterable[PedidoEncontrado]) -> set[str]:
+    codigos = (c for p in pedidos for c in (p.codigo, p.grupo, *p.codigos_do_grupo))
+    return set(map(normalizar_codigo, codigos))
+
+
+def citou_outro(pedido: SaidaPedido, citados: Set[str]) -> bool:
+    envios = {normalizar_codigo(r.codigo_rastreio or "") for r in pedido.rastreios}
+    return bool(pedido.pedidos) and not citados <= codigos_de(pedido.pedidos) | envios
+
+
+def pedido_incerto(pedido: SaidaPedido, citados: Set[str] = frozenset()) -> bool:
     ficha = pedido.ficha
     chaves = {(p.plataforma, c) for p in pedido.pedidos for c in (p.codigo, *p.codigos_do_grupo)}
     return (
         pedido.situacao in ("ambiguo", "indisponivel")
         or not all(p.permite_automatico for p in pedido.pedidos)
         or (ficha is not None and (ficha.plataforma, ficha.codigo) not in chaves)
+        or citou_outro(pedido, citados)
     )
 
 
@@ -124,7 +147,7 @@ def decidir(caso: Caso) -> Decisao:
         "checagem": rascunho.texto is None or not caso.checagem.aprovada,
         "sem_confianca": not motivo_confirmado(lida),
         "oferta": oferta_de_uma_pessoa(caso.oferta),
-        "pedido": pedido_incerto(caso.pedido),
+        "pedido": pedido_incerto(caso.pedido, caso.citados),
     }
     motivo = next((razao for razao, vale in razoes.items() if vale), "ok")
     return Decisao(acao="sugerida" if motivo == "ok" else "devolvida_humano", motivo=motivo)
