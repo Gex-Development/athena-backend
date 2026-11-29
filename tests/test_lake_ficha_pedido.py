@@ -56,6 +56,15 @@ def test_ficha_do_upsell_nao_soma_o_pedido_principal():
     assert (do_front.estornado_usd, do_front.desfecho) == (Decimal("364.66"), "estorno_total")
 
 
+def test_codigo_que_so_existe_no_item_acha_a_ficha():
+    so_no_item = pedido([item(UPSELL.lower(), "50", "45")]).model_copy(update={"codigos": ()})
+
+    saida = lake_ficha_pedido(EntradaFicha(codigo=UPSELL), LakeFalso(so_no_item))
+
+    assert (saida.status, saida.ficha.valor_cobrado_usd) == ("encontrada", 50)
+    assert so_no_item.codigos_com_itens == so_no_item.compra().codigos == (UPSELL.lower(),)
+
+
 def test_codigo_do_grupo_soma_todos_os_itens():
     assert ficha("G1", itens=[item(), item(UPSELL, "50", "45")]).valor_cobrado_usd == Decimal(
         "414.66"

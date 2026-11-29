@@ -123,8 +123,9 @@ components:
             codigo: { type: string }
             transportadora: { type: string }
             status: { type: string }
+            enviadoEm: { type: [string, "null"], format: date-time }
             entregueEm: { type: [string, "null"], format: date-time }
-        comoAchou: { type: string, enum: [contato, codigo, ia, corrigido] }
+        comoAchou: { type: string, enum: [contato, codigo, outra_conversa, ia, corrigido] }
 
     Sugestao:
       type: object

@@ -72,8 +72,13 @@ class Grupo(DoLake):
         return self.gateway, self.id_grupo
 
     @property
+    def codigos_com_itens(self) -> tuple[str, ...]:
+        dos_itens = (item.codigo for item in self.itens if item.codigo)
+        return tuple(dict.fromkeys((*self.codigos, *dos_itens)))
+
+    @property
     def citaveis(self) -> set[str]:
-        return {normalizar_codigo(c) for c in (*self.codigos, self.id_grupo)} - {""}
+        return {normalizar_codigo(c) for c in (*self.codigos_com_itens, self.id_grupo)} - {""}
 
     def completado_por(self, antigo: Grupo | None) -> Grupo:
         faltando = {
@@ -84,7 +89,8 @@ class Grupo(DoLake):
         return self.model_copy(update=faltando)
 
     def compra(self) -> Compra:
-        return Compra(self.gateway, self.id_grupo, self.comprado_em, self.codigos, self.produto)
+        codigos = self.codigos_com_itens
+        return Compra(self.gateway, self.id_grupo, self.comprado_em, codigos, self.produto)
 
 
 class FontePedidos(Protocol):
