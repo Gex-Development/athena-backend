@@ -4,7 +4,7 @@ from pydantic import ValidationError
 from athena.identificacao.chaves import hash_do_email, hash_do_telefone
 from athena.identificacao.janela import Compra
 from athena.identificacao.pedidos import Chaves, Estorno, Grupo, Indice, Item
-from tests.lake_falso import T0, grupo
+from tests.lake_falso import T0, LakeFalso, grupo
 
 ANA, BIA = "ana@exemplo.com", "bia@exemplo.com"
 H_ANA, H_BIA = hash_do_email(ANA), hash_do_email(BIA)
@@ -26,6 +26,34 @@ def test_telefone_com_muitos_cadastros_nao_e_confiavel(quantos, esperado):
     indice = Indice([grupo("A1", ANA, telefone=TELEFONE, clientes_no_telefone=quantos)])
 
     assert indice.telefone_confiavel(hash_do_telefone(TELEFONE)) is esperado
+
+
+def test_telefone_com_contagem_desconhecida_ou_com_muitos_donos_nao_e_confiavel():
+    sem_contagem = grupo("A1", ANA, telefone=TELEFONE, clientes_no_telefone=None)
+    varios = [grupo(f"G{n}", f"{n}@exemplo.com", telefone=TELEFONE) for n in range(4)]
+
+    for grupos in ([sem_contagem, grupo("B1", BIA, telefone=TELEFONE)], varios):
+        assert Indice(grupos).telefone_confiavel(hash_do_telefone(TELEFONE)) is False
+
+
+def test_busca_mais_magra_nao_apaga_o_que_ja_se_sabia():
+    cheio = grupo("A1", ANA, telefone=TELEFONE, codigos=("A1", "B2"))
+    magro = cheio.model_copy(update={"telefone": None, "codigos": (), "produto": "produto-y"})
+
+    [achado] = Indice([cheio, magro]).grupos.values()
+
+    assert (achado.telefone, achado.codigos) == (cheio.telefone, ("A1", "B2"))
+    assert achado.produto == "produto-y"
+
+
+def test_codigo_com_enfeite_acha_na_fonte_e_no_texto():
+    lake = LakeFalso(grupo("AB12CD34", ANA))
+    chaves = Chaves(codigos={" ab12cd34-B01 ", "#", ""})
+
+    assert chaves.codigos == {"AB12CD34"}
+    assert len(lake.buscar(chaves)) == 1
+    assert Indice().citados_no_texto(["pedido ab12 cd34"], lake.grupos) == ["AB12CD34"]
+    assert Indice().citados_no_texto(["ab12", "cd34"], lake.grupos) == []
 
 
 def test_grupo_novo_substitui_o_antigo_e_compras_saem_em_ordem():

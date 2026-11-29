@@ -3,7 +3,7 @@ from collections.abc import Iterable, Sequence
 from decimal import Decimal
 from typing import Protocol
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from athena.identificacao.cliente import TipoChave
 from athena.identificacao.janela import Compra, normalizar_codigo
@@ -20,6 +20,11 @@ class Chaves(DoLake):
     clientes: frozenset[str] = Field(default=frozenset(), repr=False)
     telefones: frozenset[str] = Field(default=frozenset(), repr=False)
     codigos: frozenset[str] = Field(default=frozenset(), repr=False)
+
+    @field_validator("codigos")
+    @classmethod
+    def normalizados(cls, codigos: frozenset[str]) -> frozenset[str]:
+        return frozenset(normalizar_codigo(codigo) for codigo in codigos) - {""}
 
     def vazias(self) -> bool:
         return not (self.clientes or self.telefones or self.codigos)
@@ -70,6 +75,14 @@ class Grupo(DoLake):
     def citaveis(self) -> set[str]:
         return {normalizar_codigo(c) for c in (*self.codigos, self.id_grupo)} - {""}
 
+    def completado_por(self, antigo: Grupo | None) -> Grupo:
+        faltando = {
+            campo: getattr(antigo, campo)
+            for campo, valor in self
+            if antigo is not None and valor in (None, ())
+        }
+        return self.model_copy(update=faltando)
+
     def compra(self) -> Compra:
         return Compra(self.gateway, self.id_grupo, self.comprado_em, self.codigos, self.produto)
 
@@ -84,7 +97,8 @@ class Indice:
         self.juntar(grupos)
 
     def juntar(self, grupos: Iterable[Grupo]) -> None:
-        self.grupos |= {grupo.chave: grupo for grupo in grupos}
+        for grupo in grupos:
+            self.grupos[grupo.chave] = grupo.completado_por(self.grupos.get(grupo.chave))
 
     def buscar(self, tipo: TipoChave, chave: str) -> list[str]:
         campo = "id_cliente" if tipo == "email" else "telefone"
@@ -104,13 +118,20 @@ class Indice:
         return {telefone for telefone in telefones if self.telefone_confiavel(telefone)}
 
     def telefone_confiavel(self, telefone: str) -> bool:
-        contagens = [g.clientes_no_telefone for g in self.grupos.values() if g.telefone == telefone]
+        grupos = [g for g in self.grupos.values() if g.telefone == telefone]
+        contagens = [g.clientes_no_telefone for g in grupos]
         conhecidas = [c for c in contagens if c is not None]
-        return bool(conhecidas) and max(conhecidas) <= MAX_CLIENTES_NO_TELEFONE
+        if not conhecidas or len(conhecidas) < len(contagens):
+            return False
+        donos = len({g.id_cliente for g in grupos})
+        return max(*conhecidas, donos) <= MAX_CLIENTES_NO_TELEFONE
 
     def citados_no_texto(self, textos: Iterable[str], grupos: Iterable[Grupo]) -> list[str]:
-        texto = " ".join(textos).upper()
+        texto = "\n".join(textos).upper()
         codigos = {c for g in grupos for c in g.citaveis if len(c) >= MIN_CODIGO_NO_TEXTO}
-        return sorted(
-            c for c in codigos if re.search(rf"(?<![A-Z0-9]){re.escape(c)}(?![A-Z0-9])", texto)
-        )
+        return sorted(c for c in codigos if padrao_do_codigo(c).search(texto))
+
+
+def padrao_do_codigo(codigo: str) -> re.Pattern[str]:
+    letras = "[ #-]?".join(re.escape(letra) for letra in codigo)
+    return re.compile(rf"(?<![A-Z0-9]){letras}(?![A-Z0-9])")
