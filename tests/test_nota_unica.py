@@ -4,7 +4,7 @@ import time
 import pytest
 
 from athena import worker
-from athena.agentes.modelos import Rascunho
+from athena.agentes.modelos import GravacaoIncerta, Rascunho
 from athena.eventos.registro import TipoEvento, listar
 from athena.ferramentas.contratos import SaidaGravacao
 from athena.fila import abrir_gravacao, recuperar_vencidas, reivindicar, soltar
@@ -149,6 +149,22 @@ def test_gravacao_que_a_porta_disse_que_falhou_pode_repetir(engine):
     assert reprocessar(engine, falsas) is True
     assert ler(engine, "estado") == [("concluida",)]
     assert {g.mensagem_id for g in falsas.pedidos["gravar"]} == {900}
+
+
+@pytest.mark.parametrize(("antes", "graves"), [(0, [True, False]), (3, [True])])
+def test_nota_que_pode_ter_saido_morre_com_alerta_grave_e_nunca_repete(engine, antes, graves):
+    por(engine)
+    mudar(engine, f"UPDATE athena.fila SET tentativas = {antes}")
+    falsas = PortasFalsas(gravar=GravacaoIncerta())
+
+    processar_um(engine, falsas)
+
+    assert ler(engine) == [("morta", "decisao", "GravacaoIncerta")]
+    assert [e.dados["grave"] for e in listar(engine, tipo=TipoEvento.FALHOU)] == graves
+    [morte] = listar(engine, tipo=TipoEvento.DEVOLVIDA_HUMANO)
+    assert morte.dados["motivo"] == "gravacao_incerta"
+    assert reprocessar(engine, falsas) is False
+    assert len(falsas.notas) == 1
 
 
 def test_quem_perdeu_a_posse_nao_chega_a_gravar(engine):
