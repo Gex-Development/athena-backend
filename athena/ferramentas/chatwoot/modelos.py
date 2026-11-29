@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from typing import Annotated, Any
+from urllib.parse import unquote, urlsplit
 
 from pydantic import (
     AliasChoices,
@@ -8,6 +9,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    StrictBool,
     StrictInt,
     ValidationError,
 )
@@ -15,6 +17,7 @@ from pydantic import (
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot
 
 LIMITE_DA_DATA = 10_000_000_000
+TIPOS_COM_ARQUIVO = ("image", "audio", "video", "file")
 
 
 def _data(segundos: object) -> datetime:
@@ -38,6 +41,60 @@ class Contato(DaApi):
     telefone: str | None = Field(None, validation_alias="phone_number", repr=False)
 
 
+class CaixaDoContato(DaApi):
+    id: Id | None = Field(None, validation_alias=AliasPath("inbox", "id"))
+
+
+class ContatoDaBusca(Contato):
+    caixas: tuple[CaixaDoContato, ...] = Field(validation_alias="contact_inboxes")
+
+
+class Caixa(DaApi):
+    id: Id
+    nome: str = Field(validation_alias="name")
+
+
+class Anexo(DaApi):
+    tipo: str | None = None
+    nome: str | None = Field(None, repr=False)
+
+
+def _nome_do_arquivo(url: object) -> str | None:
+    try:
+        partes = urlsplit(str(url))
+    except ValueError:
+        return None
+    return unquote(partes.path.rsplit("/", 1)[-1]) if partes.scheme in ("http", "https") else None
+
+
+def _anexo(dados: object) -> Anexo:
+    dados = dados if isinstance(dados, dict) else {}
+    tipo = dados.get("file_type")
+    if tipo in TIPOS_COM_ARQUIVO:
+        return Anexo(tipo=tipo, nome=_nome_do_arquivo(dados.get("data_url")) or None)
+    return Anexo(tipo=tipo if isinstance(tipo, str) else None)
+
+
+def _anexos(dados: object) -> tuple[Anexo, ...]:
+    if isinstance(dados, list | None):
+        return tuple(map(_anexo, dados or ()))
+    raise ValueError("anexos fora do formato")
+
+
+class Mensagem(DaApi):
+    id: Id
+    conversa: Id = Field(validation_alias="conversation_id")
+    caixa: Id = Field(validation_alias="inbox_id")
+    tipo: StrictInt = Field(ge=0, validation_alias="message_type")
+    privada: StrictBool = Field(validation_alias="private")
+    texto: str | None = Field(None, validation_alias="content", repr=False)
+    criada_em: Data = Field(validation_alias="created_at")
+    autor: str | None = Field(None, validation_alias=AliasPath("sender", "type"))
+    anexos: Annotated[tuple[Anexo, ...], BeforeValidator(_anexos)] = Field(
+        (), validation_alias="attachments"
+    )
+
+
 class Conversa(DaApi):
     numero: Id = Field(validation_alias="id")
     conta: Id = Field(validation_alias="account_id")
@@ -57,3 +114,14 @@ def ler[T: DaApi](modelo: type[T], dados: Any) -> T:
     except ValidationError:
         pass
     raise FalhaChatwoot("resposta_invalida")
+
+
+def itens_de(dados: Any) -> list[Any]:
+    itens = dados.get("payload") if isinstance(dados, dict) else None
+    if not isinstance(itens, list):
+        raise FalhaChatwoot("resposta_invalida")
+    return itens
+
+
+def ler_lista[T: DaApi](modelo: type[T], dados: Any) -> list[T]:
+    return [ler(modelo, item) for item in itens_de(dados)]
