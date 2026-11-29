@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     planilhas_client_secret: Segredo = None
     workgroup: str | None = None
     output: str | None = None
+    lake_teto_bytes: int = Field(default=5 * 1024**3, ge=10_000_000)
     aws_region: str = Field(default="us-east-1", validation_alias="AWS_REGION")
     aws_access_key_id: Segredo = Field(default=None, validation_alias="AWS_ACCESS_KEY_ID")
     aws_secret_access_key: Segredo = Field(default=None, validation_alias="AWS_SECRET_ACCESS_KEY")
