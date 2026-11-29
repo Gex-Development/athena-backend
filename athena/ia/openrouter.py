@@ -10,6 +10,7 @@ TRANSITORIOS = {429, 500, 502, 503, 504, 520, 522, 524, 529}
 SINAIS_DE_ZDR = ("data policy", "zero data retention")
 ANTES_DE_ENVIAR = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 MAIOR_PAUSA = 30
+MENOR_ESPERA = 1
 
 
 class ErroModelo(Exception):
@@ -21,6 +22,10 @@ class ErroFormato(ErroModelo):
 
 
 class ErroEstadoGrande(ErroModelo):
+    pass
+
+
+class ErroTempo(ErroModelo):
     pass
 
 
@@ -48,25 +53,30 @@ def falha_do(status: int, corpo: str) -> ErroModelo:
 
 def pausa(resposta: httpx.Response, tentativa: int) -> float:
     pedida = resposta.headers.get("retry-after", "")
-    return min(int(pedida), MAIOR_PAUSA) if pedida.isdigit() else 2 * tentativa
+    return min(int(pedida[:9]), MAIOR_PAUSA) if pedida.isdecimal() else 2 * tentativa
+
+
+def pausou(segundos: float, fim: float) -> bool:
+    if fim - time.monotonic() < segundos + MENOR_ESPERA:
+        return False
+    time.sleep(segundos)
+    return fim - time.monotonic() >= MENOR_ESPERA
 
 
 def tentar(
-    http: httpx.Client, url: str, corpo: dict[str, Any], chave: str, tentativas: int, espera: float
+    http: httpx.Client, pedido: dict[str, Any], tentativas: int, espera: float, fim: float
 ) -> httpx.Response:
     for n in range(1, tentativas + 1):
         try:
-            resposta = http.post(
-                url, json=corpo, headers={"Authorization": f"Bearer {chave}"}, timeout=espera
-            )
+            resposta = http.post(**pedido, timeout=min(espera, fim - time.monotonic()))
         except httpx.TransportError as falha:
-            if n == tentativas or not isinstance(falha, ANTES_DE_ENVIAR):
+            if n == tentativas or not isinstance(falha, ANTES_DE_ENVIAR) or not pausou(3 * n, fim):
                 raise ErroModelo(f"sem resposta do modelo: {type(falha).__name__}") from None
-            time.sleep(3 * n)
             continue
         if resposta.status_code not in TRANSITORIOS or n == tentativas:
             return resposta
-        time.sleep(pausa(resposta, n))
+        if not pausou(pausa(resposta, n), fim):
+            return resposta
     raise ErroModelo("nenhuma tentativa foi feita")
 
 
@@ -89,13 +99,19 @@ def enviar(
     cliente: httpx.Client | None = None,
     tentativas: int = 4,
     espera: float = 120,
+    prazo: float | None = None,
 ) -> dict[str, Any]:
     if not chave:
         raise ErroModelo("falta a chave do OpenRouter")
     seguro = {**corpo, "provider": {**corpo.get("provider", {}), **PROVEDOR_ZDR}}
+    autorizacao = {"Authorization": f"Bearer {chave}"}
+    pedido = {"url": f"{URL_BASE}{caminho}", "json": seguro, "headers": autorizacao}
+    fim = float("inf") if prazo is None else prazo
+    if not fim - time.monotonic() >= MENOR_ESPERA:
+        raise ErroTempo("acabou o tempo para falar com o modelo")
     http = cliente or httpx.Client()
     try:
-        resposta = tentar(http, f"{URL_BASE}{caminho}", seguro, chave, tentativas, espera)
+        resposta = tentar(http, pedido, tentativas, espera, fim)
     finally:
         if cliente is None:
             http.close()

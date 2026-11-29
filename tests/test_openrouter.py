@@ -11,6 +11,7 @@ from athena.ia.openrouter import (
     ErroFormato,
     ErroModelo,
     ErroSemSaldo,
+    ErroTempo,
     ErroZDR,
     custo_informado,
     enviar,
@@ -114,11 +115,18 @@ def test_custo_so_e_conhecido_quando_o_openrouter_informa(uso, custo):
     assert custo_informado(uso) == custo
 
 
-@pytest.mark.parametrize(("pedida", "pausa"), [("7", 7), ("900", 30), ("amanhã", 2)])
+@pytest.mark.parametrize(("pedida", "pausa"), [("7", 7), ("9" * 5000, 30), ("²", 2)])
 def test_429_respeita_o_retry_after_com_teto(pedida, pausa, esperas):
     chamar(httpx.Response(429, headers={"retry-after": pedida.encode()}), CERTO)
 
     assert esperas == [pausa]
+
+
+def test_resposta_boa_nao_olha_o_retry_after(monkeypatch):
+    monkeypatch.delattr(openrouter, "pausa")
+    boa = httpx.Response(200, json={"id": "1"}, headers={"retry-after": "²".encode()})
+
+    assert chamar(boa)[0] == {"id": "1"}
 
 
 @pytest.mark.parametrize("chave", [None, ""])
@@ -131,3 +139,50 @@ def test_sem_chave_nao_chama_o_modelo(chave):
         pytest.raises(ErroModelo, match="falta a chave"),
     ):
         enviar("/caminho", {}, chave=chave, cliente=cliente)
+
+
+@pytest.fixture
+def relogio(monkeypatch, esperas):
+    monkeypatch.setattr(openrouter.time, "monotonic", lambda: 100 + sum(esperas))
+
+
+@pytest.mark.parametrize(
+    ("passageira", "prazo", "pausas"),
+    [
+        (httpx.Response(503), 102.9, []),
+        (httpx.Response(503), 103, [2]),
+        (httpx.Response(429, headers={"retry-after": "7"}), 107.9, []),
+        (httpx.Response(429, headers={"retry-after": "7"}), 108, [7]),
+        (httpx.ConnectTimeout("x"), 103.9, []),
+        (httpx.ConnectTimeout("x"), 104, [3]),
+    ],
+)
+def test_so_repete_se_a_pausa_cabe_no_prazo(passageira, prazo, pausas, esperas, relogio):
+    with pytest.raises(ErroModelo, match="HTTP 503|HTTP 429|Timeout") as falha:
+        chamar(passageira, prazo=prazo)
+
+    assert type(falha.value) is ErroModelo
+    assert esperas == pausas
+
+
+@pytest.mark.parametrize(("prazo", "limite"), [(None, 12), (500, 12), (105, 5), (101, 1)])
+def test_espera_da_chamada_nao_passa_do_prazo(prazo, limite, relogio):
+    _, [pedido] = chamar(CERTO, prazo=prazo, espera=12)
+
+    assert set(pedido.extensions["timeout"].values()) == {limite}
+
+
+@pytest.mark.parametrize("prazo", [100.9, 100, 0, float("nan")])
+def test_prazo_vencido_nao_chama_o_modelo(prazo, relogio):
+    with pytest.raises(ErroTempo):
+        chamar(AssertionError("não devia chamar o modelo"), prazo=prazo)
+
+
+@pytest.mark.parametrize("ultima", [httpx.Response(503), httpx.ConnectTimeout("x")])
+def test_pausa_que_passa_do_prazo_mantem_o_ultimo_erro(ultima, relogio, esperas, monkeypatch):
+    monkeypatch.setattr(openrouter.time, "sleep", lambda _: esperas.append(100))
+
+    with pytest.raises(ErroModelo, match="HTTP 503|ConnectTimeout") as falha:
+        chamar(ultima, AssertionError("não devia repetir"), prazo=110)
+
+    assert type(falha.value) is ErroModelo
