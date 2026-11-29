@@ -14,6 +14,7 @@ class PortasFalsas:
             "conhecimento": SaidaConhecimento(trechos=[]),
             "redigir": TEXTO,
             "gravar": SaidaGravacao(gravados=["nota_privada"]),
+            "teto_estourou": False,
         } | trocas
         self.pedidos = {nome: [] for nome in self.respostas}
 

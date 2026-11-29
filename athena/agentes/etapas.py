@@ -42,6 +42,7 @@ class Portas:
     conhecimento: Callable[[EntradaConhecimento], Awaitable[SaidaConhecimento]]
     redigir: Callable[[PedidoDeTexto, Medicao], Awaitable[Rascunho]]
     gravar: Callable[[EntradaGravacao], Awaitable[SaidaGravacao]]
+    teto_estourou: Callable[[int], Awaitable[bool]]
 
 
 def para_o_sensor(entrada: Entrada) -> EntradaClassificacao:
@@ -86,7 +87,10 @@ class Etapas:
     async def guarda(self, contexto: Contexto, _: Medicao) -> SaidaGuarda:
         entrada = contexto.entrada
         flood = guarda_flood(EntradaFlood(mensagem=entrada.mensagem), entrada.recentes)
-        return SaidaGuarda(barrada=flood.barrada, motivo=flood.motivo)
+        if flood.barrada:
+            return SaidaGuarda(barrada=True, motivo=flood.motivo)
+        estourou = await self.portas.teto_estourou(entrada.mensagem.contato_id)
+        return SaidaGuarda(barrada=estourou, motivo="teto_custo" if estourou else None)
 
     async def classificacao(self, contexto: Contexto, medicao: Medicao) -> SaidaClassificacao:
         return await self.portas.classificar(para_o_sensor(contexto.entrada), medicao)

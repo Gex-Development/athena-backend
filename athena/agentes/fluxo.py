@@ -16,7 +16,9 @@ type Resultado = Literal["barrada", "sugerida", "devolvida_humano"]
 def resumo_guarda(saida: SaidaGuarda) -> Resumo:
     if not saida.barrada:
         return TipoEvento.PASSO, {}
-    return TipoEvento.BARRADA_FLOOD, {"motivo": saida.motivo}
+    no_teto = saida.motivo == "teto_custo"
+    tipo = TipoEvento.DEVOLVIDA_HUMANO if no_teto else TipoEvento.BARRADA_FLOOD
+    return tipo, {"motivo": saida.motivo}
 
 
 def resumo_risco(saida: Avaliacao) -> Resumo:
@@ -83,7 +85,7 @@ async def atender(portas: Portas, execucao: Execucao, entrada: Entrada) -> Resul
         raise execucao.falha or falha
     conteudo = saida.content if saida and saida.status == RunStatus.completed else None
     if isinstance(conteudo, SaidaGuarda) and conteudo.barrada:
-        return "barrada"
+        return "devolvida_humano" if conteudo.motivo == "teto_custo" else "barrada"
     if isinstance(conteudo, Decisao):
         return conteudo.acao
     raise FalhaDoPasso(Passo.FLUXO, "SemSaida")

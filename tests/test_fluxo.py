@@ -64,9 +64,27 @@ def test_barrada_para_na_guarda_sem_chamar_ninguem():
     assert not any(falsas.pedidos.values())
 
 
+def test_contato_no_teto_de_custo_vai_para_uma_pessoa_sem_gastar_mais():
+    resultado, trilha, falsas = atravessar(PortasFalsas(teto_estourou=True))
+
+    assert (resultado, trilha.resumo) == ("devolvida_humano", [("guarda", "devolvida_humano")])
+    assert trilha[0].completo()["motivo"] == "teto_custo"
+    assert falsas.pedidos.pop("teto_estourou") == [12]
+    assert not any(falsas.pedidos.values())
+
+
+def test_teto_sem_resposta_falha_na_guarda_sem_gastar():
+    falsas = PortasFalsas(teto_estourou=None)
+    with pytest.raises(FalhaDoPasso, match="^guarda:ValidationError$"):
+        atravessar(falsas)
+
+    assert falsas.pedidos["classificar"] == []
+
+
 @pytest.mark.parametrize(
     ("porta", "passo"),
     [
+        ("teto_estourou", "guarda"),
         ("classificar", "classificacao"),
         ("buscar_pedido", "pedido"),
         ("medir", "risco"),
