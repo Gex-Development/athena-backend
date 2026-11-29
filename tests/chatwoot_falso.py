@@ -44,7 +44,7 @@ def contato(numero, *caixas, **campos):
 class Chatwoot:
     def __init__(self, conversas):
         self.conversas = {c["id"]: c for c in conversas}
-        self.fixas, self.pedidos = {}, []
+        self.fixas, self.mensagens, self.pedidos = {}, {}, []
         self.http = httpx.Client(transport=httpx.MockTransport(self.responder))
 
     def caminhos(self):
@@ -53,23 +53,36 @@ class Chatwoot:
     def responder(self, pedido):
         self.pedidos.append(pedido)
         caminho = self.caminhos()[-1]
-        corpo = json.loads(pedido.content or "null")
         chave = caminho if pedido.method == "GET" else f"{pedido.method} {caminho}"
-        return self.fixas.get(chave) or httpx.Response(200, json=self.dados(caminho, corpo))
+        if chave in self.fixas:
+            return self.fixas[chave]
+        if pedido.method == "POST":
+            return httpx.Response(200, json=self.escrever(caminho, json.loads(pedido.content)))
+        return httpx.Response(200, json=self.dados(caminho, pedido.url.params))
 
     def corpos(self):
         posts = [pedido for pedido in self.pedidos if pedido.method == "POST"]
         return [(p.url.path.rsplit("/", 1)[-1], json.loads(p.content)) for p in posts]
 
-    def dados(self, caminho, corpo):
+    def escrever(self, caminho, corpo):
+        _, numero, recurso = caminho.strip("/").split("/")
+        alvo = self.conversas[int(numero)]
+        if recurso == "messages":
+            lista = self.mensagens.setdefault(int(numero), [])
+            lista.append(mensagem(len(lista) + 1001, **corpo | {"message_type": 1}))
+            return lista[-1]
+        if recurso == "assignments":
+            alvo["meta"] = alvo["meta"] | {"team": {"id": corpo["team_id"]}}
+        else:
+            alvo |= corpo
+        return alvo
+
+    def dados(self, caminho, params):
         match caminho.strip("/").split("/"):
             case ["teams"]:
                 return [{"id": 3}, {"id": 4}]
-            case [_, _, "messages"]:
-                return mensagem(1001, **corpo | {"message_type": 1})
-            case [_, numero, "assignments"]:
-                alvo = self.conversas[int(numero)]
-                alvo["meta"] = alvo["meta"] | {"team": {"id": corpo["team_id"]}}
-            case [_, numero, *_]:
-                self.conversas[int(numero)] |= corpo or {}
-        return self.conversas[int(numero)]
+            case [_, numero, "messages"]:
+                antes = int(params.get("before", 10**9))
+                todas = [m for m in self.mensagens.get(int(numero), []) if m["id"] < antes]
+                return {"payload": todas[-20:]}
+        return self.conversas[int(caminho.rsplit("/", 1)[-1])]

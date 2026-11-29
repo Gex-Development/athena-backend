@@ -78,7 +78,7 @@ def test_etiquetas(etiquetas, motivo):
         ({"order_number": "1"}, "atributo_desconhecido"),
         ({"ia_motivo": "a" * 200, "ia_versao": ""}, None),
         ({"ia_motivo": "a" * 201}, "atributo_invalido"),
-        *(({"ia_motivo": ruim}, "atributo_invalido") for ruim in (["rastreio"], "a\0")),
+        *(({"ia_motivo": ruim}, "atributo_invalido") for ruim in (["rastreio"], "a\0", "\ud800")),
         ({"ia_motivo": CLIENTE}, "dado_pessoal"),
         ({"ia_motivo": CLIENTE.replace("@", "＠")}, "dado_pessoal"),
         ({"ia_pedidos": CLIENTE}, "dado_pessoal"),
@@ -103,6 +103,7 @@ def test_atributos(atributos, motivo):
         (f"veja https://x.com/?c={CLIENTE.replace('@', '%40')}", "dado_pessoal"),
         *((ruim, "nota_invalida") for ruim in ("", " \n\u200b\ufe0f", "a" * 5_001, "{% if x %}")),
         *((ruim, "nota_invalida") for ruim in (None, b"oi", "MENTION://t/1", "{{ a.id }}", "\0a")),
+        ("a\ud800", "nota_invalida"),
     ],
 )
 def test_nota(texto, motivo):

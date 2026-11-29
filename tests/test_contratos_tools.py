@@ -84,6 +84,9 @@ def test_entradas_de_flood_classificacao_e_gravacao():
     assert EntradaFlood(mensagem=mensagem).mensagem.contato_id == 2
     assert "contato_id=2" in repr(EntradaFlood(mensagem=mensagem))
     assert EntradaGravacao(conversa_id=1, atributos={"ia_motivo": "rastreio"}).atributos
+    for ruim in (0, 2**63, True, "7", 7.0):
+        with pytest.raises(ValidationError):
+            EntradaGravacao(conversa_id=1, mensagem_id=ruim)
 
 
 FALA = {"autor": "cliente", "em_utc": "2026-11-27T12:00:00-03:00", "texto": "oi"}
