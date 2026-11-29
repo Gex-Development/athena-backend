@@ -31,6 +31,7 @@ NOTA_FISCAL = "3519 4111 1111 1111 1111 5500 1000 0012 3410 0012 3453"
         ("41111111 11111111", VISA),
         ("3782+822463+10005", "[cartão final 0005]"),
         ("3622 720627+1667", "[cartão final 1667]"),
+        ("pedido 1234+3782 822463 10005", "pedido 1234+[cartão final 0005]"),
         ("12/2026 4088 9957 9032 8924 987", "12/[cartão final 8924] ***"),
         ("20261128 4181 9989 3127 9549 987", "[cartão final 9549] ***"),
         ("cvv 2123", "cvv ***"),
@@ -112,6 +113,7 @@ def test_numeros_do_dia_a_dia_ficam(texto):
 def test_nota_fiscal_e_rastreio_com_digito_errado_nao_protegem_cartao():
     tres = f"{VISA_EM_GRUPOS} 5555 5555 5555 4444 4000 0566 5566 5556"
     assert mascarar(tres) == f"{VISA} [cartão final 4444] [cartão final 5556]"
+    assert VISA in mascarar("3519 4111 1111 1111 1111 5700 1000 0012 3410 0012 3450")
     assert VISA in mascarar("9400 4111 1111 1111 1111 12")
     assert VISA in mascarar("1234 4111 1111 1111 1111 18")
 

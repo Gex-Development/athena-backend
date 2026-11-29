@@ -60,8 +60,8 @@ def _rastreio_usps(numero: str) -> bool:
 DOCUMENTOS = ((NOTA_FISCAL, _nota_fiscal), (RASTREIO_USPS, _rastreio_usps))
 
 
-def _pisos(cadeia: str, achados: list[re.Match[str]], grupos: list[str]) -> list[int]:
-    pisos = [PISO_COM_MAIS if cadeia[max(a.start() - 1, 0)] == "+" else PISO for a in achados]
+def _pisos(cadeia: str, grupos: list[str]) -> list[int]:
+    pisos = [PISO_COM_MAIS if cadeia.startswith("+") else PISO, *[PISO] * (len(grupos) - 1)]
     tamanhos = tuple(len(grupo) for grupo in grupos)
     for modelo, confere in DOCUMENTOS:
         for inicio in range(len(grupos) - len(modelo) + 1):
@@ -138,7 +138,7 @@ def _mascarar_cadeia(achado: re.Match[str]) -> str:
         return cadeia
     achados = list(GRUPO.finditer(cadeia))
     grupos = ["".join(str(int(digito)) for digito in a.group()) for a in achados]
-    pisos = _pisos(cadeia, achados, grupos)
+    pisos = _pisos(cadeia, grupos)
     partes, escrito, posicao = [], 0, 0
     while posicao < len(grupos):
         cartao = _leitura(grupos, posicao, pisos)
