@@ -138,6 +138,12 @@ class SaidaClassificacao(Modelo):
     falha_do_submotivo: str | None = None
 
 
+class SaidaIrritacao(Modelo):
+    irritacao: int | None = Field(ge=1, le=5)
+    confianca: Confianca
+    custo_usd: float | None
+
+
 class EntradaBuscaPedido(Modelo):
     email: str | None = None
     telefone: str | None = None
