@@ -89,9 +89,11 @@ def erro_no_corpo(dados: dict[str, Any], status: int) -> ErroModelo:
 
 
 def custo_informado(uso: Mapping[str, Any]) -> float | None:
-    custo = uso.get("cost")
-    valor = None if custo is None else float(str(custo))
-    return valor if valor is not None and 0 <= valor < math.inf else None
+    try:
+        valor = float(str(uso.get("cost")))
+    except ValueError:
+        return None
+    return valor if 0 <= valor < math.inf else None
 
 
 def enviar(

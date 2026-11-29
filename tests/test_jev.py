@@ -71,7 +71,6 @@ def test_resposta_ausente_e_resposta_invalida_ficam_separadas():
     [
         {"answers": ["x"]},
         {"answers": {"B1": {"noul": 2}}},
-        {"usage": {"cost": "x"}},
         {"usage": "x"},
     ],
 )

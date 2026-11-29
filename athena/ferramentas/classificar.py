@@ -26,7 +26,7 @@ def ler_submotivo(consulta: Consulta, motivo: Motivo) -> tuple[str | None, float
     resposta = consulta.perguntar(motivo.pergunta)
     codigos = {s.opcao: s.codigo for s in motivo.submotivos}
     alta = resposta.confianca == Confianca.ALTA
-    return codigos[resposta.opcao or ""] if alta else None, resposta.custo_usd
+    return codigos.get(resposta.opcao or "") if alta else None, resposta.custo_usd
 
 
 def classificar_conversa(entrada: EntradaClassificacao, sensor: Sensor) -> SaidaClassificacao:
