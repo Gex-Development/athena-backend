@@ -42,3 +42,7 @@ def test_c1_e_a12_tem_os_mesmos_motivos():
 
 def test_c1_manda_conferir_os_dados_do_pedido():
     assert "order_summary" in PERGUNTAS["C1"].instrucao
+
+
+def test_b2_tem_opcao_para_mensagem_sem_oferta():
+    assert "nenhuma" in PERGUNTAS["B2"].criterios
