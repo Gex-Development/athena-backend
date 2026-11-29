@@ -34,8 +34,9 @@ magicLink:
     x-implementada: true
     security: []
     description: |
-      Responde igual para qualquer e-mail, com ou sem acesso. Só e-mails dos domínios
-      permitidos recebem o link, que vale 15 minutos e funciona uma vez só.
+      Só e-mails dos domínios permitidos recebem o link, que vale 15 minutos e funciona uma
+      vez só. E-mail de outro domínio recebe 403 com o código `domain_not_allowed`, e nada é
+      gravado nem enviado.
       Limite de 3 pedidos por e-mail a cada 15 minutos.
     requestBody:
       required: true
@@ -48,6 +49,7 @@ magicLink:
               email: { type: string, format: email, maxLength: 254 }
     responses:
       "204": { description: Pedido aceito }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "422": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "429": { $ref: "../componentes.yaml#/components/responses/Erro" }
 

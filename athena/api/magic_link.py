@@ -82,6 +82,9 @@ def pedir_link(
     engine: Annotated[Engine, Depends(get_engine)],
 ) -> Response:
     email = pedido.email.lower()
+    if email.rsplit("@", 1)[-1] not in settings.dominios:
+        aceitos = " ou ".join(f"@{dominio}" for dominio in sorted(settings.dominios))
+        raise erro(403, f"Use o e-mail da empresa ({aceitos}).", "domain_not_allowed")
     agora = datetime.now(UTC)
     with engine.begin() as conexao:
         recentes = conexao.execute(
@@ -104,9 +107,8 @@ def pedir_link(
                 "expira": agora + timedelta(minutes=settings.magic_link_minutos),
             },
         )
-    if email.rsplit("@", 1)[-1] in settings.dominios:
-        link = f"{settings.url_publica.rstrip('/')}/v1/auth/magic-link/entrar?token={token}"
-        tarefas.add_task(enviar_email, settings, email, link)
+    link = f"{settings.url_publica.rstrip('/')}/v1/auth/magic-link/entrar?token={token}"
+    tarefas.add_task(enviar_email, settings, email, link)
     return Response(status_code=204)
 
 

@@ -64,11 +64,32 @@ def test_link_entra_uma_vez_so_e_cria_sessao(cliente, enviados):
     assert de_novo.headers["location"] == "http://localhost:5173/login?erro=link"
 
 
-def test_email_de_fora_responde_igual_e_nao_recebe(cliente, enviados):
-    resposta = cliente.post("/v1/auth/magic-link", json={"email": "alguem@gmail.com"})
+@pytest.mark.parametrize(
+    "email",
+    ["alguem@gmail.com", "a@sub.gexcorp.com.br", "a@gexcorp.com.br.golpe.com", "a@GMAIL.com"],
+)
+def test_email_de_fora_e_recusado_com_aviso_sem_gravar_nem_enviar(cliente, enviados, email):
+    resposta = cliente.post("/v1/auth/magic-link", json={"email": email})
 
-    assert resposta.status_code == 204
+    assert resposta.status_code == 403
+    assert resposta.json() == {
+        "error": "Use o e-mail da empresa (@gexcorp.com.br ou @institutoexperience.com.br).",
+        "code": "domain_not_allowed",
+    }
     assert enviados == []
+    with app.dependency_overrides[get_engine]().connect() as conexao:
+        assert conexao.execute(text("SELECT count(*) FROM athena.links_magicos")).scalar_one() == 0
+
+
+def test_apelido_do_proprio_dominio_entra_como_analista(cliente, enviados):
+    cliente.post("/v1/auth/magic-link", json={"email": "chefe+teste@gexcorp.com.br"})
+
+    cliente.get(
+        f"/v1/auth/magic-link/entrar?token={token_do(enviados[0][1])}", follow_redirects=False
+    )
+
+    assert cliente.get("/v1/me").json()["papel"] == "analista"
+    assert cliente.get("/v1/agente/eventos").status_code == 403
 
 
 def test_link_vencido_e_token_falso_voltam_para_o_login(cliente, enviados):

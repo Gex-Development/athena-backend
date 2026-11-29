@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Athena V2 API (Front ↔ Backend)
-  version: 0.3.0
+  version: 0.4.0
   description: |
     Contrato v0 entre o Athena Front (React + Astryx) e o Athena Backend (Agno + FastAPI).
     Datas sempre em UTC (ISO 8601). Estabilidade de cada rota em `x-estabilidade`
