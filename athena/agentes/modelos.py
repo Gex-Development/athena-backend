@@ -28,11 +28,12 @@ class Entrada(Modelo):
     canal: Canal
     falas: list[Fala] = Field(min_length=1, repr=False)
     recentes: list[Mensagem] = Field(default=[], repr=False)
+    nome: str | None = Field(default=None, repr=False)
     email: str | None = Field(default=None, repr=False)
     telefone: str | None = Field(default=None, repr=False)
     codigo: str | None = Field(default=None, repr=False)
     produto: str | None = None
-    recusas_anteriores: int = Field(default=0, ge=0)
+    recusas_anteriores: int | None = Field(default=0, ge=0)
 
     @model_validator(mode="after")
     def congelada_na_mensagem(self) -> Entrada:

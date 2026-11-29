@@ -68,7 +68,10 @@ def avaliar(
 
 
 def escolher_oferta(
-    classificacao: Classificacao, avaliacao: Avaliacao, ficha: FichaPedido | None, recusas: int
+    classificacao: Classificacao,
+    avaliacao: Avaliacao,
+    ficha: FichaPedido | None,
+    recusas: int | None,
 ) -> SaidaOferta:
     if ficha is None:
         return SaidaOferta(sem_oferta="sem_ficha")
@@ -79,10 +82,12 @@ def escolher_oferta(
     pedido = EntradaOferta(
         motivo=classificacao.motivo,
         ficha=ficha,
-        recusas_anteriores=recusas,
+        recusas_anteriores=recusas or 0,
         irritado=avaliacao.irritado,
     )
-    return SaidaOferta(oferta=definir_oferta(pedido))
+    oferta = definir_oferta(pedido)
+    humano = oferta.precisa_humano or recusas is None
+    return SaidaOferta(oferta=oferta.model_copy(update={"precisa_humano": humano}))
 
 
 def conferir(
