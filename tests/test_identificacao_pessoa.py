@@ -8,7 +8,7 @@ import pytest
 from athena.ia.estruturado import Uso
 from athena.identificacao.chaves import hash_do_email, hash_do_telefone
 from athena.identificacao.extracao import Candidatos
-from athena.identificacao.identificar import Conversa, identificar
+from athena.identificacao.identificar import Conversa, Vinculo, identificar
 from athena.identificacao.pedidos import Chaves, Indice
 from athena.identificacao.pessoa import OutroContato, agrupar_pessoas, chaves_da_pessoa
 from athena.identificacao.resolucao import Contato, Dono, pela_pessoa
@@ -35,7 +35,7 @@ def chaves(*outros, contatos=(SMS,)):
 
 def rodar(lake, *outros, texto="quero ajuda", contatos=(SMS,), extrair=NAO_CHAMAR):
     conversa = Conversa([Msg("cliente", "t", texto)], T0, contatos, (), outros)
-    return identificar(conversa, lake, lambda _: 0.9, extrair)
+    return identificar(conversa, lake, lambda _: Vinculo(0.9, 0.5), extrair)
 
 
 def resumo(resultado):

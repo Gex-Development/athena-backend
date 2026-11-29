@@ -37,7 +37,7 @@ class PedidosRecusados(Exception):
 class PedidoGravado:
     gateway: str
     id_grupo: str = field(repr=False)
-    como_achou: ComoAchou | Literal["corrigido"]
+    como_achou: ComoAchou | Literal["corrigido", "outra_conversa"]
     regra: str
     prob_vinculo: float | None
     fora_da_garantia: bool

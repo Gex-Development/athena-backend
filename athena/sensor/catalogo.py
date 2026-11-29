@@ -1,6 +1,8 @@
+import json
 import re
 import unicodedata
 from collections.abc import Mapping
+from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal, Self
 
@@ -28,6 +30,10 @@ def texto_do_yaml(valor: Any) -> Any:
     if isinstance(valor, bool):
         return str(valor).lower()
     return str(valor) if isinstance(valor, int) else valor
+
+
+def sem_espaco_extra(texto: str) -> str:
+    return " ".join(texto.split())
 
 
 class Exemplo(BaseModel):
@@ -99,6 +105,14 @@ class Pergunta(BaseModel):
 
     def para_jev(self) -> PerguntaJev:
         return PerguntaJev(self.tipo, self.instrucao, self.criterios)
+
+    def assinatura(self) -> str:
+        if isinstance(self.criterios, dict):
+            opcoes = sorted([o, sem_espaco_extra(c)] for o, c in self.criterios.items())
+        else:
+            opcoes = [sem_espaco_extra(nivel) for nivel in self.criterios]
+        partes = json.dumps([self.tipo, sem_espaco_extra(self.instrucao), opcoes])
+        return sha256(partes.encode()).hexdigest()
 
 
 def ler_yaml(arquivo: Path) -> Any:
