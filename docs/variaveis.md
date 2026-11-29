@@ -15,7 +15,7 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 | `ATHENA_LOG_LEVEL` | Nível de log | api, worker | Não | Backend | Dokploy |
 | `ATHENA_DATABASE_URL` | Postgres com PgVector | api, worker | Sim | Backend | Serviço `athena-db` no Dokploy |
 | `AGNO_TELEMETRY` | Desliga a telemetria do Agno | api, worker | Não | Backend | Dockerfile e Dokploy |
-| `ATHENA_EVENTOS_RETENCAO_DIAS` | Dias de guarda dos eventos; o expurgo existe e ainda não está agendado | reservada | Padrão 180 | Backend | Código |
+| `ATHENA_EVENTOS_RETENCAO_DIAS` | Dias de guarda dos eventos, de 30 a 3650; fora do ambiente `local`, a API apaga os mais velhos na subida e a cada 5 minutos | api | Padrão 180 | Backend | Código |
 | `ATHENA_TEST_DATABASE_URL` | Banco descartável dos testes | dev, CI | Não | Backend | Máquina local e CI |
 
 ## Login e sessão

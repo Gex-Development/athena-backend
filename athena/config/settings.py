@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     dominios_permitidos: str = "gexcorp.com.br,institutoexperience.com.br"
     admins: str = ""
     sessao_dias: int = 30
-    eventos_retencao_dias: int = 180
+    eventos_retencao_dias: int = Field(default=180, ge=30, le=3650)
     smtp_host: str = "mail.gexcorp.com.br"
     smtp_porta: int = 465
     smtp_usuario: str | None = None
