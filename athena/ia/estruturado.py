@@ -5,7 +5,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from athena.ia.openrouter import ErroFormato, custo_informado, enviar
+from athena.ia.openrouter import ErroFormato, enviar
 
 CAMINHO = "/v1/chat/completions"
 FORA_DO_FORMATO = (AttributeError, IndexError, KeyError, TypeError, ValueError)
@@ -20,26 +20,30 @@ class Uso:
     tokens_saida: int | None
 
 
-def numero(valor: Any) -> int | None:
-    return None if valor is None else int(valor)
+class ErroSemResposta(ErroFormato):
+    def __init__(self, motivo: str, custo_usd: float | None) -> None:
+        super().__init__(motivo)
+        self.custo_usd = custo_usd
+
+
+def inteiro(valor: Any) -> int | None:
+    return valor if isinstance(valor, int) else None
 
 
 def ler_uso(dados: dict[str, Any]) -> Uso:
-    uso = dados.get("usage") or {}
+    uso = dados.get("usage")
+    uso = uso if isinstance(uso, dict) else {}
+    custo = uso.get("cost")
     return Uso(
         modelo=dados.get("model"),
-        custo_usd=custo_informado(uso),
-        tokens_entrada=numero(uso.get("prompt_tokens")),
-        tokens_saida=numero(uso.get("completion_tokens")),
+        custo_usd=float(custo) if isinstance(custo, int | float) else None,
+        tokens_entrada=inteiro(uso.get("prompt_tokens")),
+        tokens_saida=inteiro(uso.get("completion_tokens")),
     )
 
 
-def ler_resposta[T: BaseModel](dados: dict[str, Any], formato: type[T]) -> T:
-    escolha = dados["choices"][0]
-    if escolha.get("finish_reason") == "length":
-        raise ValueError
-    conteudo = escolha["message"]["content"] or ""
-    return formato.model_validate_json(CERCA.sub("", conteudo.strip()))
+def somar(total: float | None, custo: float | None) -> float | None:
+    return None if total is None or custo is None else total + custo
 
 
 def perguntar[T: BaseModel](
@@ -71,17 +75,21 @@ def perguntar[T: BaseModel](
     }
     total: float | None = 0.0
     for modelo in modelos:
-        custo = None
         try:
             dados = enviar(CAMINHO, corpo | {"model": modelo}, **opcoes)
-            uso = ler_uso(dados)
-            custo = uso.custo_usd
-            saida = ler_resposta(dados, formato)
-            return saida, replace(uso, custo_usd=somar(total, custo))
-        except (ErroFormato, *FORA_DO_FORMATO):
-            total = somar(total, custo)
-    raise ErroFormato("nenhum modelo respondeu no formato pedido")
-
-
-def somar(total: float | None, custo: float | None) -> float | None:
-    return None if total is None or custo is None else total + custo
+        except ErroFormato:
+            total = None
+            continue
+        uso = ler_uso(dados)
+        total = somar(total, uso.custo_usd)
+        try:
+            escolha = dados["choices"][0]
+            cortada = escolha.get("finish_reason") == "length"
+            conteudo = CERCA.sub("", (escolha["message"]["content"] or "").strip())
+            saida = None if cortada else formato.model_validate_json(conteudo)
+        except FORA_DO_FORMATO:
+            continue
+        if saida is None:
+            raise ErroSemResposta("a resposta do modelo foi cortada no limite de tamanho", total)
+        return saida, replace(uso, custo_usd=total)
+    raise ErroSemResposta("nenhum modelo respondeu no formato pedido", total)

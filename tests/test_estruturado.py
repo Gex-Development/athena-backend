@@ -5,8 +5,8 @@ import httpx
 import pytest
 from pydantic import BaseModel, ConfigDict
 
-from athena.ia.estruturado import perguntar
-from athena.ia.openrouter import ErroFormato, ErroModelo
+from athena.ia.estruturado import ErroSemResposta, perguntar
+from athena.ia.openrouter import ErroEstadoGrande, ErroModelo, ErroSemSaldo, ErroZDR
 
 TEXTO = "frase-inventada-do-cliente"
 
@@ -100,28 +100,51 @@ def test_fora_do_formato_repete_e_depois_vai_para_o_reserva():
         resposta(None),
         resposta(f'{{"nomes": ["{TEXTO}"], "outro": 1}}'),
         resposta(BOA, choices=[]),
-        resposta(BOA, choices=[{"message": {"content": BOA}, "finish_reason": "length"}]),
-        resposta(BOA, usage={"cost": TEXTO}),
-        resposta(BOA, usage=TEXTO),
     ],
 )
 def test_se_todos_falham_o_erro_nao_mostra_o_texto(ruim):
     falha, pedidos = chamar(ruim, ruim, ruim)
 
-    assert isinstance(falha, ErroFormato)
+    assert isinstance(falha, ErroSemResposta)
+    assert falha.custo_usd == pytest.approx(0.0003)
     assert len(pedidos) == 3
     assert TEXTO not in "".join(traceback.format_exception(falha))
 
 
-def test_erro_de_http_nao_vai_para_o_reserva():
-    falha, pedidos = chamar(httpx.Response(400, text=TEXTO))
+def test_resposta_cortada_tem_erro_proprio_e_nao_repete():
+    cortada = resposta(BOA, choices=[{"message": {"content": "{"}, "finish_reason": "length"}])
 
-    assert type(falha) is ErroModelo
+    falha, pedidos = chamar(cortada)
+
+    assert "cortada" in str(falha)
+    assert (falha.custo_usd, len(pedidos)) == (0.0001, 1)
+
+
+@pytest.mark.parametrize("uso", [TEXTO, {"cost": TEXTO, "prompt_tokens": TEXTO}, None])
+def test_uso_estranho_nao_descarta_resposta_boa(uso):
+    (saida, lido), _ = chamar(resposta(BOA, usage=uso))
+
+    assert (saida.nomes, lido.custo_usd, lido.tokens_entrada) == (["x"], None, None)
+
+
+@pytest.mark.parametrize(
+    ("ruim", "tipo"),
+    [
+        (httpx.Response(400, text=TEXTO), ErroModelo),
+        (httpx.Response(402, text=TEXTO), ErroSemSaldo),
+        (httpx.Response(404, text=f"data policy {TEXTO}"), ErroZDR),
+        (httpx.Response(400, text=f"max_tokens_exceeded {TEXTO}"), ErroEstadoGrande),
+    ],
+)
+def test_erro_de_http_nao_vai_para_o_reserva(ruim, tipo):
+    falha, pedidos = chamar(ruim)
+
+    assert type(falha) is tipo
     assert len(pedidos) == 1
 
 
 def test_sem_modelo_configurado_da_erro():
     falha, pedidos = chamar(modelos=())
 
-    assert isinstance(falha, ErroFormato)
+    assert isinstance(falha, ErroSemResposta)
     assert pedidos == []
