@@ -32,7 +32,9 @@ INTERNOS = [
     "http://[::7f00:1]/",
     "http://[2002:7f00:1::]/",
     "http://intranet/",
-    "http://exemplo_com_sublinhado/",
+    "http://home.arpa/",
+    "http://localhost.localdomain/",
+    "http://[::ffff:0:a9fe:a9fe]/",
 ]
 
 
@@ -51,6 +53,8 @@ def test_endereco_interno_e_recusado(url):
         ("", "invalido"),
         ("exemplo.com/pagina", "invalido"),
         ("http://", "invalido"),
+        ("http://exemplo_com_sublinhado/", "invalido"),
+        ("http://exemplo..com/", "invalido"),
         ("http://exemplo.com:porta/", "invalido"),
         ("https://xn--0.com/x", "invalido"),
         ("https://xn--a/", "invalido"),

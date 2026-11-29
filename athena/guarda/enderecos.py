@@ -5,7 +5,9 @@ import httpx
 
 ROTULO = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 NOME = re.compile(rf"(?=.{{1,253}}\Z)(?:{ROTULO}\.)+[a-z](?:[a-z0-9-]{{0,61}}[a-z0-9])?")
-FINAIS_INTERNOS = (".localhost", ".local", ".internal", ".home.arpa")
+SEM_DOMINIO = re.compile(ROTULO)
+SO_NUMEROS = re.compile(r"(?:0x[0-9a-f]+|[0-9.]+)+")
+FINAIS_INTERNOS = (".localhost", ".local", ".internal", ".home.arpa", ".localdomain")
 REDES_PROIBIDAS: list[IPv4Network | IPv6Network] = [
     ip_network(rede)
     for rede in (
@@ -26,6 +28,7 @@ REDES_PROIBIDAS: list[IPv4Network | IPv6Network] = [
         "240.0.0.0/4",
         "::/128",
         "::1/128",
+        "::ffff:0:0:0/96",
         "64:ff9b:1::/48",
         "2001::/32",
         "2001:db8::/32",
@@ -92,10 +95,10 @@ def conferir_host(host: str) -> str:
         if not ip_publico(limpo):
             raise EnderecoRecusado("interno")
         return limpo
-    if limpo == "localhost" or limpo.endswith(FINAIS_INTERNOS):
+    if f".{limpo}".endswith(FINAIS_INTERNOS) or SEM_DOMINIO.fullmatch(limpo):
         raise EnderecoRecusado("interno")
     if not NOME.fullmatch(limpo):
-        raise EnderecoRecusado("interno" if limpo else "invalido")
+        raise EnderecoRecusado("interno" if SO_NUMEROS.fullmatch(limpo) else "invalido")
     return limpo
 
 
