@@ -139,12 +139,10 @@ def test_uso_estranho_nao_descarta_resposta_boa(uso):
 def test_erro_de_http_nao_vai_para_o_reserva(ruim, tipo):
     falha, pedidos = chamar(ruim)
 
-    assert type(falha) is tipo
-    assert len(pedidos) == 1
+    assert (type(falha), len(pedidos)) == (tipo, 1)
 
 
 def test_sem_modelo_configurado_da_erro():
     falha, pedidos = chamar(modelos=())
 
-    assert isinstance(falha, ErroSemResposta)
-    assert pedidos == []
+    assert (type(falha), pedidos) == (ErroSemResposta, [])

@@ -5,7 +5,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from athena.ia.estruturado import Uso, perguntar
-from athena.ia.openrouter import ErroModelo
+from athena.ia.openrouter import ErroBloqueante, ErroModelo
 from athena.identificacao.chaves import digitos_do_telefone
 from athena.identificacao.janela import normalizar_codigo
 from athena.sensor.estado import EMAIL, PEDIDO, TELEFONE, Msg
@@ -41,12 +41,15 @@ class Identificadores(BaseModel):
     phones: list[str]
 
 
+NADA = Identificadores(order_ids=[], emails=[], phones=[])
+
+
 @dataclass(frozen=True)
 class Candidatos:
     pedidos: list[str] = field(repr=False)
     emails: list[str] = field(repr=False)
     telefones: list[str] = field(repr=False)
-    uso: Uso | None = None
+    uso: Uso
 
 
 def unicos(valores: Iterable[str]) -> list[str]:
@@ -63,18 +66,12 @@ def codigos_no_texto(mensagens: Sequence[Msg]) -> list[str]:
     return unicos(normalizar_codigo(codigo) for codigo in achados)
 
 
-def candidatos(
-    pedidos: Iterable[str],
-    emails: Iterable[str],
-    telefones: Iterable[str],
-    mensagens: Sequence[Msg],
-    uso: Uso | None,
-) -> Candidatos:
+def candidatos(lidos: Identificadores, mensagens: Sequence[Msg], uso: Uso) -> Candidatos:
     do_cliente = [m.texto for m in mensagens if m.autor == "cliente"]
-    emails = [*emails, *(e for texto in do_cliente for e in EMAIL.findall(texto))]
-    telefones = [*telefones, *(t for texto in do_cliente for t in TELEFONE.findall(texto))]
+    emails = [*lidos.emails, *(e for texto in do_cliente for e in EMAIL.findall(texto))]
+    telefones = [*lidos.phones, *(t for texto in do_cliente for t in TELEFONE.findall(texto))]
     return Candidatos(
-        pedidos=unicos([*map(normalizar_codigo, pedidos), *codigos_no_texto(mensagens)]),
+        pedidos=unicos([*map(normalizar_codigo, lidos.order_ids), *codigos_no_texto(mensagens)]),
         emails=unicos(map(normalizar_email, emails)),
         telefones=unicos(digitos_do_telefone(telefone) or "" for telefone in telefones),
         uso=uso,
@@ -97,9 +94,12 @@ def extrair(mensagens: Sequence[Msg], **opcoes: Any) -> Candidatos:
         lidos, uso = perguntar(
             INSTRUCAO, transcrever(mensagens), Identificadores, modelos=MODELOS, **opcoes
         )
-    except ErroModelo:
-        do_texto = candidatos([], [], [], mensagens, None)
+    except ErroBloqueante:
+        raise
+    except ErroModelo as falha:
+        gasto = Uso(None, getattr(falha, "custo_usd", None), None, None)
+        do_texto = candidatos(NADA, mensagens, gasto)
         if do_texto.pedidos or do_texto.emails or do_texto.telefones:
             return do_texto
         raise
-    return candidatos(lidos.order_ids, lidos.emails, lidos.phones, mensagens, uso)
+    return candidatos(lidos, mensagens, uso)

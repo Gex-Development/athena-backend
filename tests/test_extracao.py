@@ -4,7 +4,7 @@ import logging
 import httpx
 import pytest
 
-from athena.ia.openrouter import ErroSemSaldo
+from athena.ia.openrouter import ErroModelo, ErroSemSaldo
 from athena.identificacao.extracao import MAX_CONVERSA, extrair, transcrever
 from athena.sensor.estado import Msg
 
@@ -51,21 +51,21 @@ def test_le_a_conversa_inteira_com_zdr_e_junta_o_codigo_que_o_modelo_nao_devolve
     assert pedido["model"].startswith("anthropic/")
 
 
-def falhar(mensagens):
-    def responder(_):
-        return httpx.Response(402)
-
-    with httpx.Client(transport=httpx.MockTransport(responder)) as cliente:
+def falhar(mensagens, status, **corpo):
+    transporte = httpx.MockTransport(lambda _: httpx.Response(status, json=corpo))
+    with httpx.Client(transport=transporte) as cliente:
         return extrair(mensagens, chave="k", cliente=cliente)
 
 
 def test_falha_do_modelo_nao_perde_o_que_esta_no_texto():
-    achados = falhar([*MENSAGENS, Msg("cliente", "t3", "call 555-123-4567")])
+    achados = falhar([*MENSAGENS, Msg("cliente", "t", "fone 555-123-4567")], 200, usage={"cost": 1})
 
-    assert achados.pedidos == ["ADKZ2XXW", "A2KZ8KVJ"]
+    assert (achados.pedidos, achados.uso.custo_usd) == (["ADKZ2XXW", "A2KZ8KVJ"], 3)
     assert (achados.emails, achados.telefones) == ([EMAIL], ["5551234567"])
+    with pytest.raises(ErroModelo):
+        falhar([Msg("cliente", "t", "quero ajuda")], 400)
     with pytest.raises(ErroSemSaldo):
-        falhar([Msg("cliente", "t", "quero ajuda")])
+        falhar(MENSAGENS, 402)
 
 
 def test_conversa_enorme_mantem_o_comeco_e_o_fim():
