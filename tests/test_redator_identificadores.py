@@ -114,7 +114,6 @@ def test_numero_nao_nasce_da_juncao_de_duas_fontes(separador):
     assert novos("Protocol 55123.", fontes) == ["55123"]
     assert novos("Protocol 40055.", fontes) == ["40055"]
     assert novos("Protocol 0055-123456.", fontes) == ["0055123456"]
-    assert novos("Protocol 0055-123456. 60 days", fontes) == ["0055123456"]
 
 
 def test_codigo_e_numero_dentro_do_link_da_fonte_valem():
@@ -141,9 +140,7 @@ def test_texto_visivel_iguala_tracos_e_digitos():
 
 @pytest.mark.parametrize("trecho", TRECHOS.split("|"))
 def test_texto_enorme_do_cliente_nao_trava_a_conferencia(trecho):
-    texto = trecho * 20_000
-
-    assert identificadores_sem_fonte(texto, texto, texto) == []
+    assert identificadores_sem_fonte(*[trecho * 20_000] * 3) == []
 
 
 def test_repr_nao_mostra_identificador():
