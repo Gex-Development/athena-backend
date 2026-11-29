@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from athena.ferramentas.chatwoot import estado
+from athena.ferramentas.chatwoot.escrita import resumo_da_nota
 from athena.ferramentas.chatwoot.estado import (
     Nota,
     UltimaGravacao,
@@ -17,8 +18,11 @@ from athena.ferramentas.chatwoot.estado import (
     salvar_nota,
     trava_da_conversa,
 )
+from athena.ferramentas.chatwoot.gravar import chatwoot_gravar
 from athena.ferramentas.chatwoot.travas import Alvo
-from tests.chatwoot_falso import conversa
+from athena.ferramentas.contratos import EntradaGravacao
+from tests.chatwoot_falso import Chatwoot, conversa
+from tests.test_chatwoot_escrita import cliente
 
 URL_TESTE = os.environ.get("ATHENA_TEST_DATABASE_URL")
 com_banco = pytest.mark.skipif(not URL_TESTE, reason="sem Postgres de teste")
@@ -167,6 +171,7 @@ def test_queda_do_banco_nao_esconde_a_falha_da_gravacao(motor):
     with pytest.raises(RuntimeError), trava_da_conversa(motor, 704) as conexao:
         with pytest.raises(OperationalError):
             conexao.execute(text("SELECT pg_terminate_backend(pg_backend_pid())"))
+            conexao.execute(text("SELECT 1"))
         raise RuntimeError
 
 
@@ -213,3 +218,25 @@ def test_texto_da_nota_nao_chega_ao_banco_nem_ao_erro(ruim):
     with pytest.raises(ValueError, match="SHA-256") as erro:
         salvar_nota(None, 702, 9, Nota(ruim))
     assert str(ruim).strip() not in repr(erro.value)
+
+
+@com_banco
+def test_gravacao_inteira_no_banco_com_uma_nota_por_mensagem(motor):
+    falso = Chatwoot([conversa(702, custom_attributes={}, labels=[])])
+    campos = {"atributos": {"ia_motivo": "rastreio"}, "etiquetas": ["sms"], "celula": "sac"}
+
+    def gravar(mensagem, nota):
+        dados = campos | {"conversa_id": 702, "mensagem_id": mensagem, "nota_privada": nota}
+        return chatwoot_gravar(EntradaGravacao(**dados), cliente(falso), motor)
+
+    with trava_da_conversa(motor, 702), pytest.raises(estado.GravacaoEmCurso):
+        gravar(7, "A")
+    assert gravar(7, "A").gravados == ["ia_motivo", "etiqueta:sms", "celula", "nota_privada"]
+    falso.conversas[702]["custom_attributes"] = {"ia_motivo": "garantia"}
+    assert gravar(7, "B").preservados_do_humano == ["ia_motivo"]
+    gravar(8, "A")
+
+    assert [m["content"] for m in falso.mensagens[702]] == ["A", "A"]
+    with motor.connect() as conexao:
+        guardadas = ler_notas(conexao, 702)
+    assert guardadas == {n: (resumo_da_nota("A"), 994 + n) for n in (7, 8)}

@@ -1,19 +1,22 @@
-from collections.abc import Mapping, Sequence
+import hashlib
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 import httpx
 
 from athena.config.settings import Settings
 from athena.ferramentas.chatwoot import travas
-from athena.ferramentas.chatwoot.modelos import DaApi, Id, ler, ler_lista
+from athena.ferramentas.chatwoot.modelos import DaApi, Id, Mensagem, ler, ler_lista
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo, Rota
 from athena.ferramentas.chatwoot.transporte import Transporte
 from athena.ferramentas.chatwoot.travas import Alvo, TravaChatwoot
 from athena.ferramentas.contratos import Celula
 
 NOTA_PRIVADA = {"message_type": "outgoing", "private": True}
+MENSAGEM_DE_SAIDA = 1
 ROTAS_ESCRITA = (
     Rota("GET", "/conversations/{numero}"),
+    Rota("GET", "/conversations/{numero}/messages"),
     Rota("GET", "/teams"),
     Rota("POST", "/conversations/{numero}/custom_attributes", frozenset({"custom_attributes"})),
     Rota("POST", "/conversations/{numero}/labels", frozenset({"labels"})),
@@ -24,6 +27,18 @@ ROTAS_ESCRITA = (
 
 class ComId(DaApi):
     id: Id
+
+
+def resumo_da_nota(texto: str) -> str:
+    return hashlib.sha256(texto.strip().encode(errors="surrogatepass")).hexdigest()
+
+
+def diferentes(lidos: Mapping[str, object], novos: Mapping[str, object]) -> dict[str, object]:
+    return {
+        k: v
+        for k, v in novos.items()
+        if lidos.get(k) != v or isinstance(lidos.get(k), bool) != isinstance(v, bool)
+    }
 
 
 class ClienteEscrita:
@@ -64,8 +79,7 @@ class ClienteEscrita:
         travas.conferir_atributos(novos)
         corpo = {"custom_attributes": {**alvo.atributos, **novos}}
         self._postar(alvo, "custom_attributes", corpo, prazo)
-        gravados = self.abrir(alvo.conversa, prazo).atributos
-        if any(gravados.get(chave) != valor for chave, valor in novos.items()):
+        if diferentes(self.abrir(alvo.conversa, prazo).atributos, novos):
             raise FalhaChatwoot("resposta_invalida")
 
     def acrescentar_etiquetas(self, alvo: Alvo, novas: Sequence[str], prazo: Prazo) -> None:
@@ -89,3 +103,25 @@ class ClienteEscrita:
         if not isinstance(resposta, dict) or resposta.get("private") is not True:
             raise TravaChatwoot("mensagem_publica")
         return ler(ComId, resposta).id
+
+    def achar_nota(
+        self, alvo: Alvo, resumo: str, mensagem: int, outras: Collection[int], prazo: Prazo
+    ) -> int | None:
+        travas.conferir_alvo(alvo, self._transporte.conta, self._caixas)
+        caminho = f"/conversations/{alvo.conversa}/messages"
+        saidas: list[Mensagem] = []
+        antes = None
+        while antes is None or antes > mensagem:
+            params = {"before": antes} if antes else None
+            dados = self._transporte.pedir("GET", caminho, prazo, params=params)
+            pagina = ler_lista(Mensagem, dados)
+            repetida = antes is not None and any(lida.id >= antes for lida in pagina)
+            if repetida or any(lida.conversa != alvo.conversa for lida in pagina):
+                raise FalhaChatwoot("resposta_invalida")
+            saidas += [m for m in pagina if m.tipo == MENSAGEM_DE_SAIDA and m.id > mensagem]
+            antes = min((lida.id for lida in pagina), default=0)
+        iguais = [m for m in saidas if resumo_da_nota(m.texto or "") == resumo]
+        livres = {m.id for m in iguais if m.privada} - {*outras}
+        if not livres and not all(m.privada for m in iguais):
+            raise TravaChatwoot("mensagem_publica")
+        return min(livres, default=None)

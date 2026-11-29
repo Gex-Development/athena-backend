@@ -18,6 +18,7 @@ type MotivoTrava = Literal[
     "atributo_invalido",
     "dado_pessoal",
     "nota_invalida",
+    "nota_sem_mensagem",
     "celula_sem_time",
     "mensagem_publica",
 ]
@@ -28,7 +29,8 @@ MAIOR_NUMERO = 10**15
 ETIQUETAS = frozenset({"ia-sugeriu", "ia-enviou", "ia-barrada", "sms", "email", "duplicado"})
 ETIQUETAS_PROIBIDAS = frozenset({"humano", "paginaobrigado"})
 MAX_NOTA = 5_000
-FORA_DA_NOTA = ("mention://", "{{", "{%", "\0")
+FORA_DA_NOTA = ("mention://", "{{", "{%")
+FORA_DO_BANCO = re.compile(r"[\x00\ud800-\udfff]")
 DATA = re.compile(
     r"(?<![\d+])(?:(?:19|20)\d\d([-/.])[01]?\d\1[0-3]?\d"
     r"|[0-3]?\d([-/.])[0-3]?\d\2(?:19|20)\d\d)(?!\d)"
@@ -95,9 +97,9 @@ def _texto_do_atributo(valor: object) -> str:
     if isinstance(valor, int | float) and abs(valor) < MAIOR_NUMERO:
         return str(int(valor))
     texto = "" if valor is None else valor
-    if isinstance(texto, str) and len(texto) <= MAX_ATRIBUTO and "\0" not in texto:
-        return texto
-    raise TravaChatwoot("atributo_invalido")
+    if not isinstance(texto, str) or len(texto) > MAX_ATRIBUTO or FORA_DO_BANCO.search(texto):
+        raise TravaChatwoot("atributo_invalido")
+    return texto
 
 
 def conferir_atributos(atributos: Mapping[str, object]) -> None:
@@ -110,6 +112,7 @@ def conferir_atributos(atributos: Mapping[str, object]) -> None:
 
 def conferir_nota(texto: str) -> None:
     comum = _comum(texto) if isinstance(texto, str) and len(texto) <= MAX_NOTA else ""
-    if not comum.strip() or any(marca in comum.lower() for marca in FORA_DA_NOTA):
+    proibida = any(marca in comum.lower() for marca in FORA_DA_NOTA)
+    if not comum.strip() or proibida or FORA_DO_BANCO.search(comum):
         raise TravaChatwoot("nota_invalida")
     _conferir_dado_pessoal(comum)

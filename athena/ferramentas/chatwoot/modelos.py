@@ -26,7 +26,7 @@ def _data(segundos: object) -> datetime:
     raise ValueError("data fora do formato")
 
 
-type Id = Annotated[StrictInt, Field(gt=0)]
+type Id = Annotated[StrictInt, Field(gt=0, lt=2**63)]
 type Data = Annotated[datetime, BeforeValidator(_data)]
 
 

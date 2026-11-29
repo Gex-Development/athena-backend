@@ -294,6 +294,7 @@ class SaidaChecagem(Modelo):
 
 class EntradaGravacao(Modelo):
     conversa_id: int
+    mensagem_id: int | None = Field(None, gt=0, lt=2**63, strict=True)
     atributos: dict[str, str | int | float | bool | None] = {}
     nota_privada: str | None = None
     etiquetas: list[str] = []

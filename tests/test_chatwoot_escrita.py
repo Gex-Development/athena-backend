@@ -2,11 +2,11 @@ import httpx
 import pytest
 
 from athena.config.settings import Settings
-from athena.ferramentas.chatwoot.escrita import ROTAS_ESCRITA, ClienteEscrita
+from athena.ferramentas.chatwoot.escrita import ROTAS_ESCRITA, ClienteEscrita, resumo_da_nota
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.chatwoot.travas import TravaChatwoot
 from athena.ferramentas.contratos import Celula
-from tests.chatwoot_falso import CLIENTE, Chatwoot, conversa
+from tests.chatwoot_falso import CLIENTE, Chatwoot, conversa, mensagem
 
 CONVERSA = "/conversations/702"
 BASE = {
@@ -32,13 +32,18 @@ PROIBIDAS = {
     "nota_invalida": lambda e, alvo: e.nota_privada(alvo, " ", Prazo()),
     "dado_pessoal": lambda e, alvo: e.nota_privada(alvo, f"fale com {CLIENTE}", Prazo()),
 }
+ID_ENORME = f'{{"private": true, "id": {2**63}}}'
 RESPOSTAS = dict.fromkeys(('{"private": false, "id": 1}', "{}", "[]"), "mensagem_publica")
-RESPOSTAS |= dict.fromkeys(('{"private": true}', "oi"), "resposta_invalida")
+RESPOSTAS |= dict.fromkeys(('{"private": true}', "oi", ID_ENORME), "resposta_invalida")
+
+
+def achar(escrita, alvo, texto=NOTA, mensagem=7, outras=()):
+    return escrita.achar_nota(alvo, resumo_da_nota(texto), mensagem, outras, Prazo())
 
 
 @pytest.fixture
 def falso():
-    antigos = {"order": "A1", "ia_motivo": "garantia"}
+    antigos = {"order": "A1", "ia_motivo": "garantia", "ia_risco": True}
     return Chatwoot([conversa(702, custom_attributes=antigos, labels=["vip"])])
 
 
@@ -70,7 +75,7 @@ def test_conversa_de_caixa_so_de_leitura_ou_protegida_nao_abre(falso, caixas, pe
 def test_alvo_e_conferido_de_novo_em_cada_escrita(falso, troca):
     escrita, alvo = abrir(falso)
     trocado = alvo.model_copy(update=troca)
-    for usar in ESCRITAS.values():
+    for usar in (*ESCRITAS.values(), achar):
         with pytest.raises(TravaChatwoot, match="caixa_fora_da_lista|conversa_protegida"):
             usar(escrita, trocado)
     assert falso.caminhos() == [CONVERSA]
@@ -105,11 +110,38 @@ def test_time_vai_sozinho_e_so_se_existir(falso):
         escrita.conferir_time(3, Prazo())
 
 
-def test_nota_sai_privada_e_devolve_o_numero(falso):
+def test_nota_sai_privada_e_e_reconhecida_depois(falso):
     escrita, alvo = abrir(falso)
+
+    assert achar(escrita, alvo) is None
     assert escrita.nota_privada(alvo, NOTA, Prazo()) == 1001
     corpo = {"content": NOTA, "message_type": "outgoing", "private": True}
     assert falso.corpos() == [("messages", corpo)]
+    assert achar(escrita, alvo, f" {NOTA} ") == 1001
+    assert achar(escrita, alvo, outras=[1001]) is achar(escrita, alvo, mensagem=1001) is None
+    falso.mensagens[702][0]["private"] = False
+    with pytest.raises(TravaChatwoot, match="mensagem_publica"):
+        achar(escrita, alvo)
+    falso.mensagens[702][0]["message_type"] = 0
+    assert achar(escrita, alvo) is None
+    assert resumo_da_nota("\ud800") != resumo_da_nota("")
+
+
+def test_procura_a_nota_ate_a_mensagem_que_a_pediu(falso):
+    escrita, alvo = abrir(falso)
+    falso.mensagens[702] = [mensagem(n) for n in range(1, 101)]
+    falso.mensagens[702][59] |= {"content": NOTA, "message_type": 1, "private": True}
+
+    assert achar(escrita, alvo, mensagem=50) == 60
+    buscas = [dict(p.url.params) for p in falso.pedidos[1:]]
+    assert buscas == [{}, {"before": "81"}, {"before": "61"}]
+    falso.mensagens[702] = [mensagem(90, conversation_id=703)]
+    with pytest.raises(FalhaChatwoot, match="resposta_invalida"):
+        achar(escrita, alvo)
+    repetida = {"payload": [mensagem(90)]}
+    falso.fixas[f"{CONVERSA}/messages"] = httpx.Response(200, json=repetida)
+    with pytest.raises(FalhaChatwoot, match="resposta_invalida"):
+        achar(escrita, alvo)
 
 
 @pytest.mark.parametrize("resposta", RESPOSTAS)
