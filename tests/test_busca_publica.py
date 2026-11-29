@@ -1,14 +1,16 @@
 import asyncio
 import logging
+import socket
 import ssl
-import time
+import threading
 import traceback
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock
 
 import anyio
 import httpx
 import pytest
 from anyio.streams.tls import TLSStream
+from dns import asyncresolver
 
 from athena.guarda import busca
 from athena.guarda.enderecos import EnderecoRecusado
@@ -35,7 +37,7 @@ def codigo_da_falha(web, url, **opcoes):
 
 def test_conexao_vai_para_o_ip_conferido_com_o_nome_original_no_host(web, caplog):
     web.pagina(LOJA, b"cor", b"po")
-    web.resolver = Mock(wraps=web.resolver)
+    web.resolver = AsyncMock(wraps=web.resolver)
 
     with caplog.at_level(logging.INFO):
         baixado = buscar(web, f"{LOJA}#kit")
@@ -108,15 +110,23 @@ def test_url_recusada_e_nome_que_nao_existe_avisam_sem_pedir(web):
     assert web.pedidos == []
 
 
-def test_site_e_dns_lentos_sao_cortados_no_prazo_total(web):
+def test_site_lento_e_cortado_no_prazo_total(web):
     web.pagina(LOJA)
     web.sites[LOJA] = lambda: asyncio.sleep(30)
-    inicio = time.monotonic()
 
     assert codigo_da_falha(web, LOJA, prazo=0.05) == "prazo"
-    web.resolver = lambda _: time.sleep(3)
-    assert codigo_da_falha(web, LOJA, prazo=0.05) == "prazo"
-    assert time.monotonic() - inicio < 2.5
+
+
+def test_dns_que_nao_responde_e_abandonado_sem_deixar_thread_presa(web, monkeypatch):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as mudo:
+        mudo.bind(("127.0.0.1", 0))
+        resolvedor = asyncresolver.Resolver(configure=False)
+        resolvedor.nameservers, resolvedor.port = ["127.0.0.1"], mudo.getsockname()[1]
+        monkeypatch.setattr(asyncresolver, "default_resolver", resolvedor)
+        web.resolver, antes = busca.resolver_no_dns, threading.active_count()
+
+        assert [codigo_da_falha(web, LOJA, prazo=0.02) for _ in range(40)] == ["prazo"] * 40
+    assert threading.active_count() == antes
 
 
 @pytest.mark.parametrize("tipo", [httpx.ReadError, httpx.InvalidURL, ssl.SSLError, OSError])

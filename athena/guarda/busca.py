@@ -1,17 +1,16 @@
 import asyncio
-import socket
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 import httpx
+from dns import asyncresolver
+from dns.exception import DNSException
 
 from athena.guarda.enderecos import EnderecoRecusado, conferir_host, conferir_url, e_ip, ip_publico
 
 PRAZO = 15.0
 MAX_CORPO = 25 * 1024 * 1024
-FILA_DE_DNS = ThreadPoolExecutor(max_workers=32, thread_name_prefix="dns")
-FALHAS_DE_DNS = (OSError, UnicodeError)
+FALHAS_DE_DNS = (DNSException, OSError, UnicodeError)
 FALHAS_DE_HTTP = (httpx.HTTPError, httpx.InvalidURL, httpx.StreamError, OSError)
 CABECALHOS = {
     "User-Agent": "Mozilla/5.0 (compatible; Athena-GEX/1.0; copiloto interno de suporte)",
@@ -28,7 +27,7 @@ MENSAGENS = {
     "grande": "O arquivo passa do limite de 25 MB e não foi aberto.",
 }
 
-Resolver = Callable[[str], list[str]]
+Resolver = Callable[[str], Awaitable[list[str]]]
 Transporte = httpx.AsyncBaseTransport | None
 
 
@@ -44,15 +43,15 @@ class Baixado:
     corpo: bytes = field(repr=False)
 
 
-def resolver_no_dns(host: str) -> list[str]:
-    return [str(achado[4][0]) for achado in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)]
+async def resolver_no_dns(host: str) -> list[str]:
+    return list((await asyncresolver.resolve_name(host, lifetime=PRAZO)).addresses())
 
 
 async def ip_conferido(host: str, resolver: Resolver) -> str:
     if e_ip(host):
         return host
     try:
-        ips = await asyncio.get_running_loop().run_in_executor(FILA_DE_DNS, resolver, host)
+        ips = await resolver(host)
     except FALHAS_DE_DNS:
         raise BuscaFalhou("dns") from None
     if not ips:

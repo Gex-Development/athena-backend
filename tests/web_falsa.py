@@ -19,7 +19,7 @@ class WebFalsa:
         self.dns.setdefault(httpx.URL(url).host, list(ips))
         self.sites[url] = httpx.Response(status, headers=cabecalhos, content=fluxo(pedacos))
 
-    def resolver(self, host):
+    async def resolver(self, host):
         if host not in self.dns:
             raise OSError("sem DNS")
         return self.dns[host]
