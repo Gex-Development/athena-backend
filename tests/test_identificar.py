@@ -6,7 +6,7 @@ import pytest
 from athena.ia.estruturado import Uso
 from athena.identificacao.chaves import hash_do_telefone
 from athena.identificacao.extracao import Candidatos, Identificadores, candidatos
-from athena.identificacao.identificar import Conversa, identificar
+from athena.identificacao.identificar import Conversa, Vinculo, identificar
 from athena.identificacao.pedidos import Chaves
 from athena.identificacao.resolucao import Contato
 from athena.sensor.estado import Msg
@@ -28,8 +28,9 @@ def lidos(pedidos=(), emails=(), telefones=()):
 
 
 def rodar(lake, texto="quero ajuda", contatos=CONTATO, campo=(), extrair=None, vinculo=0.0):
+    perguntar = Mock(return_value=Vinculo(vinculo, 0.5))
     conversa = Conversa([Msg("cliente", "t", texto)], T0, contatos, campo)
-    return identificar(conversa, lake, lambda _: vinculo, extrair)
+    return identificar(conversa, lake, perguntar, extrair)
 
 
 def resumo(resultado):
@@ -92,6 +93,41 @@ def test_telefone_de_muita_gente_nao_junta_contas(emails, quantos, consultas):
     assert resultado.consultas == consultas
 
 
+@pytest.mark.parametrize(
+    ("da_extracao", "do_vinculo", "total"),
+    [
+        (0.25, (0.5, 0.125), 0.875),
+        (0.25, (0.0, 0.0), 0.25),
+        (0.25, (0.5, None), None),
+        (0.25, (None, 0.5), None),
+        (None, (0.5, 0.5), None),
+    ],
+)
+def test_custo_do_vinculo_soma_no_da_extracao_e_desconhecido_nao_vira_zero(
+    da_extracao, do_vinculo, total
+):
+    uso = Uso("modelo", da_extracao, 10, 5)
+    lake = LakeFalso(grupo("ML9", ANA, 30), grupo("ML8", ANA, 40))
+    conversa = Conversa([Msg("cliente", "t", "oi")], T0, NINGUEM)
+    respostas = [Vinculo(0.9, custo) for custo in do_vinculo]
+    perguntar = Mock(side_effect=respostas)
+    lidas = Candidatos([], [ANA], [], uso)
+
+    achado = identificar(conversa, lake, perguntar, lambda _: lidas)
+
+    assert achado.uso == Uso("modelo", total, 10, 5)
+    perguntar.side_effect = respostas
+    sem_extracao = identificar(Conversa([], T0, CONTATO), lake, perguntar).uso
+    esperado = None if None in do_vinculo else sum(do_vinculo)
+    assert sem_extracao == Uso(None, esperado, None, None)
+
+
+def test_sem_pergunta_de_vinculo_o_uso_e_so_o_da_extracao():
+    lake, extrair = LakeFalso(DA_ANA), lidos(["AAAA1111"])
+    assert rodar(lake, contatos=NINGUEM, extrair=extrair).uso is USO
+    assert rodar(lake).uso is None
+
+
 def test_o_modelo_so_le_sem_contato_e_sem_codigo_e_sao_no_maximo_tres_consultas():
     lake = LakeFalso(*com_telefone(ANA, BIA, quantos=2))
     codigos = ["ANA11111", *(f"ZZZZ{n}" for n in NUMEROS)]
@@ -99,7 +135,7 @@ def test_o_modelo_so_le_sem_contato_e_sem_codigo_e_sao_no_maximo_tres_consultas(
     extrair = lidos(["X@Y.COM", *codigos], emails, telefones)
     resultado = rodar(lake, "order YYYY9999", NINGUEM, extrair=extrair)
     assert ("ana11111", "citado", "ia") in resumo(resultado)
-    assert (resultado.consultas, resultado.uso) == (3, USO)
+    assert (resultado.consultas, resultado.uso.modelo) == (3, USO.modelo)
     assert lake.pedidos[1].codigos == set(codigos[:50])
     assert (len(lake.pedidos[1].clientes), len(lake.pedidos[1].telefones)) == (50, 50)
 

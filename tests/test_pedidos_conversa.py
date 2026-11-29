@@ -75,6 +75,11 @@ def test_grava_e_le_todos_os_campos_em_ordem_por_conversa(motor):
     assert gravados(motor, 12) == []
 
 
+def test_pedido_achado_por_outra_conversa_e_gravado(motor):
+    gravar_pedidos(motor, 10, identificacao("A1", como="outra_conversa"))
+    assert gravados(motor) == [("A1", "outra_conversa")]
+
+
 def test_probabilidade_desconhecida_nao_vira_zero(motor):
     for prob in (None, 0.0, 1.0):
         gravar_pedidos(motor, 10, identificacao("A1", prob=prob))
@@ -121,6 +126,8 @@ def test_correcao_feita_no_meio_da_gravacao_nao_e_apagada_nem_sobrescrita(motor)
     gravar_pedidos(motor, 10, identificacao("A1", "A3"))
     assert corrigidas == [1]
     assert gravados(motor) == [("A1", "corrigido"), ("A3", "contato")]
+    gravar_pedidos(motor, 10, identificacao("A3"))
+    assert gravados(motor) == [("A1", "corrigido"), ("A3", "contato")]
     gravar_pedidos(motor, 10, Identificacao("sem_chave"))
     assert gravados(motor) == [("A1", "corrigido")]
 
@@ -145,6 +152,7 @@ def test_banco_fora_do_ar_sobe_como_veio():
         (10, ("SEGREDO1", "SEGREDO1\0"), {}, "DataError"),
         (10, ("SEGREDO1", "SEGREDO1\ud800"), {}, "UnicodeEncodeError"),
         (0, ("SEGREDO1",), {}, "pedidos_conversa_id_positivo"),
+        (-1, ("SEGREDO1",), {}, "pedidos_conversa_id_positivo"),
         (2**63, ("SEGREDO1",), {}, "NumericValueOutOfRange"),
     ],
 )
