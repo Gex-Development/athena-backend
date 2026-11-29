@@ -10,6 +10,7 @@ from athena.identificacao.identificar import (
     Extrair,
     Identificacao,
     Perguntar,
+    Vinculo,
     identificar,
 )
 from athena.identificacao.pedidos import FontePedidos, Grupo
@@ -17,8 +18,8 @@ from athena.identificacao.resolucao import Contato
 from athena.sensor.estado import Msg
 
 
-def sem_vinculo(_: Grupo) -> float:
-    return 0.0
+def sem_vinculo(_: Grupo) -> Vinculo:
+    return Vinculo(prob=0.0, custo_usd=0.0)
 
 
 def conversa_da_busca(entrada: EntradaBuscaPedido, agora: datetime) -> Conversa:

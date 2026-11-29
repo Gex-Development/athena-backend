@@ -9,10 +9,11 @@ from athena.ferramentas.contratos import (
     PedidoEncontrado,
     SaidaBuscaPedido,
 )
-from athena.ferramentas.pedidos import lake_buscar_pedido
+from athena.ferramentas.pedidos import lake_buscar_pedido, sem_vinculo
 from athena.ia.estruturado import Uso
 from athena.ia.openrouter import ErroModelo
 from athena.identificacao.extracao import Candidatos
+from athena.identificacao.identificar import Vinculo
 from athena.identificacao.pedidos import Item
 from tests.lake_falso import T0, LakeFalso, grupo
 
@@ -24,7 +25,7 @@ def fala(texto="quero ajuda", autor="cliente", dia=0):
     return Fala(autor=autor, em_utc=T0 + timedelta(days=dia), texto=texto)
 
 
-def buscar(*grupos, perguntar=lambda _: 0.0, extrair=None, **chaves):
+def buscar(*grupos, perguntar=sem_vinculo, extrair=None, **chaves):
     lake = LakeFalso(*grupos)
     return lake_buscar_pedido(EntradaBuscaPedido(**chaves), lake, AGORA, perguntar, extrair)
 
@@ -140,10 +141,21 @@ def test_compra_antiga_sai_fora_da_garantia():
 def test_vinculo_perguntado_escolhe_uma_compra_da_janela():
     compras = (grupo("AAAA1111", ANA, 5), grupo("BBBB2222", ANA, 30))
 
-    escolhida = buscar(*compras, email=ANA, perguntar=lambda g: float(g.id_grupo == "BBBB2222"))
+    def perguntar(grupo):
+        return Vinculo(float(grupo.id_grupo == "BBBB2222"), 0.01)
+
+    escolhida = buscar(*compras, email=ANA, perguntar=perguntar)
+    sem_pergunta = lake_buscar_pedido(EntradaBuscaPedido(email=ANA), LakeFalso(*compras), AGORA)
 
     assert [p.codigo for p in escolhida.pedidos] == ["BBBB2222"]
-    assert len(buscar(*compras, email=ANA).pedidos) == 2
+    assert escolhida.custo_extracao_usd == pytest.approx(0.02)
+    assert len(sem_pergunta.pedidos) == 2
+    assert sem_pergunta.custo_extracao_usd == 0.0
+
+
+def test_fala_so_com_espacos_nao_e_chave_de_busca():
+    with pytest.raises(ValidationError, match="informe e-mail"):
+        EntradaBuscaPedido(falas=[fala("   "), fala("")])
 
 
 def test_nao_achou_ambiguo_e_conversa_sem_cliente_tem_status_proprio():
@@ -177,7 +189,7 @@ def test_falha_do_lake_sobe_e_nao_vira_nao_encontrado():
         lake_buscar_pedido(entrada, LakeFalso(), AGORA.replace(tzinfo=None))
 
 
-@pytest.mark.parametrize("status", ["encontrado", "ambiguo"])
+@pytest.mark.parametrize("status", ["encontrado", "ambiguo", "sem_chave", "sem_grupo_na_janela"])
 def test_status_e_lista_de_pedidos_nao_se_contradizem(status):
     pedidos = [] if status == "encontrado" else buscar(grupo("A1", ANA), email=ANA).pedidos
 

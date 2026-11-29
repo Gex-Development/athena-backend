@@ -147,7 +147,8 @@ class EntradaBuscaPedido(Modelo):
     @model_validator(mode="after")
     def alguma_chave(self) -> EntradaBuscaPedido:
         chaves = (self.email, self.telefone, self.codigo)
-        if not (self.falas or any(chave and chave.strip() for chave in chaves)):
+        textos = [fala.texto for fala in self.falas]
+        if not any(texto and texto.strip() for texto in (*chaves, *textos)):
             raise ValueError("informe e-mail, telefone, código ou as falas da conversa")
         return self
 
@@ -161,7 +162,7 @@ class PedidoEncontrado(Modelo):
     produto: str | None = None
     comprado_em: datetime | None = None
     fora_da_garantia: bool = False
-    como_achou: Literal["contato", "codigo", "ia", "corrigido"]
+    como_achou: Literal["contato", "codigo", "outra_conversa", "ia", "corrigido"]
 
     @computed_field(repr=False)
     @property
