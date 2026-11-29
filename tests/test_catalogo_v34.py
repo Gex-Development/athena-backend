@@ -7,6 +7,8 @@ PERGUNTAS = ler_perguntas(PASTA)
 POR_ARQUIVO = {
     "bloco_a_1_sinais.yaml": ["A2", "A3", "A4", "A5", "A6", "A7", "A9", "A10", "A11"],
     "bloco_c_5_encerramento.yaml": ["C5", "C13"],
+    "bloco_a_2_motivo.yaml": ["A12", "A13"],
+    "bloco_c_1_motivo.yaml": ["C1"],
 }
 
 
@@ -20,3 +22,16 @@ def test_cada_arquivo_tem_as_perguntas_esperadas(nome, esperados):
 
 def test_nenhuma_pergunta_entra_certificada():
     assert {p.status for p in PERGUNTAS.values()} == {"em_certificacao"}
+
+
+def test_c1_e_a12_tem_os_mesmos_motivos():
+    c1, a12 = PERGUNTAS["C1"].criterios, dict(PERGUNTAS["A12"].criterios)
+    a12.pop("nenhum")
+
+    assert a12 == c1
+    assert len(c1) == 15
+    assert "outro" in c1
+
+
+def test_c1_manda_conferir_os_dados_do_pedido():
+    assert "order_summary" in PERGUNTAS["C1"].instrucao

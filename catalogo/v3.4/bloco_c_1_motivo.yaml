@@ -1,0 +1,132 @@
+- codigo: C1
+  bloco: C_fechamento
+  tipo: choice
+  instrucao: 'Read the WHOLE case (all conversations and the case timeline). Read the WHOLE case. Why did the customer
+    contact us? Pick the reason the customer states for the request, not objections to our offers. "Cancel / refund"
+    with no stated reason is ''Motivo não declarado'', never ''Arrependimento''. The reason is WHY the customer
+    made their FIRST request, not the topic most repeated. The explanation of that first request counts wherever
+    it appears: "cancel my order" and, in the next message or when we ask, "you charged me twice" -> the reason
+    is the double charge (unless it is only an objection to our retention offer). What does NOT count is a NEW,
+    independent demand that starts later (first wants to buy more, a day later asks where the order is): that goes
+    to the message timeline, not to the reason. If the customer calls it a scam, fraud or theft BECAUSE of a concrete
+    problem (an extra charge or upsell, a product that did not work, a late or missing delivery, a refund not received),
+    the reason is that concrete problem. Calling it a scam is the customer''s reaction, like threatening a dispute;
+    it is recorded by a separate question, never as the reason. Two things ARE Confiança''s own causes, not reactions:
+    the ad, video or pitch lied or changed after the purchase (bait and switch, 3 doses a day, buy more bottles)
+    when the customer did NOT buy the extra (if they bought the extra bottles the video pushed and contest that
+    purchase or charge, it is Cobrança / Upsell), the customer saying they NEVER ordered or authorized the purchase
+    at all is its own reason (Compra não reconhecida). Classify by the reason the customer gives for the request.
+    An objection to OUR OFFER itself (the partial refund is too small or insulting, the restocking fee, "the guarantee
+    said 100%", threat to dispute or call a lawyer) does NOT change the reason. But a FACT about the purchase revealed
+    later, even after our offer, IS the reason: what was charged ("I ordered 6 bottles for $294 and you took $653"),
+    health, the ad or video being fake, not recognizing the order. A reason given when we ASK why still counts.
+    "Cancel" with no reason is only provisional: it becomes the reason revealed later in the case. If the original
+    reason (health, add-on, did not work, etc.) appears anywhere in the case, use it, even if most messages are
+    about refund status. Use ''acompanhamento_reembolso'' only when the case shows no original reason and the customer
+    only follows up a request already made. Case with no customer text at all -> sem_demanda/sem_mensagem_cliente
+    by RULE, before calling the model. Dispute, chargeback, BBB, lawyer, "call my bank" are leverage, never the
+    reason. Use order_summary (bank data) to check facts: whether an upsell/extra was actually bought, what was
+    purchased and when, and whether a refund was already done before the customer wrote; the text decides the reason,
+    the order data only disambiguates. An upsell in order_summary is NOT a reason by itself: use Cobrança/Upsell
+    only if the customer''s text complains about extra bottles, an extra product, an extra charge or the amount.
+    If the text is about something else (no reason, health, results, delivery, being pushed by our sales messages),
+    ignore the upsell. customer_purchase_history lists ALL purchases of this person (any account), with traffic_source
+    (e.g. sms_monetizacao, email, call center, afiliado); `linked` marks the order of this case. Use it only as
+    context to understand which purchase the customer is talking about.'
+  criterios:
+    Motivo não declarado: 'Asks to cancel, return or refund and gives NO reason anywhere in the case, even when
+      asked ("cancel my order", "I want a full refund", "do not ship"). NOT this: any stated reason, however short
+      (changed my mind -> Arrependimento; add-on -> Cobrança; doctor -> Saúde) · only "yes/ok/thanks" or an empty
+      message (Sem demanda) · the case STARTS by following up a request made before it (Acompanhamento). Also this:
+      the case starts with a request to cancel or refund with no reason and later only follows it up (package arrived
+      anyway, return address, where is my refund): the FIRST request decides.'
+    Arrependimento (motivo pessoal): 'The customer STATES a personal reason to give up the product itself: changed
+      my mind, second thoughts, spouse or family objected, no longer needs it, has too much, cannot afford it (own
+      situation). NOT this: no reason at all (Motivo não declarado) · a mistake about QUANTITY, package size, upgrade,
+      extra bottles or add-on ("I wanted 3 months and bought 6 by mistake", "I clicked the upgrade by accident")
+      (Cobrança / Upsell) · "too expensive", price or currency (Cobrança) · doctor, medication, side effect (Saúde)
+      · says the ad lied or it is a scam (Confiança) · gave up because, right after buying, the video said to take
+      more doses a day or buy more bottles (Confiança if they did not buy the extra; Cobrança if they bought it
+      and contest it) · used it and it did not work (Produto não funcionou).'
+    Cobrança & Preço: 'Contests WHAT WAS CHARGED or the price: extra bottles, add-on, upgrade or second order they
+      did not mean to buy; charged twice; subscription they did not agree to; total, fee or currency (US dollars)
+      not expected; too expensive. Requires that the extra was actually BOUGHT or CHARGED (the order summary shows
+      it, or the customer says it was charged or delivered). Also this: even if the customer calls it a scam, fraud
+      or theft BECAUSE of this charge · bought the extra bottles because the video or the order page suggested it
+      (for example, that older people should take more) and now contests that purchase or the amount, even if they
+      say the video was confusing. NOT this: declines an offer to buy more (our sales email, SMS or agent) without
+      having bought it: "just send what I ordered, I will decide later" (Comunicação / venda insistente) · denies
+      the WHOLE purchase, "I never ordered this", "I did not authorize it", hacked account (Compra não reconhecida)
+      · this motive needs the customer to admit buying something and contest the EXTRA or the amount · only asking
+      to CONFIRM an order or charge is right, without contesting (Compra & Checkout) · does not recognize the purchase
+      at all (Compra não reconhecida) · refund already made came smaller (Acompanhamento) · cannot afford it without
+      judging the price (Arrependimento).'
+    Confiança & Fraude: 'Distrust is the ORIGIN of the contact, with no other concrete cause: the ad LIED or used
+      a fake celebrity (Dr. Oz, Oprah), or the customer distrusts the company itself before anything else went wrong.
+      Also this: gave up right after buying because the video then said to take 2-3 doses a day or to buy more bottles
+      (the offer changed after the purchase), WITHOUT having bought the extra bottles, even without calling it a
+      lie. NOT this: the customer DID buy the extra bottles or product the video or order page suggested and complains
+      about that purchase, the quantity or the charge, even if they say the video or the offer was confusing (Cobrança
+      / Upsell) · says they never ordered or authorized the purchase, even calling it fraud (Compra não reconhecida)
+      · calls it a scam or fraud BECAUSE of an extra charge, add-on or upsell (Cobrança), because it did not work
+      (Produto não funcionou), because of delivery (Entrega) or because the refund is late (Acompanhamento): the
+      concrete cause wins · threatens a bank dispute while asking to cancel (classify by the reason) · "false advertising"
+      said only about our refund policy after an offer (keep the original reason) · used it and it did not work
+      as advertised (Produto não funcionou) · asks politely if the product is original (Dúvida).'
+    Compra não reconhecida: 'The customer says they did NOT order or authorize the purchase ("I never ordered this",
+      "I received bottles I did not order", "someone used my card", "my phone was hacked", a relative says the buyer
+      did not understand), denying the WHOLE purchase, even if they call it fraud. Use the order summary: if the
+      order has ONLY the main purchase and the customer says they did not order it, it is this. NOT this: admits
+      buying and contests only the extra bottles, add-on or upsell, or the order summary shows an upsell matching
+      what they did not want (Cobrança / Upsell) · distrusts the ad or the company (Confiança) · received a different
+      product than bought (Entrega).'
+    Saúde: 'Health is the reason to stop or not use it: doctor advised against it, a medication they take, a condition,
+      surgery, allergy, or a reaction after taking it. NOT this: health mentioned only in passing while the reason
+      is something else (overstock, subscription, price) · "no results" without a reaction (Produto não funcionou).'
+    Produto não funcionou: 'Used the product and saw no result or the opposite effect, could not use it (taste,
+      size, pump), or the product is not what was described (ingredients). NOT this: never used it (Arrependimento
+      or Motivo não declarado) · a bodily reaction (Saúde) · damaged or missing on arrival (Entrega) · says the
+      product or bottles look fake / counterfeit / not original (Confiança & Fraude).'
+    Acompanhamento de devolução/reembolso: 'The customer''s FIRST message already follows up a cancellation, return
+      or refund requested BEFORE this case (elsewhere or earlier): where is my refund, send the return label or
+      address, here is my return tracking, refund came smaller (restocking fee), charged or shipped after I cancelled.
+      Concrete signs: the first message already brings a RETURN tracking number, an RMA, a return label, or refers
+      to an earlier contact or offer ("the 20% offered to me by phone", "as I told you", "I already returned it"):
+      that is follow-up, even if it also says "I want my refund". NOT this: the case starts with the request itself
+      and later follows it up (classify by that first request: its reason, or Motivo não declarado) · the original
+      reason appears anywhere in the case (use that reason) · complaints about our offer.'
+    Entrega & Pedido recebido: 'Problem receiving the order or with what arrived: not arrived, delayed, marked delivered
+      but not received, address problem, damaged/opened/empty, missing item or wrong product in the box. NOT this:
+      "not shipped yet, cancel it" (Motivo não declarado) · MORE bottles or an extra product than intended (Cobrança/upsell)
+      · a package they say they never ordered (Compra não reconhecida) · shipped after cancelling, or a package
+      that arrived after the refund was already done (Acompanhamento / Cancelou e foi cobrado/enviado).'
+    Dúvida sobre produto ou uso: 'A question with NO complaint and no request to cancel: dosage, how long to use,
+      ingredients, origin, is this a subscription, bonuses or member area. NOT this: wants to confirm the order
+      or charge went through (Compra & Checkout) · contests a charge (Cobrança) · asks where the order is (Entrega)
+      · wants to buy more (Compra).'
+    Compra & Checkout: 'Wants to buy or add something, the payment or checkout failed, a promotion was not applied,
+      or wants to CONFIRM that the order or the charge went through correctly (quantity, amount, no duplicate, confirmation,
+      receipt) WITHOUT complaining. NOT this: contests a charge or says it did not want something (Cobrança) · the
+      order exists but has not arrived (Entrega) · questions about the product itself (Dúvida).'
+    Comunicação & Cadastro: 'About our communication or their data: too many emails, SMS or sales calls, unsubscribe,
+      replies to one of our sales or upsell messages declining it ("just send what I ordered", "stop offering me
+      more"), cannot reach support (as the main complaint), change email or name, praise or feedback. NOT this:
+      "no one answered, cancel my order" (Motivo não declarado) · address change (Entrega) · only "yes/ok" (Sem
+      demanda).'
+    Sem demanda do cliente: 'No request and no reason: no customer message, only "yes", "ok" or "thanks" replying
+      to our email, a signature, a forwarded email with no text, or unreadable text. NOT this: any request to cancel
+      or refund (Motivo não declarado) · a question (Dúvida) · spam (Ruído) · the request is clear but fits no option
+      (Outro).'
+    Ruído / Não é cliente: 'Not a customer of ours: spam or phishing, B2B or affiliate proposal, another company''s
+      product, or out of scope. NOT this: a customer replying "yes" to our email (Sem demanda) · a customer who
+      distrusts us (Confiança).'
+    outro: 'LAST RESORT. The customer''s request or reason is understandable, but it fits NONE of the other options.
+      NOT this: the text cannot be understood, or there is no request (Sem demanda) · it fits another option even
+      partially (use that option) · spam or not our customer (Ruído).'
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.85
+  status: em_certificacao
+  alimenta:
+  - motivo_principal
