@@ -1,0 +1,157 @@
+import re
+import unicodedata
+from dataclasses import dataclass, replace
+
+CADEIA = re.compile(r"\+?\d+(?:[\W_]+\d+)*")
+GRUPO = re.compile(r"\d+")
+LIGACAO = r"code|number|n[úu]mero|do[\W_]{1,5}cart[ãa]o|is|es|é|eh"
+CVV = re.compile(
+    r"(?<![^\W\d_])(c\.?v\.?[vc](?:2|[\W_]{1,5}2(?=[\W_]))?|cvn|csc|cid|security[\W_]{0,5}code"
+    r"|c[óo]d(?:igo)?[\W_]{0,5}(?:de[\W_]{1,5})?seg(?:uran[çc]a|uridad)?)"
+    rf"((?:[\W_]{{0,5}}(?:{LIGACAO})){{0,3}}[\W_]{{0,5}})\d{{3,4}}(?!\d)",
+    re.IGNORECASE,
+)
+NOTA_FISCAL = (4,) * 11
+RASTREIO_USPS = (4,) * 5 + (2,)
+PREFIXOS = {13: ("4",), 14: ("30", "36", "38", "39"), 15: ("34", "37")}
+PREFIXOS_LONGOS = ("2", "3", "4", "5", "6")
+VALIDADES = ((2, 2), (2, 4), (1, 2), (1, 4), (4,), ())
+PISO, PISO_COM_MAIS, NUNCA = 13, 16, 99
+
+
+@dataclass(frozen=True)
+class Cartao:
+    fim: int
+    final: str
+    com_cvv: bool
+
+
+def luhn(digitos: str) -> bool:
+    soma = 0
+    for posicao, digito in enumerate(reversed(digitos)):
+        valor = int(digito) * (1 + posicao % 2)
+        soma += valor - 9 if valor > 9 else valor
+    return soma % 10 == 0
+
+
+def _eh_cartao(digitos: str) -> bool:
+    prefixos = PREFIXOS.get(len(digitos), PREFIXOS_LONGOS)
+    return 13 <= len(digitos) <= 19 and digitos.startswith(prefixos) and luhn(digitos)
+
+
+def _formato_de_cartao(tamanhos: list[int]) -> bool:
+    if len(tamanhos) == 1 or tamanhos in ([4, 6, 4], [4, 6, 5]):
+        return True
+    if sum(tamanhos) == 16 and set(tamanhos) <= {4, 8}:
+        return True
+    return len(tamanhos) >= 4 and set(tamanhos[:-1]) == {4} and tamanhos[-1] <= 4
+
+
+def _nota_fiscal(numero: str) -> bool:
+    soma = sum(int(d) * (2 + i % 8) for i, d in enumerate(reversed(numero[:-1])))
+    return numero[20:22] in ("55", "65") and int(numero[-1]) == (11 - soma % 11) % 11 % 10
+
+
+def _rastreio_usps(numero: str) -> bool:
+    soma = sum(int(d) * (1 + 2 * (i % 2)) for i, d in enumerate(reversed(numero)))
+    return numero[:2] in ("91", "92", "93", "94", "95") and soma % 10 == 0
+
+
+DOCUMENTOS = ((NOTA_FISCAL, _nota_fiscal), (RASTREIO_USPS, _rastreio_usps))
+
+
+def _pisos(cadeia: str, grupos: list[str]) -> list[int]:
+    pisos = [PISO_COM_MAIS if cadeia.startswith("+") else PISO, *[PISO] * (len(grupos) - 1)]
+    tamanhos = tuple(len(grupo) for grupo in grupos)
+    for modelo, confere in DOCUMENTOS:
+        for inicio in range(len(grupos) - len(modelo) + 1):
+            fim = inicio + len(modelo)
+            if tamanhos[inicio:fim] == modelo and confere("".join(grupos[inicio:fim])):
+                pisos[inicio:fim] = [NUNCA] * len(modelo)
+    return pisos
+
+
+def _cartao_em(grupos: list[str], inicio: int, pisos: list[int]) -> Cartao | None:
+    if inicio >= len(grupos) or pisos[inicio] == NUNCA:
+        return None
+    for corte in (16, 15):
+        colado = grupos[inicio][:corte]
+        if len(grupos[inicio]) - corte in (3, 4) and _eh_cartao(colado):
+            return Cartao(inicio, colado[-4:], True)
+    for fim in range(inicio, min(len(grupos), inicio + 5)):
+        if pisos[fim] == NUNCA:
+            break
+        janela = grupos[inicio : fim + 1]
+        digitos = "".join(janela)
+        formato = _formato_de_cartao([len(grupo) for grupo in janela])
+        if formato and len(digitos) >= pisos[inicio] and _eh_cartao(digitos):
+            return Cartao(fim, digitos[-4:], False)
+    return None
+
+
+def _fim_do_cvv(grupos: list[str], inicio: int, pisos: list[int]) -> int | None:
+    for validade in VALIDADES:
+        fim = inicio + len(validade)
+        if fim >= len(grupos) or len(grupos[fim]) not in (3, 4):
+            continue
+        if tuple(len(grupo) for grupo in grupos[inicio:fim]) != validade:
+            continue
+        if validade and not 1 <= int(grupos[inicio][:2]) <= 12:
+            continue
+        livre = NUNCA not in pisos[inicio : fim + 1]
+        if livre and all(_cartao_em(grupos, i, pisos) is None for i in range(inicio, fim + 1)):
+            return fim
+    return None
+
+
+def _com_codigo(grupos: list[str], cartao: Cartao, pisos: list[int]) -> Cartao:
+    fim = None if cartao.com_cvv else _fim_do_cvv(grupos, cartao.fim + 1, pisos)
+    return cartao if fim is None else Cartao(fim, cartao.final, True)
+
+
+def _leitura(grupos: list[str], inicio: int, pisos: list[int]) -> Cartao | None:
+    primeiro = _cartao_em(grupos, inicio, pisos)
+    if primeiro is None:
+        return None
+    seguinte = _cartao_em(grupos, primeiro.fim + 1, pisos)
+    coberto = alcance = primeiro.fim
+    if seguinte is not None and len(grupos[seguinte.fim]) > 3:
+        coberto = seguinte.fim
+    leituras, posicao = [_com_codigo(grupos, primeiro, pisos)], inicio + 1
+    while posicao <= alcance:
+        outro = _cartao_em(grupos, posicao, pisos)
+        if outro is not None and outro.fim > coberto:
+            alcance = max(alcance, outro.fim)
+            final = outro.final if len(grupos[outro.fim]) > 3 else ""
+            leituras.append(_com_codigo(grupos, replace(outro, final=final), pisos))
+        posicao += 1
+    fim = max(leitura.fim for leitura in leituras)
+    ultimas = [leitura for leitura in leituras if leitura.fim == fim]
+    finais = {leitura.final for leitura in ultimas}
+    final = finais.pop() if len(finais) == 1 else ""
+    return Cartao(fim, final, any(leitura.com_cvv for leitura in ultimas))
+
+
+def _mascarar_cadeia(achado: re.Match[str]) -> str:
+    cadeia = achado.group()
+    if len(cadeia) < PISO:
+        return cadeia
+    achados = list(GRUPO.finditer(cadeia))
+    grupos = ["".join(str(int(digito)) for digito in a.group()) for a in achados]
+    pisos = _pisos(cadeia, grupos)
+    partes, escrito, posicao = [], 0, 0
+    while posicao < len(grupos):
+        cartao = _leitura(grupos, posicao, pisos)
+        if cartao is None:
+            posicao += 1
+            continue
+        partes.append(cadeia[escrito : achados[posicao].start()])
+        final = f" final {cartao.final}" if cartao.final else ""
+        partes.append(f"[cartão{final}]{' ***' if cartao.com_cvv else ''}")
+        escrito, posicao = achados[cartao.fim].end(), cartao.fim + 1
+    return "".join(partes) + cadeia[escrito:]
+
+
+def mascarar(texto: str) -> str:
+    sem_cartao = CADEIA.sub(_mascarar_cadeia, unicodedata.normalize("NFC", texto))
+    return CVV.sub(r"\1\2***", sem_cartao)
