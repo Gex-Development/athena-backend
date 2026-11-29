@@ -68,6 +68,9 @@ def pedido(*itens, **campos):
         ("upsell_1", "upsell 1"),
         ("up1", "upsell 1"),
         ("upsell", "upsell"),
+        ("up", "up"),
+        ("dw_", "dw_"),
+        ("upsell_", "upsell_"),
         ("downsell_2", "downsell 2"),
         ("dw2", "downsell 2"),
         ("bump", "bump"),
@@ -310,6 +313,18 @@ def test_historico_detalha_as_15_mais_recentes_e_soma_todas():
     assert (historico["first_purchase"], datas[0]) == ("2026-06-23", "2026-06-28")
 
 
+@pytest.mark.parametrize(
+    ("horas", "dias"), [(-1, 0), (0, 0), (1, -1), (19, -1), (30, -1), (60, -2)]
+)
+def test_compra_depois_da_mensagem_sai_negativa_mesmo_no_mesmo_dia(horas, dias):
+    quando = datetime(2026, 9, 30, 1, tzinfo=UTC)
+    depois = venda(item(comprado_em=quando + timedelta(hours=horas)))
+
+    [do_caso] = resumir(depois, quando=quando)["orders"]
+
+    assert do_caso["days_before_first_customer_message"] == dias
+
+
 def test_mesmo_codigo_em_outra_plataforma_nao_e_o_pedido_do_caso():
     outra = venda().model_copy(update={"gateway": "clickbank"})
 
@@ -338,7 +353,7 @@ def test_dados_do_cliente_nao_entram_no_resumo_nem_no_repr():
         assert dado not in texto
 
 
-@pytest.mark.parametrize("valor", ["1E400", "-1E400", "100000.01"])
+@pytest.mark.parametrize("valor", ["1E400", "-1E400", "100000.01", "99999.995", "-99999.995"])
 def test_numero_que_nao_cabe_no_contrato_ou_na_mascara_sai_desconhecido(valor):
     do_caso = pedido(item(valor), estornos=[])
 

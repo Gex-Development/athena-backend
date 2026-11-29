@@ -10,10 +10,10 @@ from athena.identificacao.identificar import Identificacao
 from athena.identificacao.pedidos import DoLake, Estorno, Grupo, Item
 
 MAX_COMPRAS_DETALHADAS = 15
-LIMITE_USD = 100_000
+LIMITE_USD = Decimal("99999.995")
 PARTE_TOTAL = Decimal("0.99495")
 RESTOCKING = (Decimal("0.78995"), Decimal("0.81005"))
-TIPO_NUMERADO = re.compile(r"(upsell|up|downsell|dw)_*(\d*)")
+TIPO_NUMERADO = re.compile(r"(upsell|up|downsell|dw)_*(\d+)")
 NOME_DO_TIPO = {"upsell": "upsell", "up": "upsell", "downsell": "downsell", "dw": "downsell"}
 
 Chave = tuple[str, str]
@@ -82,7 +82,7 @@ def tipo_do_item(codigo: str | None) -> str | None:
     achado = TIPO_NUMERADO.fullmatch(codigo or "")
     if not achado:
         return codigo or None
-    return f"{NOME_DO_TIPO[achado[1]]} {achado[2]}".strip()
+    return f"{NOME_DO_TIPO[achado[1]]} {achado[2]}"
 
 
 def itens_da_venda(venda: Venda) -> list[dict[str, Any]]:
@@ -157,11 +157,13 @@ def pedido_do_caso(
     grupo: Grupo, venda: Venda | None, primeira_mensagem: datetime
 ) -> dict[str, Any]:
     comprado_em = venda.comprada_em if venda else grupo.comprado_em
-    dias = primeira_mensagem.astimezone(UTC).date() - comprado_em.astimezone(UTC).date()
+    dias = (primeira_mensagem.astimezone(UTC).date() - comprado_em.astimezone(UTC).date()).days
     return {
         "platform": grupo.gateway,
         "purchase_date": dia(comprado_em),
-        "days_before_first_customer_message": dias.days,
+        "days_before_first_customer_message": (
+            min(dias, -1) if comprado_em > primeira_mensagem else dias
+        ),
         "items": itens_da_venda(venda) if venda else None,
         **dinheiro(venda, primeira_mensagem),
         "return_status": venda.devolucao if venda else None,
