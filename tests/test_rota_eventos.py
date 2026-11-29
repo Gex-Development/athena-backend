@@ -54,6 +54,7 @@ def test_admin_ve_a_trilha_da_conversa(cliente):
     registrar(motor, 77, TipoEvento.RECEBIDA)
     registrar(motor, 77, TipoEvento.CLASSIFICADA, versao_catalogo="v3.4")
     registrar(motor, 99, TipoEvento.RECEBIDA)
+    registrar(motor, None, TipoEvento.PASSO, versao_catalogo="v3.4")
     app.dependency_overrides[get_engine] = lambda: motor
     entrar(cliente, "chefe@gexcorp.com.br")
 
@@ -64,6 +65,7 @@ def test_admin_ve_a_trilha_da_conversa(cliente):
     assert [i["tipo"] for i in corpo["itens"]] == ["classificada", "recebida"]
     assert corpo["itens"][0]["conversaId"] == 77
     assert corpo["proximoCursor"] is None
+    assert cliente.get("/v1/agente/eventos").json()["itens"][0]["conversaId"] is None
     invalido = cliente.get("/v1/agente/eventos?cursor=abc")
     assert invalido.status_code == 422
     assert invalido.json()["code"] == "invalid_request"

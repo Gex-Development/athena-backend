@@ -80,6 +80,18 @@ def test_chave_de_integracoes_invalida_nao_aparece_no_erro():
     assert "senha-do-banco" not in str(falha.value)
 
 
+def test_teto_de_bytes_do_lake_tem_padrao_e_o_minimo_da_aws(monkeypatch):
+    base = {"database_url": "postgresql://u:s@h/db"}
+
+    assert Settings(**base).lake_teto_bytes == 5 * 1024**3
+    assert int(exemplo()["ATHENA_LAKE_TETO_BYTES"]) == 5 * 1024**3
+    monkeypatch.setenv("ATHENA_LAKE_TETO_BYTES", "10000000")
+    assert Settings(**base).lake_teto_bytes == 10_000_000
+    monkeypatch.setenv("ATHENA_LAKE_TETO_BYTES", "9999999")
+    with pytest.raises(ValidationError, match="greater than or equal"):
+        Settings(**base)
+
+
 def test_segredos_fora_do_repr():
     texto = repr(Settings(**completo("api") | {"openrouter_api_key": "chave-secreta"}))
 
@@ -112,6 +124,47 @@ def test_api_nao_sobe_com_papel_de_worker(monkeypatch):
     with pytest.raises(RuntimeError, match="ATHENA_PAPEL=api"):
         criar_agent_os()
     modulo_settings.get_settings.cache_clear()
+
+
+def com_caixas(leitura: str = "", atendimento: str = "") -> Settings:
+    listas = {"chatwoot_caixas": leitura, "chatwoot_caixas_atendimento": atendimento}
+    return Settings(database_url="postgresql://u:s@h/db", **listas)
+
+
+def test_caixas_vazias_nao_liberam_nenhuma():
+    for settings in (com_caixas(), com_caixas(" , ", " ")):
+        assert settings.caixas_de_leitura == frozenset()
+        assert settings.caixas_de_atendimento == frozenset()
+
+
+@pytest.mark.parametrize("errada", ["todas", "*", "62;70", "0", "-1", "6 2", "62,x", "٦", "1" * 10])
+def test_lista_de_caixas_invalida_nao_sobe_e_diz_qual(errada):
+    for campo in ("chatwoot_caixas", "chatwoot_caixas_atendimento"):
+        with pytest.raises(ValidationError, match=f"(?m)^{campo}$\n.*números inteiros"):
+            Settings(database_url="postgresql://u:s@h/db", **{campo: errada})
+
+
+def test_leitura_e_atendimento_sao_listas_separadas(monkeypatch):
+    monkeypatch.setenv("ATHENA_DATABASE_URL", "postgresql://u:s@h/db")
+    monkeypatch.setenv("ATHENA_CHATWOOT_CAIXAS", " 62, 999999999,62,")
+    monkeypatch.setenv("ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO", "999999999")
+
+    assert Settings().caixas_de_leitura == {62, 999999999}
+    assert Settings().caixas_de_atendimento == {999999999}
+
+
+def test_atendimento_fora_da_leitura_nao_sobe():
+    for leitura in ("", "70"):
+        with pytest.raises(ValidationError, match="ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO"):
+            com_caixas(leitura, "62")
+
+
+def test_conta_proibida_no_chatwoot_nao_sobe(monkeypatch):
+    monkeypatch.setenv("ATHENA_DATABASE_URL", "postgresql://u:s@h/db")
+    for conta in ("2", " 02 "):
+        monkeypatch.setenv("ATHENA_CHATWOOT_CONTA", conta)
+        with pytest.raises(ValidationError, match="conta proibida"):
+            Settings()
 
 
 def linhas_do_documento() -> dict[str, list[str]]:

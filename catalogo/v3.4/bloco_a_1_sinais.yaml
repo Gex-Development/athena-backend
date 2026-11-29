@@ -1,0 +1,164 @@
+- codigo: A2
+  bloco: A_cliente
+  tipo: noul
+  instrucao: 'Read the conversation for context, then judge ONLY the customer message marked TARGET. In that message,
+    does the customer ask for a refund, a cancellation or their money back (including asking to cancel a subscription
+    or return the product for money)?
+
+    '
+  criterios:
+    'true': Asks for refund, cancellation, chargeback of the order, money back, or to return for a refund.
+    'false': Tracking, usage questions, complaints without asking for money back, accepting an offer, thanks.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.95
+  status: em_certificacao
+  alimenta:
+  - pediu_reembolso
+  - funil
+- codigo: A3
+  bloco: A_cliente
+  tipo: choice
+  instrucao: 'Judge ONLY the customer message marked TARGET, using the previous messages as context. Where is the
+    negotiation at this message?
+
+    '
+  criterios:
+    explorando: Asks questions or describes a problem; no refund request yet.
+    pediu_reembolso: Asks for a refund/cancellation; no offer has been answered here.
+    respondendo_oferta: Reacts to an agent offer without accepting or refusing clearly (asks details).
+    contra_proposta: Counter-proposes (asks for more %, a different option).
+    aceitou: Accepts an offer made by the agent.
+    recusou_firme: Refuses the offer and insists on the full refund.
+    esfriando: Short/delayed answers, losing interest, 'never mind'.
+    nao_se_aplica: No negotiation involved (thanks, unrelated).
+    outro: None of the above.
+  cortes:
+    alto: 0.8
+    baixo: 0.55
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - aceite
+  - estagio_final
+- codigo: A4
+  bloco: A_cliente
+  tipo: score
+  instrucao: Read the conversation for context, then judge ONLY the customer message marked TARGET. How irritated
+    is the customer in this message?
+  criterios:
+  - calm
+  - slightly annoyed
+  - annoyed
+  - angry
+  - furious (threats, insults, caps)
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - curva_irritacao
+  - como_chega
+  - como_termina
+- codigo: A5
+  bloco: A_cliente
+  tipo: noul
+  instrucao: Read the conversation for context, then judge ONLY the customer message marked TARGET. Does the customer
+    threaten a dispute or escalation (bank, card chargeback, platform complaint, PayPal, lawyer, public review,
+    BBB)?
+  criterios:
+    'true': Mentions or threatens any dispute/escalation channel.
+    'false': No such threat.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - risco
+  - era_salvavel
+- codigo: A6
+  bloco: A_cliente
+  tipo: noul
+  instrucao: Read the conversation for context, then judge ONLY the customer message marked TARGET. Does the customer
+    report a health problem or a bodily reaction to the product (side effect, doctor advice, medication)?
+  criterios:
+    'true': Reports health issue, reaction, doctor or medication concern.
+    'false': No health mention.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - trajetoria_motivo
+- codigo: A7
+  bloco: A_cliente
+  tipo: noul
+  instrucao: Read the conversation for context, then judge ONLY the customer message marked TARGET. Does the customer
+    say they did NOT make or did NOT authorize this purchase (they do not recognize the order or the charge, someone
+    else used their card, they deny having bought it)? Calling the product, the ad or the company a scam while acknowledging
+    they bought it is NOT this (that is a separate question). Being confused by an upsell, the number of bottles
+    or extra products while acknowledging the purchase is NOT this.
+  criterios:
+    'true': 'Says they did not make or did not authorize the purchase/charge: does not recognize the order, a third
+      party used their card, or denies having bought it.'
+    'false': Acknowledges the purchase (even if they call it a scam, complain, or want a refund), or says nothing
+      about recognizing it. Confused by an upsell, the number of bottles or extra products, but acknowledges having
+      bought = false.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - compra_nao_reconhecida
+- codigo: A9
+  bloco: A_cliente
+  tipo: noul
+  instrucao: Read the conversation for context, then judge ONLY the customer message marked TARGET. Does the customer
+    cite a promise from the ad or sales page (e.g. 'they said I would lose X lbs', 'the video said free')?
+  criterios:
+    'true': Cites an ad/sales-page promise.
+    'false': No ad promise cited.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - upstream_criativo
+- codigo: A10
+  bloco: A_cliente
+  tipo: noul
+  instrucao: Read the conversation for context, then judge ONLY the customer message marked TARGET. Does the customer
+    say they ALREADY sent the product back, or give a return tracking number or an RMA? Saying they WILL return
+    it, want to return it, are going to return it or threaten to return it is NOT this.
+  criterios:
+    'true': Says the product was already sent back, or gives a return tracking number or an RMA.
+    'false': Only intends, plans, wants or threatens to return ("I am returning all 3 orders", "I will send it back",
+      "I want to return it"), asks how to return, or gives no return information.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - status_devolucao
+- codigo: A11
+  bloco: A_cliente
+  tipo: noul
+  instrucao: Read the conversation for context, then judge ONLY the customer message marked TARGET. Does the customer
+    say they already received a refund or reversal elsewhere (bank, platform, another agent)?
+  criterios:
+    'true': Says money was already refunded/reversed.
+    'false': No such statement.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - reconciliacao_banco

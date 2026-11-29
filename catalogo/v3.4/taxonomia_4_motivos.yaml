@@ -1,0 +1,134 @@
+motivos:
+- codigo: compra_checkout
+  nome: Compra & Checkout
+  definicao_pt: Quer comprar/adicionar, teve falha no pagamento, ou não achou/confirmou o pedido.
+  criterio_en: >-
+    Wants to buy or add something, the payment or checkout failed, a promotion was not applied, or wants to
+    CONFIRM that the order or the charge went through correctly (quantity, amount, no duplicate, confirmation,
+    receipt) WITHOUT complaining. NOT this: contests a charge or says it did not want something (Cobrança) · the
+    order exists but has not arrived (Entrega) · questions about the product itself (Dúvida).
+  exemplos_fronteira:
+  - '"Cartão recusado, me mande o link" -> aqui/falha_pagamento.'
+  - '"Não recebi confirmação do pedido" -> aqui/confirmacao_pedido.'
+  submotivos:
+  - codigo: quer_comprar
+    nome: Quer comprar ou adicionar
+    definicao_pt: Quer comprar, adicionar item, recomprar ou voltar à oferta.
+    criterio_en: Wants to buy, add an item, reorder or get back to the offer page.
+  - codigo: falha_pagamento
+    nome: Falha no pagamento/checkout
+    definicao_pt: Cartão recusado ou erro no checkout.
+    criterio_en: Card declined or checkout error.
+  - codigo: confirmacao_pedido
+    nome: Confirmar pedido ou cobrança
+    definicao_pt: Quer confirmar se o pedido, a quantidade ou a cobrança estão certos, não recebeu confirmação ou quer recibo, sem reclamar.
+    criterio_en: Wants to confirm the order, quantity or charge is correct, got no confirmation, or wants a receipt, without contesting anything.
+  - codigo: promocao_nao_aplicada
+    nome: Promoção não aplicada
+    definicao_pt: Desconto, brinde ou oferta não foi aplicado.
+    criterio_en: A discount, free item or offer was not applied.
+  - codigo: outro
+    nome: Outro problema de compra
+    definicao_pt: Problema de compra claro que não cabe acima.
+    criterio_en: A clear buying problem that fits none of the options above.
+- codigo: comunicacao_cadastro
+  nome: Comunicação & Cadastro
+  definicao_pt: Reclama do contato da empresa (excesso, ligações de venda), do canal de atendimento, ou quer mudar dados; elogio.
+  criterio_en: >-
+    About our communication or their data: too many emails, SMS or sales calls, unsubscribe, replies to one of our
+    sales or upsell messages declining it ("just send what I ordered", "stop offering me more"), cannot reach
+    support (as the main complaint), change email or name, praise or feedback. NOT this: "no one answered, cancel my
+    order" (Motivo não declarado) · address change (Entrega) · only "yes/ok" (Sem demanda).
+  exemplos_fronteira:
+  - '"Parem de me ligar oferecendo mais frascos" -> aqui/excesso_contato.'
+  - 'Responde ao e-mail de upsell: "só mandem os 2 frascos que pedi, depois decido" e a Ficha só tem a compra principal -> aqui/excesso_contato (não Cobrança).'
+  - '"Não respondem; quero cancelar" -> Motivo não declarado.'
+  submotivos:
+  - codigo: excesso_contato
+    nome: Excesso de contato / venda insistente
+    definicao_pt: Muitos e-mails, SMS ou ligações de venda; quer se descadastrar; ou responde a uma oferta nossa recusando (só quer o que pediu).
+    criterio_en: Too many emails, texts or sales calls, wants to unsubscribe, or replies to one of our sales or upsell offers declining it (only wants what they ordered).
+  - codigo: canal_atendimento
+    nome: Falha no canal de atendimento
+    definicao_pt: Não consegue falar com ninguém ou não recebe resposta, como queixa principal.
+    criterio_en: Cannot reach anyone or gets no reply, as the main complaint.
+  - codigo: dados_cadastrais
+    nome: Alterar dados
+    definicao_pt: Trocar e-mail, nome ou outro dado (não endereço).
+    criterio_en: Change email, name or other personal data (not the address).
+  - codigo: elogio_feedback
+    nome: Elogio ou feedback
+    definicao_pt: Agradece, elogia ou dá sugestão.
+    criterio_en: Thanks, praise or a suggestion.
+  - codigo: outro
+    nome: Outro
+    definicao_pt: Assunto de comunicação claro que não cabe acima.
+    criterio_en: A clear communication topic that fits none of the options above.
+- codigo: sem_demanda
+  nome: Sem demanda do cliente
+  definicao_pt: Não há pedido nem motivo — sem mensagem do cliente, só "yes/ok/obrigado" a um e-mail nosso, vazio ou ilegível.
+  criterio_en: >-
+    No request and no reason: no customer message, only "yes", "ok" or "thanks" replying to our email, a
+    signature, a forwarded email with no text, or unreadable text. NOT this: any request to cancel or refund
+    (Motivo não declarado) · a question (Dúvida) · spam (Ruído) · the request is clear but fits no option (Outro).
+  exemplos_fronteira:
+  - '"Yes" respondendo ao e-mail de boas-vindas -> aqui/resposta_curta (não "Produto de outra empresa").'
+  - '"Please cancel" sem motivo -> Motivo não declarado.'
+  submotivos:
+  - codigo: sem_mensagem_cliente
+    nome: Sem mensagem do cliente
+    definicao_pt: Só mensagens do agente (contato ativo sem resposta). Preferir regra antes do modelo.
+    criterio_en: Only agent messages; the customer never wrote.
+  - codigo: resposta_curta
+    nome: Resposta curta a e-mail nosso
+    definicao_pt: Só "yes", "ok", "thanks" respondendo a um e-mail automático ou do agente.
+    criterio_en: Only "yes", "ok" or "thanks" replying to one of our emails, with no request.
+  - codigo: vazio_ilegivel
+    nome: Vazio ou ilegível
+    definicao_pt: Assinatura, e-mail encaminhado sem texto, texto sem sentido.
+    criterio_en: Only a signature, a forwarded email with no text of their own, or text whose request cannot be understood.
+  - codigo: outro
+    nome: Outro sem demanda
+    definicao_pt: Sem pedido nem motivo, em situação que não cabe acima.
+    criterio_en: No request and no reason, in a situation that fits none of the options above.
+- codigo: ruido
+  nome: Ruído / Não é cliente
+  definicao_pt: Não é cliente com pedido nosso — spam, phishing, proposta comercial, produto de outra empresa.
+  criterio_en: >-
+    Not a customer of ours: spam or phishing, B2B or affiliate proposal, another company's product, or out of
+    scope. NOT this: a customer replying "yes" to our email (Sem demanda) · a customer who distrusts us (Confiança).
+  exemplos_fronteira:
+  - 'Oferta de backlink/SEO -> aqui/proposta_comercial.'
+  - '"Quero ser afiliado" -> aqui/proposta_comercial.'
+  submotivos:
+  - codigo: spam_phishing
+    nome: Spam/phishing
+    definicao_pt: Mensagem automática, golpe de e-mail, notificação falsa.
+    criterio_en: Automated junk, phishing or fake notifications.
+  - codigo: proposta_comercial
+    nome: Proposta comercial
+    definicao_pt: B2B, SEO, afiliado, parceria.
+    criterio_en: B2B, SEO, affiliate or partnership offer.
+  - codigo: produto_outra_empresa
+    nome: Produto de outra empresa
+    definicao_pt: Fala claramente de produto/pedido que não é nosso.
+    criterio_en: Clearly about a product or order that is not ours.
+  - codigo: fora_do_escopo
+    nome: Fora do escopo
+    definicao_pt: Assunto sem relação com o negócio.
+    criterio_en: A topic unrelated to the business.
+  - codigo: outro
+    nome: Outro ruído
+    definicao_pt: Não é cliente nosso, em situação que não cabe acima.
+    criterio_en: Not a customer of ours, in a situation that fits none of the options above.
+- codigo: outro
+  nome: Outro
+  definicao_pt: O cliente tem um pedido ou motivo que dá para entender, mas que não cabe em nenhum dos motivos acima.
+  criterio_en: >-
+    LAST RESORT. The customer's request or reason is understandable, but it fits NONE of the other options.
+    NOT this: the text cannot be understood, or there is no request (Sem demanda) · it fits another option even
+    partially (use that option) · spam or not our customer (Ruído).
+  exemplos_fronteira:
+  - 'Pedido claro sobre algo que a lista não cobre -> aqui.'
+  - 'Texto sem sentido, não dá para saber o que quer -> Sem demanda/vazio_ilegivel.'
+  submotivos: []

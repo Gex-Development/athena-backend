@@ -8,10 +8,14 @@ dependencies = [
     "agno[os,pgvector,psycopg,openai]==3.1.12",
     "alembic>=1.16",
     "boto3>=1.40",
+    "dnspython>=2.8",
     "fastapi>=0.115",
     "httpx>=0.28",
     "pydantic-settings>=2.6",
     "pyjwt[crypto]>=2.10",
+    "pyyaml>=6.0",
+    "sqlglot==30.20.0",
+    "tzdata>=2026.6",
     "uvicorn[standard]>=0.32",
 ]
 
@@ -21,7 +25,6 @@ dev = [
     "jsonschema>=4.23",
     "openapi-spec-validator>=0.7",
     "pytest>=8.3",
-    "pyyaml>=6.0",
     "ruff>=0.8",
 ]
 

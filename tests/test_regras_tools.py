@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from time import process_time
 
 import pytest
 
@@ -19,6 +20,7 @@ from athena.ferramentas.regras import (
     definir_oferta,
     guarda_flood,
     planejar_gravacao_chatwoot,
+    valores_em_dolar,
 )
 
 AGORA = datetime(2026, 11, 27, 15, 0, tzinfo=UTC)
@@ -61,11 +63,11 @@ def risco(motivo, irritacao=1, **extra):
 
 
 def test_risco_define_prioridade_e_celula_por_regra():
-    calmo = risco("rastreio")
+    calmo = risco("entrega_pedido")
     assert (calmo.score, calmo.prioridade, calmo.celula) == (0.0, "P3", "sac")
-    assert risco("cancelamento", irritacao=3).celula == "retencao"
-    assert risco("devolucao").celula == "bko"
-    grave = risco("chargeback", irritacao=5, ficha=ficha("disputa", "900"))
+    assert risco("arrependimento", irritacao=3).celula == "retencao"
+    assert risco("acompanhamento_reembolso").celula == "bko"
+    grave = risco("confianca_fraude", irritacao=5, ficha=ficha("disputa", "900"))
     assert (grave.score, grave.prioridade) == (1.0, "P0")
 
 
@@ -111,6 +113,132 @@ def test_checagem_barra_jargao_sms_longo_e_valor_inventado():
     ]
     longo = checar_resposta(EntradaChecagem(texto="a" * 1501, canal="sms"))
     assert longo.problemas == ["SMS com 1501 caracteres; o limite é 1500"]
+
+
+@pytest.mark.parametrize(
+    ("texto", "valores"),
+    [
+        ("US$ 17,40 e US$ 17.40", ["17.40"]),
+        ("US$17.4 and $99.", ["17.40", "99"]),
+        ("$1,234.56", ["1234.56"]),
+        ("US$ 1.234,56", ["1234.56"]),
+        ("$4,590 e US$ 4.590", ["4590"]),
+        ("US$ 1,234,567.89", ["1234567.89"]),
+        ("USD 25 or 30 dollars, 31 US dollars, 35,50 dólares", ["25", "30", "31", "35.50"]),
+        (
+            "USD$ 500, USD $ 501, 502.00 US$, 503$ and 504 bucks",
+            ["500", "501", "502", "503", "504"],
+        ),
+        ("2 US$ 348.00 and 6 $17.40", ["348", "17.40"]),
+        ("R$ 25,00, r$25, 5% e 30 days", []),
+        ("R$ 30 ou US$ 17.40", ["17.40"]),
+        ("paid$500, U$ 501, US$ -502 and $.99", ["500", "501", "502", "0.99"]),
+        ("500 dollars 3 days later, a 501-dollar fee", ["500", "501"]),
+        ("502 American dollars, 503 US-dollars, 504 dólares", ["502", "503", "504"]),
+        ("US$ **17.40**, _25 dollars_, ＄30, US$ 31", ["17.40", "25", "30", "31"]),
+        ("", []),
+        ("Refund: 500.00 USD\n17.40 is 5%.", ["500"]),
+        ("Refund: 500 USD - 348.00 was charged", ["500"]),
+        ("We refund 500 USD—348.00 was charged", ["500", "348"]),
+        ("348.00 USD 500.00 USD, 502USD $503", ["348", "500", "502", "503"]),
+        ("- Refund: 17.40 USD\n- 2 bottles", ["17.40"]),
+        ("* Refund: 17.40 USD\r\n* 2 bottles", ["17.40"]),
+        ("1. Refund: 17.40 $\n2. Nothing else", ["17.40"]),
+        ("17.40 USD - 5% of the price", ["17.40"]),
+        ("1 - US$ 348.00\n2 - 30ml $17.40\nQty: 2\n$99", ["348", "17.40", "99"]),
+        ("A. $348.00\nB. $17.40 and $99 grand total", ["348", "17.40", "99"]),
+        ("We refund 500\ndollars or US$\n501", ["500", "501"]),
+        ("500\u2011dollar, $\u2212501, $\u2013502, $+503", ["500", "501", "502", "503"]),
+        ("$\u200b500, 5\u00ad01 dollars, $\ufe0f502, `503` USD", ["500", "501", "502", "503"]),
+        (".99 dollars, paid,500 dollars, well...501 dollars", ["0.99", "500", "501"]),
+        ("$999,999,999,999 e $100000000000", ["999999999999", "100000000000"]),
+        ("17.40USD, 18.40US dollars, $19.40US", ["17.40", "18.40", "19.40"]),
+    ],
+)
+def test_le_dolar_em_ingles_e_em_portugues(texto, valores):
+    assert valores_em_dolar(texto) == {Decimal(v) for v in valores}
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "US$ 3,48.00",
+        "US$ 1.234.56",
+        "US$ 0.175",
+        "$348k",
+        "US$ 348 mil",
+        "348 thousand dollars",
+        "US$ 348 000",
+        "$348'000",
+        "$" + "9" * 5000,
+        "348 000.00 dollars",
+        "348'000 USD",
+        "9 348,00 dólares",
+        "5'000.00 USD",
+        "1 348.00 US$",
+        "Devolvemos 348\n000 dólares",
+        "Devolvemos 348 milhões de dólares",
+        "348 mil dólares",
+        "500-thousand dollars",
+        "348-thousand-dollar",
+        "348 thousands dollars",
+        "348 millions of dollars",
+        "348 hundred thousand bucks",
+        "348bn USD",
+        "348e3 dollars",
+        "348..000 dollars",
+        "$348-thousand",
+        "$348 thousands",
+        "$348 trillion",
+        "US$ 348 trilhões",
+        "$348bn",
+        "$348  thousand",
+        "348  thousand dollars",
+        "$348 mm",
+        "$348 grand",
+        "$348..000",
+        "$348 ,000",
+        "$348e3",
+        "$1,234,567,890,123",
+        "1.234.567.890.123 dollars",
+    ],
+)
+def test_valor_que_nao_da_para_ler_e_barrado(texto):
+    saida = checar_resposta(EntradaChecagem(texto=texto, canal="email", ficha=ficha()))
+    assert saida.problemas == ["texto cita valor em dólar que não dá para ler com certeza"]
+
+
+@pytest.mark.parametrize(
+    "trecho",
+    ["9", "100 ", "1.", "1..", "1a", "$", "$ ", "1 $", "1 - ", "\n", "k", "1 thousand ", "1k "],
+)
+def test_texto_repetido_nao_trava_a_leitura(trecho):
+    inicio = process_time()
+    valores_em_dolar(trecho * 20_000)
+    assert process_time() - inicio < 2
+
+
+def test_checagem_aceita_em_ingles_o_que_a_oferta_diz_e_barra_o_resto():
+    oferta = definir_oferta(EntradaOferta(motivo="cancelamento", ficha=ficha()))
+    certo = "We can refund 5% of the US$ 348.00 product price, which is $17.40."
+    assert checar_resposta(
+        EntradaChecagem(texto=certo, canal="email", oferta=oferta, ficha=ficha())
+    ).aprovada
+
+    errado = EntradaChecagem(texto="We can refund $99.00.", canal="email", oferta=oferta)
+    assert checar_resposta(errado).problemas == ["valor US$ 99.00 não vem da oferta nem da ficha"]
+
+
+def test_sem_oferta_so_passa_valor_da_ficha():
+    devolvido = ficha("estorno_parcial").model_copy(update={"estornado_usd": Decimal("40.00")})
+
+    def problemas(texto, dados=devolvido):
+        return checar_resposta(EntradaChecagem(texto=texto, canal="email", ficha=dados)).problemas
+
+    assert problemas("You paid $364.66 and received US$ 40.00.") == []
+    assert problemas("You get $500.") == ["valor US$ 500.00 não vem da oferta nem da ficha"]
+    assert problemas("US$ 348,00 ou US$ 348.00") == []
+    assert problemas("You get $500.", None) == ["texto cita valor em dólar sem ficha do pedido"]
 
 
 def test_gravacao_nunca_sobrescreve_o_humano():

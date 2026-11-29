@@ -15,7 +15,7 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 | `ATHENA_LOG_LEVEL` | Nível de log | api, worker | Não | Backend | Dokploy |
 | `ATHENA_DATABASE_URL` | Postgres com PgVector | api, worker | Sim | Backend | Serviço `athena-db` no Dokploy |
 | `AGNO_TELEMETRY` | Desliga a telemetria do Agno | api, worker | Não | Backend | Dockerfile e Dokploy |
-| `ATHENA_EVENTOS_RETENCAO_DIAS` | Dias de guarda dos eventos; o expurgo existe e ainda não está agendado | reservada | Padrão 180 | Backend | Código |
+| `ATHENA_EVENTOS_RETENCAO_DIAS` | Dias de guarda dos eventos, de 30 a 3650; fora do ambiente `local`, a API apaga os mais velhos na subida e a cada 5 minutos | api | Padrão 180 | Backend | Código |
 | `ATHENA_TEST_DATABASE_URL` | Banco descartável dos testes | dev, CI | Não | Backend | Máquina local e CI |
 
 ## Login e sessão
@@ -43,9 +43,11 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 | Variável | Função | Serviço | Obrigatória | Dono | Origem |
 |---|---|---|---|---|---|
 | `ATHENA_CHATWOOT_API_URL` | Endereço do Chatwoot | api, worker | Sim | Backend | Chatwoot |
-| `ATHENA_CHATWOOT_CONTA` | Número da conta | api, worker | Sim | Backend | Chatwoot |
+| `ATHENA_CHATWOOT_CONTA` | Número da conta; a conta 2 é recusada | api, worker | Sim | Backend | Chatwoot |
 | `ATHENA_CHATWOOT_API_TOKEN` | Acesso do usuário do agente, com papel de agente | api, worker | Quando o token existir | Backend | Perfil do usuário no Chatwoot |
 | `ATHENA_CHATWOOT_WEBHOOK_SECRET` | Confere a assinatura do webhook | api | Quando o webhook existir | Backend | Gerado pelo Chatwoot |
+| `ATHENA_CHATWOOT_CAIXAS` | Caixas que as ferramentas vão poder ler, separadas por vírgula; vazia não libera nenhuma; a leitura confere a lista, mas nenhuma ferramenta a usa ainda | reservada | Não | Backend | Dokploy |
+| `ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO` | Caixas do webhook e da escrita, que ainda não existem; vazia não libera nenhuma, e todas precisam estar em `ATHENA_CHATWOOT_CAIXAS` | reservada | Não | Backend | Dokploy |
 | `ATHENA_OPENROUTER_API_KEY` | Modelos de IA, com ZDR exigido por requisição | api, worker | Sim | Backend | OpenRouter |
 | `ATHENA_INTEGRATIONS_KEY` | Cifra credenciais no banco; 32 bytes em base64 | api, worker | Sim | Backend | Gerada pelo Backend |
 | `ATHENA_PLANILHAS_CLIENT_ID` | Leitura das planilhas | api, worker | Sim | Backend | Google Cloud, cliente das planilhas |
@@ -62,6 +64,7 @@ Reservadas: por enquanto, só o comando de saúde consulta o lake. As ferramenta
 | `AWS_SECRET_ACCESS_KEY` | Usuário só de leitura | reservada | Quando a credencial existir | Dados | AWS IAM |
 | `ATHENA_WORKGROUP` | Workgroup das consultas | reservada | Quando a credencial existir | Dados | Amazon Athena |
 | `ATHENA_OUTPUT` | Bucket dos resultados | reservada | Quando a credencial existir | Dados | S3 |
+| `ATHENA_LAKE_TETO_BYTES` | Teto de bytes lidos por consulta; passou, a consulta é cancelada | reservada | Padrão 5 GiB | Backend | Código |
 | `AWS_PROFILE` | Proibida fora do ambiente local | nenhum | Não | Dados | Máquina local |
 
 ## Fora da V2

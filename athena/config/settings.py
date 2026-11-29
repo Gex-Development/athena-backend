@@ -1,4 +1,5 @@
 import base64
+import re
 from functools import cache
 from typing import Annotated, Literal
 
@@ -6,6 +7,7 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROTAS_PUBLICAS_AGENTOS = ["/", "/health", "/info", "/v1/*"]
+CONTA_PROIBIDA_NO_CHATWOOT = 2
 OBRIGATORIAS_COMUNS = (
     "chatwoot_api_url",
     "chatwoot_conta",
@@ -29,6 +31,14 @@ OBRIGATORIAS_PRODUCAO = {
     ),
     "worker": OBRIGATORIAS_COMUNS,
 }
+
+
+def numeros(texto: str) -> frozenset[int]:
+    partes = [parte.strip() for parte in texto.split(",") if parte.strip()]
+    if not all(re.fullmatch(r"[1-9][0-9]{0,8}", parte) for parte in partes):
+        raise ValueError("só aceita números inteiros positivos de até 9 dígitos e vírgulas")
+    return frozenset(map(int, partes))
+
 
 Segredo = Annotated[str | None, Field(repr=False)]
 
@@ -56,7 +66,7 @@ class Settings(BaseSettings):
     dominios_permitidos: str = "gexcorp.com.br,institutoexperience.com.br"
     admins: str = ""
     sessao_dias: int = 30
-    eventos_retencao_dias: int = 180
+    eventos_retencao_dias: int = Field(default=180, ge=30, le=3650)
     smtp_host: str = "mail.gexcorp.com.br"
     smtp_porta: int = 465
     smtp_usuario: str | None = None
@@ -67,12 +77,15 @@ class Settings(BaseSettings):
     chatwoot_conta: int | None = None
     chatwoot_api_token: Segredo = None
     chatwoot_webhook_secret: Segredo = None
+    chatwoot_caixas: str = ""
+    chatwoot_caixas_atendimento: str = ""
     openrouter_api_key: Segredo = None
     integrations_key: Segredo = None
     planilhas_client_id: str | None = None
     planilhas_client_secret: Segredo = None
     workgroup: str | None = None
     output: str | None = None
+    lake_teto_bytes: int = Field(default=5 * 1024**3, ge=10_000_000)
     aws_region: str = Field(default="us-east-1", validation_alias="AWS_REGION")
     aws_access_key_id: Segredo = Field(default=None, validation_alias="AWS_ACCESS_KEY_ID")
     aws_secret_access_key: Segredo = Field(default=None, validation_alias="AWS_SECRET_ACCESS_KEY")
@@ -101,6 +114,35 @@ class Settings(BaseSettings):
         if len(chave) != 32:
             raise ValueError("ATHENA_INTEGRATIONS_KEY precisa ter 32 bytes em base64")
         return base64.b64encode(chave).decode()
+
+    @field_validator("chatwoot_conta")
+    @classmethod
+    def recusar_conta_proibida(cls, valor: int | None) -> int | None:
+        if valor == CONTA_PROIBIDA_NO_CHATWOOT:
+            raise ValueError("ATHENA_CHATWOOT_CONTA aponta para uma conta proibida")
+        return valor
+
+    @field_validator("chatwoot_caixas", "chatwoot_caixas_atendimento")
+    @classmethod
+    def recusar_lista_invalida(cls, valor: str) -> str:
+        numeros(valor)
+        return valor
+
+    @property
+    def caixas_de_leitura(self) -> frozenset[int]:
+        return numeros(self.chatwoot_caixas)
+
+    @property
+    def caixas_de_atendimento(self) -> frozenset[int]:
+        return numeros(self.chatwoot_caixas_atendimento)
+
+    @model_validator(mode="after")
+    def conferir_caixas(self) -> Settings:
+        if not self.caixas_de_atendimento <= self.caixas_de_leitura:
+            raise ValueError(
+                "ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO só aceita caixas de ATHENA_CHATWOOT_CAIXAS"
+            )
+        return self
 
     @property
     def dominios(self) -> set[str]:

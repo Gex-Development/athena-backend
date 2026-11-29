@@ -1,9 +1,61 @@
-from datetime import date, datetime
+import json
+from collections.abc import Callable
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    GetCoreSchemaHandler,
+    JsonValue,
+    ValidationError,
+    model_validator,
+)
+from pydantic_core import CoreSchema, PydanticCustomError, core_schema
+
+
+def esconder_entrada(dados: Any, validar: Callable[[Any], Any]) -> Any:
+    try:
+        return validar(dados)
+    except ValidationError as falha:
+        titulo = falha.title
+        erros = [
+            {"type": PydanticCustomError(e["type"], e["msg"]), "loc": e["loc"], "input": None}
+            for e in falha.errors()
+        ]
+    raise ValidationError.from_exception_data(titulo, erros, hide_input=True)
+
+
+def em_utc(horario: datetime) -> datetime:
+    try:
+        return horario.astimezone(UTC)
+    except OverflowError:
+        raise ValueError("horário fora do intervalo aceito") from None
+
+
+def so_finitos(valor: Any) -> Any:
+    try:
+        json.dumps(valor, allow_nan=False)
+    except ValueError:
+        raise ValueError("número fora do intervalo aceito") from None
+    return valor
+
+
+class Modelo(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True, allow_inf_nan=False)
+
+    @classmethod
+    def __get_pydantic_core_schema__(cls, fonte: Any, seguir: GetCoreSchemaHandler) -> CoreSchema:
+        return core_schema.no_info_wrap_validator_function(esconder_entrada, seguir(fonte))
+
+    def __repr_args__(self) -> Any:
+        visiveis = int | float | Decimal | date | BaseModel
+        return [(nome, v) for nome, v in super().__repr_args__() if isinstance(v, visiveis)]
 
 
 class Confianca(StrEnum):
@@ -33,14 +85,14 @@ class Canal(StrEnum):
     HELPDESK_BUYGOODS = "helpdesk_buygoods"
 
 
-class Mensagem(BaseModel):
+class Mensagem(Modelo):
     conversa_id: int
     contato_id: int
     texto: str
     recebida_em: datetime
 
 
-class EntradaFlood(BaseModel):
+class EntradaFlood(Modelo):
     mensagem: Mensagem
 
 
@@ -49,12 +101,21 @@ class SaidaFlood(BaseModel):
     motivo: Literal["duplicada", "rajada"] | None = None
 
 
-class EntradaClassificacao(BaseModel):
+class Fala(Modelo):
+    autor: Literal["cliente", "agente"]
+    em_utc: Annotated[AwareDatetime, AfterValidator(em_utc)]
+    texto: str
+
+
+class EntradaClassificacao(Modelo):
     conversa_id: int
-    historico: list[str] = Field(min_length=1)
+    canal: Canal
+    falas: list[Fala] = Field(min_length=1)
+    produto: str | None = None
+    resumo_pedido: Annotated[dict[str, JsonValue] | None, AfterValidator(so_finitos)] = None
 
 
-class Classificacao(BaseModel):
+class Classificacao(Modelo):
     motivo: str | None
     submotivo: str | None = None
     provavel: str | None = None
@@ -70,7 +131,13 @@ class Classificacao(BaseModel):
         return self
 
 
-class EntradaBuscaPedido(BaseModel):
+class SaidaClassificacao(Modelo):
+    classificacao: Classificacao
+    custo_usd: float | None
+    falha_do_submotivo: str | None = None
+
+
+class EntradaBuscaPedido(Modelo):
     email: str | None = None
     telefone: str | None = None
     codigo: str | None = None
@@ -82,7 +149,7 @@ class EntradaBuscaPedido(BaseModel):
         return self
 
 
-class PedidoEncontrado(BaseModel):
+class PedidoEncontrado(Modelo):
     codigo: str
     codigos_do_grupo: list[str] = []
     plataforma: str
@@ -91,15 +158,15 @@ class PedidoEncontrado(BaseModel):
     como_achou: Literal["contato", "codigo", "ia", "corrigido"]
 
 
-class SaidaBuscaPedido(BaseModel):
+class SaidaBuscaPedido(Modelo):
     pedidos: list[PedidoEncontrado]
 
 
-class EntradaFicha(BaseModel):
+class EntradaFicha(Modelo):
     codigo: str
 
 
-class FichaPedido(BaseModel):
+class FichaPedido(Modelo):
     codigo: str
     plataforma: str
     valor_sem_taxas_usd: Decimal
@@ -111,18 +178,18 @@ class FichaPedido(BaseModel):
     garantia_ate: date | None = None
 
 
-class EntradaRastreio(BaseModel):
+class EntradaRastreio(Modelo):
     codigo: str
 
 
-class Rastreio(BaseModel):
+class Rastreio(Modelo):
     codigo_rastreio: str | None = None
     transportadora: str | None = None
     status: str | None = None
     entregue_em: datetime | None = None
 
 
-class EntradaRisco(BaseModel):
+class EntradaRisco(Modelo):
     classificacao: Classificacao
     ficha: FichaPedido | None = None
     irritacao: int = Field(ge=1, le=5)
@@ -135,22 +202,22 @@ class Risco(BaseModel):
     celula: Celula
 
 
-class EntradaConhecimento(BaseModel):
+class EntradaConhecimento(Modelo):
     pergunta: str
     motivo: str | None = None
 
 
-class TrechoConhecimento(BaseModel):
+class TrechoConhecimento(Modelo):
     titulo: str
     texto: str
     fonte: str
 
 
-class SaidaConhecimento(BaseModel):
+class SaidaConhecimento(Modelo):
     trechos: list[TrechoConhecimento]
 
 
-class EntradaOferta(BaseModel):
+class EntradaOferta(Modelo):
     motivo: str | None
     ficha: FichaPedido
     recusas_anteriores: int = Field(default=0, ge=0)
@@ -164,19 +231,19 @@ class Oferta(BaseModel):
     precisa_humano: bool = False
 
 
-class EntradaChecagem(BaseModel):
+class EntradaChecagem(Modelo):
     texto: str
     canal: Canal
     oferta: Oferta | None = None
     ficha: FichaPedido | None = None
 
 
-class SaidaChecagem(BaseModel):
+class SaidaChecagem(Modelo):
     aprovada: bool
     problemas: list[str] = []
 
 
-class EntradaGravacao(BaseModel):
+class EntradaGravacao(Modelo):
     conversa_id: int
     atributos: dict[str, str | int | float | bool | None] = {}
     nota_privada: str | None = None
@@ -184,6 +251,6 @@ class EntradaGravacao(BaseModel):
     celula: Celula | None = None
 
 
-class SaidaGravacao(BaseModel):
+class SaidaGravacao(Modelo):
     gravados: list[str]
     preservados_do_humano: list[str] = []

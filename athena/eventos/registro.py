@@ -1,6 +1,8 @@
 import json
 import re
+import unicodedata
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
@@ -19,11 +21,13 @@ class TipoEvento(StrEnum):
     DEVOLVIDA_HUMANO = "devolvida_humano"
     FEEDBACK = "feedback"
     CONTROLE_ALTERADO = "controle_alterado"
+    PASSO = "passo"
+    FALHOU = "falhou"
 
 
 class Evento(BaseModel):
     id: str
-    conversaId: int
+    conversaId: int | None
     tipo: TipoEvento
     emUtc: datetime
     versaoCatalogo: str | None = None
@@ -31,35 +35,91 @@ class Evento(BaseModel):
     dados: dict[str, Any] = {}
 
 
-CHAVES_PROIBIDAS = {"texto", "mensagem", "conteudo", "email", "telefone", "nome", "cliente"}
-EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
-TELEFONE = re.compile(r"\+?\d[\d\s().-]{8,}\d")
+GLOBAIS = frozenset({TipoEvento.CONTROLE_ALTERADO, TipoEvento.PASSO, TipoEvento.FALHOU})
+PREFIXO_PROIBIDO = re.compile(
+    "address|assunto|body|celular|cep|cliente|cnpj|comentario|content|conteudo|corpo|cpf|customer|"
+    "email|endereco|firstname|fone|fullname|lastname|mail|mensage|message|mobile|msg|name|nome|"
+    "phone|resumo|sobrenome|ssn|subject|surname|telefone|text|username|whatsapp"
+)
+PALAVRA = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])")
+EMAIL = re.compile(r"[^\s@]+@[^\s@]+[.\u3002][^\s@]+")
+TELEFONE = re.compile(r"\d[\d\W_]{8,}\d")
+MODELO_COM_DATA = re.compile(
+    r"([a-z][\w./-]*)-20\d\d(-?)[01]\d\2[0-3]\d(?::[a-z]{1,20})?", re.ASCII | re.IGNORECASE
+)
+MENOR_TELEFONE = 10**9
+MAIOR_CODIGO = 120
+MAIOR_CONTAGEM = 9999
+MAIOR_NIVEL = 20
+LOTE = 5000
+RECUSA = "evento não guarda texto nem dado pessoal"
+FORMATO = "evento só guarda objeto com número, código, lista e objeto"
+ERROS_DE_JSON = (TypeError, ValueError, OverflowError, RecursionError)
 
 
-def conferir_sem_dado_pessoal(dados: Any, caminho: str = "dados") -> None:
+def chave_proibida(chave: str) -> bool:
+    limpa = "".join(c for c in unicodedata.normalize("NFKD", chave) if not unicodedata.combining(c))
+    palavras = [palavra.lower() for palavra in PALAVRA.findall(limpa)]
+    return any(PREFIXO_PROIBIDO.match("".join(palavras[i:])) for i in range(len(palavras)))
+
+
+def parece_dado_pessoal(valor: Any) -> bool:
+    if isinstance(valor, str):
+        if len(valor) > MAIOR_CODIGO or " " in valor or not valor.isprintable():
+            return True
+        comum = unicodedata.normalize("NFKC", valor)
+        return any(regra.search(comum) for regra in (EMAIL, TELEFONE))
+    return isinstance(valor, int | float) and abs(valor) >= MENOR_TELEFONE
+
+
+def conferir_sem_dado_pessoal(dados: Any, nivel: int = 0) -> None:
+    if nivel > MAIOR_NIVEL or parece_dado_pessoal(dados):
+        raise ValueError(RECUSA)
     if isinstance(dados, dict):
         for chave, valor in dados.items():
-            if str(chave).lower() in CHAVES_PROIBIDAS:
-                raise ValueError(f"{caminho}.{chave}: evento não guarda texto nem dado pessoal")
-            conferir_sem_dado_pessoal(valor, f"{caminho}.{chave}")
+            livre = valor is None or isinstance(valor, int) and 0 <= valor <= MAIOR_CONTAGEM
+            if parece_dado_pessoal(chave) or (chave_proibida(chave) and not livre):
+                raise ValueError(RECUSA)
+            if chave == "modelo" and isinstance(valor, str) and len(valor) <= MAIOR_CODIGO:
+                com_data = MODELO_COM_DATA.fullmatch(valor)
+                valor = com_data[1] if com_data else valor
+            conferir_sem_dado_pessoal(valor, nivel + 1)
     elif isinstance(dados, list):
-        for indice, valor in enumerate(dados):
-            conferir_sem_dado_pessoal(valor, f"{caminho}[{indice}]")
-    elif isinstance(dados, str) and (EMAIL.search(dados) or TELEFONE.search(dados)):
-        raise ValueError(f"{caminho}: parece e-mail ou telefone")
+        for valor in dados:
+            conferir_sem_dado_pessoal(valor, nivel + 1)
+
+
+def converter(valor: Any) -> Any:
+    if isinstance(valor, Decimal):
+        return float(valor)
+    raise TypeError
+
+
+def preparar(dados: dict[str, Any] | None) -> str:
+    bruto = {} if dados is None else dados
+    try:
+        limpo = json.loads(json.dumps(bruto, default=converter, allow_nan=False))
+    except ERROS_DE_JSON:
+        raise ValueError(FORMATO) from None
+    if not isinstance(limpo, dict):
+        raise ValueError(FORMATO)
+    conferir_sem_dado_pessoal(limpo)
+    return json.dumps(limpo)
 
 
 def registrar(
     engine: Engine,
-    conversa_id: int,
+    conversa_id: int | None,
     tipo: TipoEvento,
     *,
     versao_catalogo: str | None = None,
     duracao_ms: int | None = None,
     dados: dict[str, Any] | None = None,
 ) -> int:
-    dados = dados or {}
-    conferir_sem_dado_pessoal(dados)
+    if conversa_id is None and tipo not in GLOBAIS:
+        raise ValueError("só evento global pode ficar sem conversa")
+    conferir_sem_dado_pessoal(versao_catalogo)
+    texto = preparar(dados)
     with engine.begin() as conexao:
         return conexao.execute(
             text(
@@ -72,7 +132,7 @@ def registrar(
                 "tipo": tipo.value,
                 "versao": versao_catalogo,
                 "duracao": duracao_ms,
-                "dados": json.dumps(dados, default=str),
+                "dados": texto,
             },
         ).scalar_one()
 
@@ -122,7 +182,14 @@ def listar(
 
 def apagar_antigos(engine: Engine, dias: int) -> int:
     limite = datetime.now(UTC) - timedelta(days=dias)
-    with engine.begin() as conexao:
-        return conexao.execute(
-            text("DELETE FROM athena.eventos WHERE em_utc < :limite"), {"limite": limite}
-        ).rowcount
+    comando = text(
+        "DELETE FROM athena.eventos WHERE id IN "
+        "(SELECT id FROM athena.eventos WHERE em_utc < :limite ORDER BY em_utc LIMIT :lote)"
+    )
+    total = 0
+    while True:
+        with engine.begin() as conexao:
+            apagados = conexao.execute(comando, {"limite": limite, "lote": LOTE}).rowcount
+        total += apagados
+        if apagados < LOTE:
+            return total

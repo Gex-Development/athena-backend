@@ -1,0 +1,130 @@
+motivos:
+- codigo: confianca_fraude
+  nome: Confiança & Fraude
+  definicao_pt: 'A desconfiança é a ORIGEM do contato, sem outra causa concreta: anúncio mentiu, pitch mudou depois da compra, ou desconfia da empresa em si. Chamar de golpe por causa de uma cobrança extra, de um produto que não funcionou ou de um reembolso atrasado NÃO é este motivo (vale a causa).'
+  criterio_en: >-
+    Distrust is the ORIGIN of the contact, with no other concrete cause: the ad LIED or used a fake celebrity
+    (Dr. Oz, Oprah), or the customer distrusts the company itself before anything else went wrong.
+    Also this: gave up right after buying because the video then said to take 2-3 doses a day or to buy
+    more bottles (the offer changed after the purchase), even without calling it a lie.
+    NOT this: says they never ordered or authorized the purchase, even calling it fraud (Compra não reconhecida) ·
+    calls it a scam or fraud BECAUSE of an extra charge, add-on or upsell (Cobrança), because it did
+    not work (Produto não funcionou), because of delivery (Entrega) or because the refund is late
+    (Acompanhamento): the concrete cause wins · threatens a bank dispute while asking to cancel (classify by the reason) · "false advertising"
+    said only about our refund policy after an offer (keep the original reason) · used it and it did not work
+    as advertised (Produto não funcionou) · asks politely if the product is original (Dúvida).
+  exemplos_fronteira:
+  - '"Tomei um frasco e não perdi nada, é falso" -> Produto não funcionou/sem_resultado.'
+  - '"Acho que o vídeo com o Dr. Oz é falso, cancele" -> aqui/anuncio_enganoso.'
+  - '"Recebi um pacote sem ter comprado nada" -> Compra não reconhecida (motivo próprio desde a v3.5).'
+  submotivos:
+  - codigo: anuncio_enganoso
+    nome: Anúncio enganoso / celebridade falsa
+    definicao_pt: O anúncio ou vídeo mentiu, usou celebridade falsa ou prometeu o que não era verdade (antes de usar).
+    criterio_en: Says the ad or video lied, used a fake celebrity or made false promises, before or without using the product.
+  - codigo: pitch_pos_compra
+    nome: Pitch mudou depois da compra
+    definicao_pt: Desistiu logo após comprar porque o vídeo passou a pedir mais doses por dia ou mais frascos (sem cobrança extra).
+    criterio_en: Gave up right after buying because the video then said to take 2-3 doses a day or to buy more bottles, with no extra charge.
+  - codigo: parece_golpe
+    nome: Acha que é golpe
+    definicao_pt: Diz que é golpe/fraude ou desconfia da empresa, sem apontar o anúncio.
+    criterio_en: 'Calls it a scam or fraud or distrusts the company in general, without pointing to the ad and with no concrete problem (charge, delivery, result, refund) behind it. Also this: says the product or bottles look fake, counterfeit or not original (colors, labels, seals), before or without using it.'
+  - codigo: outro
+    nome: Outra desconfiança
+    definicao_pt: Desconfiança clara que não cabe acima.
+    criterio_en: A clear trust or fraud concern that fits none of the options above.
+- codigo: compra_nao_reconhecida
+  nome: Compra não reconhecida
+  definicao_pt: 'Diz que não pediu ou não autorizou a compra (inteira), e o pedido existe no nome dele. Não é acusação de fraude contra nós: pode ser que não lembre, que um familiar tenha comprado ou que usaram o cartão.'
+  criterio_en: >-
+    The customer says they did NOT order or authorize the purchase ("I never ordered this", "I received bottles I
+    did not order", "someone used my card", "my phone was hacked", a relative says the buyer did not understand),
+    denying the WHOLE purchase, even if they call it fraud. Use the order summary: if the order has ONLY the main
+    purchase and the customer says they did not order it, it is this. NOT this: admits buying and contests only
+    the extra bottles, add-on or upsell, or the order summary shows an upsell matching what they did not want
+    (Cobrança / Upsell) · distrusts the ad or the company (Confiança) · received a different product than bought (Entrega).
+  exemplos_fronteira:
+  - '"Recebi 6 frascos que não pedi" e a Ficha só tem a compra principal de 6 -> aqui/diz_que_nao_pediu.'
+  - '"Pedi 1 e vieram 6 a mais" e a Ficha tem upsell -> Cobrança/upsell_nao_intencional.'
+  - '"Meu cartão foi clonado, não fiz essa compra" -> aqui/terceiro_usou.'
+  submotivos:
+  - codigo: diz_que_nao_pediu
+    nome: Diz que não pediu
+    definicao_pt: Diz que não fez o pedido ou recebeu algo que não pediu, sem apontar outra pessoa.
+    criterio_en: Says they did not place the order or received something they did not order, without pointing to someone else.
+  - codigo: terceiro_usou
+    nome: Terceiro usou cartão ou conta
+    definicao_pt: Cartão clonado, conta ou telefone hackeado, ou outra pessoa comprou sem autorização.
+    criterio_en: Says someone else used their card, account or phone, or bought without their authorization.
+  - codigo: familiar_comprador_vulneravel
+    nome: Familiar diz que o comprador não entendeu
+    definicao_pt: Um parente ou cuidador escreve dizendo que o comprador (idoso, doente) não entendeu o que comprou.
+    criterio_en: A relative or caregiver writes that the buyer (elderly, ill, confused) did not understand what they bought.
+  - codigo: outro
+    nome: Outra compra não reconhecida
+    definicao_pt: Não reconhece a compra, em situação que não cabe acima.
+    criterio_en: Does not recognize the purchase, in a situation that fits none of the options above.
+- codigo: saude
+  nome: Saúde
+  definicao_pt: Não pode ou não quer usar por motivo de saúde (médico, remédio, condição, reação).
+  criterio_en: >-
+    Health is the reason to stop or not use it: doctor advised against it, a medication they take, a condition,
+    surgery, allergy, or a reaction after taking it. NOT this: health mentioned only in passing while the reason
+    is something else (overstock, subscription, price) · "no results" without a reaction (Produto não funcionou).
+  exemplos_fronteira:
+  - '"Não emagreci e me deu enxaqueca" -> aqui/efeito_colateral (reação vence falta de resultado).'
+  - '"Tenho estoque demais, e minha saúde não deixa usar agora" -> depende do motivo dito como principal; estoque -> Arrependimento/nao_precisa_mais.'
+  submotivos:
+  - codigo: interacao_medicamento
+    nome: Remédio que já toma
+    definicao_pt: Cita um remédio ou tratamento que toma e que conflita (com ou sem médico).
+    criterio_en: Mentions a medication or treatment they take that conflicts with the product, with or without a doctor.
+  - codigo: medico_ou_condicao
+    nome: Médico/condição de saúde
+    definicao_pt: Médico desaconselhou ou tem condição (cirurgia, doença, gravidez) sem citar remédio.
+    criterio_en: A doctor advised against it, or they have a condition (surgery, illness, pregnancy), without naming a medication.
+  - codigo: efeito_colateral
+    nome: Reação ao usar
+    definicao_pt: Tomou e teve reação (náusea, dor de cabeça, diarreia, alergia, erupção, evento grave).
+    criterio_en: Took it and had a reaction (nausea, headache, diarrhea, rash, allergic reaction, anything serious).
+  - codigo: alergia_ingrediente
+    nome: Ingrediente que não pode ingerir
+    definicao_pt: Sem ter tomado, diz ser alérgico/intolerante a um ingrediente ou que a dieta não permite.
+    criterio_en: Without taking it, says they are allergic or intolerant to an ingredient, or their diet does not allow it.
+  - codigo: outro
+    nome: Outro motivo de saúde
+    definicao_pt: Motivo de saúde claro que não cabe acima.
+    criterio_en: A clear health reason that fits none of the options above.
+- codigo: produto_nao_funcionou
+  nome: Produto não funcionou
+  definicao_pt: Usou e não teve resultado, teve efeito oposto, não conseguiu usar ou o produto não é o descrito.
+  criterio_en: >-
+    Used the product and saw no result or the opposite effect, could not use it (taste, size, pump), or the
+    product is not what was described (ingredients). NOT this: never used it (Arrependimento or Motivo não
+    declarado) · a bodily reaction (Saúde) · damaged or missing on arrival (Entrega) · says the product or bottles
+    look fake / counterfeit / not original (Confiança & Fraude).
+  exemplos_fronteira:
+  - '"Um mês tomando, nada mudou, é enganação" -> aqui (usou), não Confiança.'
+  - '"Chegou com lacre aberto" -> Entrega/avariado.'
+  submotivos:
+  - codigo: sem_resultado
+    nome: Sem resultado
+    definicao_pt: Usou e não viu efeito (inclui uso curto).
+    criterio_en: Used it and saw no effect, however long they used it.
+  - codigo: efeito_contrario
+    nome: Efeito contrário
+    definicao_pt: Piorou o que queria melhorar (ganhou peso, mais fome), sem reação física adversa.
+    criterio_en: The opposite of the promised effect (gained weight, more appetite), without a bodily reaction.
+  - codigo: dificil_de_usar
+    nome: Não conseguiu usar
+    definicao_pt: Não consegue usar (sabor, tamanho da cápsula, aplicador não funciona, rotina 3x ao dia inviável após uso).
+    criterio_en: Could not use it (taste, capsule size, applicator does not work, dosing routine not feasible).
+  - codigo: nao_corresponde_descricao
+    nome: Não corresponde à descrição
+    definicao_pt: O produto recebido difere do anunciado (ingredientes, forma, quantidade por frasco).
+    criterio_en: 'The product differs from its description (ingredients, format, amount per bottle). NOT this: it looks fake or not original (Confiança & Fraude).'
+  - codigo: outro
+    nome: Outra falha do produto
+    definicao_pt: Queixa clara sobre o produto que não cabe acima.
+    criterio_en: A clear product complaint that fits none of the options above.

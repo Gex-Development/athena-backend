@@ -7,6 +7,7 @@ from sqlalchemy.exc import OperationalError
 
 from athena import saude
 from athena.config.settings import Settings
+from athena.ia.openrouter import ErroEstadoGrande, ErroModelo
 
 SEGREDO = "valor-muito-secreto"
 
@@ -71,12 +72,25 @@ def test_chatwoot_exige_papel_de_agente_na_conta():
 
 def test_openrouter_exige_zdr_na_requisicao():
     pedidos = []
+    resposta = {"answers": {"saude": {"type": "noul", "noul": 0.9}}}
 
-    saude.testar_openrouter(configuracao(), cliente(200, {"answers": {"saude": {}}}, pedidos))
+    saude.testar_openrouter(configuracao(), cliente(200, resposta, pedidos))
 
-    provedor = json.loads(pedidos[0].content)["provider"]
+    enviado = json.loads(pedidos[0].content)
+    provedor = enviado["provider"]
+    assert enviado["state"]["conversation"][0]["text"] == "Health check."
     assert provedor["zdr"] is True
     assert provedor["allow_fallbacks"] is False
+    with pytest.raises(saude.Reprovado, match="sem a pergunta"):
+        saude.testar_openrouter(configuracao(), cliente(200, {"answers": {}}))
+    tentados = []
+    with pytest.raises(ErroEstadoGrande):
+        grande = cliente(400, {"error": "max_tokens_exceeded"}, tentados)
+        saude.testar_openrouter(configuracao(), grande)
+    assert len(tentados) == 1
+    with pytest.raises(ErroModelo) as falha:
+        saude.testar_openrouter(configuracao(), cliente(401, {"error": SEGREDO}))
+    assert saude.explicar(falha.value) == "HTTP 401"
 
 
 def test_lake_espera_a_consulta_e_reprova_falha(monkeypatch):

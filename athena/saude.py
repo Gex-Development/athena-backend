@@ -11,10 +11,12 @@ from pydantic import ValidationError
 from sqlalchemy import NullPool, create_engine, text
 
 from athena.config.settings import Settings, get_settings
+from athena.ia.openrouter import ErroModelo
+from athena.sensor.encolher import decidir_com_corte
+from athena.sensor.estado import Msg, montar
+from athena.sensor.marcas import PerguntaJev
 
-URL_DECISOES = "https://openrouter.ai/api/alpha/decisions"
-PROVEDOR_ZDR = {"zdr": True, "data_collection": "deny", "allow_fallbacks": False}
-PERGUNTA = {"type": "noul", "instructions": "Test?", "criteria": {"true": "yes", "false": "no"}}
+PERGUNTA = PerguntaJev("noul", "Test?", {"true": "yes", "false": "no"})
 ESPERA_LAKE = 30
 
 
@@ -58,19 +60,15 @@ def testar_chatwoot(settings: Settings, cliente: httpx.Client | None = None) -> 
 def testar_openrouter(settings: Settings, cliente: httpx.Client | None = None) -> str:
     if not settings.openrouter_api_key:
         raise Pendente("falta ATHENA_OPENROUTER_API_KEY")
-    resposta = (cliente or httpx).post(
-        URL_DECISOES,
-        headers={"Authorization": f"Bearer {settings.openrouter_api_key}"},
-        json={
-            "model": "typesafe/jev-1.13",
-            "provider": PROVEDOR_ZDR,
-            "state": "Health check.",
-            "questions": {"saude": PERGUNTA},
-        },
-        timeout=60,
+    leitura = decidir_com_corte(
+        montar([Msg("cliente", "", "Health check.")], None, "email"),
+        {"saude": PERGUNTA},
+        chave=settings.openrouter_api_key,
+        cliente=cliente,
+        tentativas=1,
+        espera=60,
     )
-    resposta.raise_for_status()
-    if "saude" not in resposta.json().get("answers", {}):
+    if leitura.ausentes or leitura.invalidas:
         raise Reprovado("resposta sem a pergunta enviada")
     return "Jev respondeu com ZDR exigido na requisição"
 
@@ -110,7 +108,7 @@ TESTES: dict[str, Callable[[Settings], str]] = {
 
 
 def explicar(falha: Exception) -> str:
-    if isinstance(falha, (Pendente, Reprovado)):
+    if isinstance(falha, (Pendente, Reprovado, ErroModelo)):
         return str(falha)
     if isinstance(falha, httpx.HTTPStatusError):
         return f"HTTP {falha.response.status_code}"
