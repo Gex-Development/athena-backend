@@ -66,7 +66,7 @@ def no_idioma(texto: str, esperado: str) -> bool:
     limpo = limpar(sem_identificadores(texto))
     marcas = contar_marcas(limpo)
     palavras = sum(map(tem_letra, limpo.split()))
-    poucas = palavras // PALAVRAS_POR_MARCA > marcas[esperado]
+    poucas = palavras >= PALAVRAS_POR_MARCA and marcas[esperado] * PALAVRAS_POR_MARCA < palavras
     if poucas or marcas[esperado] < max(marcas.values()) or OUTRO_ALFABETO.search(limpo):
         return False
     frases = FIM_DE_FRASE.split(TRATAMENTO.sub(r"\1", ASPAS.sub(" ", limpo)))

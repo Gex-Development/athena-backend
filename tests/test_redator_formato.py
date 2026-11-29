@@ -161,3 +161,16 @@ def test_texto_enorme_nao_trava(trecho):
     conferir_formato([texto, texto], "en")
 
     assert time.perf_counter() - inicio < 5
+
+
+@pytest.mark.parametrize(
+    ("palavras", "comuns", "aceito"),
+    [(19, 0, True), (20, 0, False), (20, 1, True), (21, 1, False), (39, 1, False), (40, 2, True)]
+    + [(41, 2, False), (59, 2, False), (59, 3, True)],
+)
+def test_uma_palavra_comum_a_cada_vinte_sem_arredondar_para_baixo(palavras, comuns, aceito):
+    bloco = " ".join(["você"] * comuns + ["frasco"] * (palavras - comuns))
+
+    problemas = conferir_formato(["Hello, this is your order.", bloco], "en")
+
+    assert (problemas == []) is aceito
