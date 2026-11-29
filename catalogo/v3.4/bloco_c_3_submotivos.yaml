@@ -1,0 +1,114 @@
+- codigo: C2_saude
+  bloco: C_fechamento
+  tipo: choice
+  instrucao: 'Read the WHOLE case (all conversations and the case timeline). The main contact reason of this case
+    is ''Saúde''. Which sub-reason best describes why the customer contacted us? Use order_summary (bank data) to
+    check facts: whether an upsell/extra was actually bought, what was purchased and when, and whether a refund
+    was already done before the customer wrote; the text decides the reason, the order data only disambiguates.
+    An upsell in order_summary is NOT a reason by itself: use Cobrança/Upsell only if the customer''s text complains
+    about extra bottles, an extra product, an extra charge or the amount. If the text is about something else (no
+    reason, health, results, delivery, being pushed by our sales messages), ignore the upsell. customer_purchase_history
+    lists ALL purchases of this person (any account), with traffic_source (e.g. sms_monetizacao, email, call center,
+    afiliado); `linked` marks the order of this case. Use it only as context to understand which purchase the customer
+    is talking about.'
+  criterios:
+    Remédio que já toma: Mentions a medication or treatment they take that conflicts with the product, with or without
+      a doctor.
+    Médico/condição de saúde: A doctor advised against it, or they have a condition (surgery, illness, pregnancy),
+      without naming a medication.
+    Reação ao usar: Took it and had a reaction (nausea, headache, diarrhea, rash, allergic reaction, anything serious).
+    Ingrediente que não pode ingerir: Without taking it, says they are allergic or intolerant to an ingredient,
+      or their diet does not allow it.
+    outro: A clear health reason that fits none of the options above.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - submotivo
+- codigo: C2_produto_nao_funcionou
+  bloco: C_fechamento
+  tipo: choice
+  instrucao: 'Read the WHOLE case (all conversations and the case timeline). The main contact reason of this case
+    is ''Produto não funcionou''. Which sub-reason best describes why the customer contacted us? Use order_summary
+    (bank data) to check facts: whether an upsell/extra was actually bought, what was purchased and when, and whether
+    a refund was already done before the customer wrote; the text decides the reason, the order data only disambiguates.
+    An upsell in order_summary is NOT a reason by itself: use Cobrança/Upsell only if the customer''s text complains
+    about extra bottles, an extra product, an extra charge or the amount. If the text is about something else (no
+    reason, health, results, delivery, being pushed by our sales messages), ignore the upsell. customer_purchase_history
+    lists ALL purchases of this person (any account), with traffic_source (e.g. sms_monetizacao, email, call center,
+    afiliado); `linked` marks the order of this case. Use it only as context to understand which purchase the customer
+    is talking about.'
+  criterios:
+    Sem resultado: Used it and saw no effect, however long they used it.
+    Efeito contrário: The opposite of the promised effect (gained weight, more appetite), without a bodily reaction.
+    Não conseguiu usar: Could not use it (taste, capsule size, applicator does not work, dosing routine not feasible).
+    Não corresponde à descrição: 'The product differs from its description (ingredients, format, amount per bottle).
+      NOT this: it looks fake or not original (Confiança & Fraude).'
+    outro: A clear product complaint that fits none of the options above.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - submotivo
+- codigo: C2_acompanhamento_de_devolucao_reembolso
+  bloco: C_fechamento
+  tipo: choice
+  instrucao: 'Read the WHOLE case (all conversations and the case timeline). The main contact reason of this case
+    is ''Acompanhamento de devolução/reembolso''. Which sub-reason best describes why the customer contacted us?
+    Use order_summary (bank data) to check facts: whether an upsell/extra was actually bought, what was purchased
+    and when, and whether a refund was already done before the customer wrote; the text decides the reason, the
+    order data only disambiguates. An upsell in order_summary is NOT a reason by itself: use Cobrança/Upsell only
+    if the customer''s text complains about extra bottles, an extra product, an extra charge or the amount. If the
+    text is about something else (no reason, health, results, delivery, being pushed by our sales messages), ignore
+    the upsell. customer_purchase_history lists ALL purchases of this person (any account), with traffic_source
+    (e.g. sms_monetizacao, email, call center, afiliado); `linked` marks the order of this case. Use it only as
+    context to understand which purchase the customer is talking about.'
+  criterios:
+    Reembolso não recebido: Asks where the promised refund is, or says they returned it and the money has not arrived.
+    Aguardando instruções de devolução: Asks for or chases the return address, label or authorization (RMA).
+    Informa devolução enviada: Reports that they shipped back or refused the package, or sends the return tracking
+      number.
+    Reembolso menor que o esperado: Received a smaller refund (restocking fee, partial) and contests the difference.
+    Cancelou e foi cobrado/enviado: 'Says they cancelled but were still charged or the order was still shipped.
+      Also this: order_summary shows the refund was already done BEFORE the first message and the customer says
+      the package arrived anyway or asks what to do with it.'
+    outro: A clear follow-up that fits none of the options above.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - submotivo
+- codigo: C2_entrega_pedido_recebido
+  bloco: C_fechamento
+  tipo: choice
+  instrucao: 'Read the WHOLE case (all conversations and the case timeline). The main contact reason of this case
+    is ''Entrega & Pedido recebido''. Which sub-reason best describes why the customer contacted us? Use order_summary
+    (bank data) to check facts: whether an upsell/extra was actually bought, what was purchased and when, and whether
+    a refund was already done before the customer wrote; the text decides the reason, the order data only disambiguates.
+    An upsell in order_summary is NOT a reason by itself: use Cobrança/Upsell only if the customer''s text complains
+    about extra bottles, an extra product, an extra charge or the amount. If the text is about something else (no
+    reason, health, results, delivery, being pushed by our sales messages), ignore the upsell. customer_purchase_history
+    lists ALL purchases of this person (any account), with traffic_source (e.g. sms_monetizacao, email, call center,
+    afiliado); `linked` marks the order of this case. Use it only as context to understand which purchase the customer
+    is talking about.'
+  criterios:
+    Não chegou / atraso / rastreio: Has not received it yet; asks for status or tracking, or complains it is late.
+    Consta entregue, não recebeu: Tracking says delivered but the customer did not get it.
+    Endereço: Wrong or incomplete address, or wants to change the shipping address.
+    Chegou danificado/violado: Arrived broken, opened, unsealed or empty.
+    Item faltando ou errado: 'A bottle or item is missing, or a different product came instead of the one bought.
+      NOT this: received MORE bottles or an extra product than they wanted (Cobrança/Upsell).'
+    outro: A clear delivery problem that fits none of the options above.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - submotivo

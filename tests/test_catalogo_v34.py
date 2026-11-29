@@ -16,6 +16,19 @@ POR_ARQUIVO = {
         "C2_confianca_fraude",
         "C2_compra_nao_reconhecida",
     ],
+    "bloco_c_3_submotivos.yaml": [
+        "C2_saude",
+        "C2_produto_nao_funcionou",
+        "C2_acompanhamento_de_devolucao_reembolso",
+        "C2_entrega_pedido_recebido",
+    ],
+    "bloco_c_4_submotivos.yaml": [
+        "C2_duvida_sobre_produto_ou_uso",
+        "C2_compra_checkout",
+        "C2_comunicacao_cadastro",
+        "C2_sem_demanda_do_cliente",
+        "C2_ruido_nao_e_cliente",
+    ],
 }
 
 
@@ -47,3 +60,21 @@ def test_c1_manda_conferir_os_dados_do_pedido():
 def test_b2_tem_opcao_para_mensagem_sem_oferta():
     assert "nenhuma" in PERGUNTAS["B2"].criterios
     assert "answer nenhuma" in PERGUNTAS["B2"].instrucao
+
+
+def test_cada_c2_tem_as_opcoes_do_motivo_na_taxonomia():
+    motivos = [
+        motivo
+        for arquivo in PASTA.glob("taxonomia_[1-9]_*.yaml")
+        for motivo in ler_lista(arquivo, "motivos")
+        if motivo["submotivos"]
+    ]
+    esperadas = {
+        frozenset("outro" if s["codigo"] == "outro" else s["nome"] for s in m["submotivos"])
+        for m in motivos
+    }
+
+    c2 = {frozenset(p.criterios) for codigo, p in PERGUNTAS.items() if codigo.startswith("C2_")}
+
+    assert c2 == esperadas
+    assert len(c2) == 13

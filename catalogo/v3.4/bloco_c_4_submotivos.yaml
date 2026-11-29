@@ -1,0 +1,131 @@
+- codigo: C2_duvida_sobre_produto_ou_uso
+  bloco: C_fechamento
+  tipo: choice
+  instrucao: 'Read the WHOLE case (all conversations and the case timeline). The main contact reason of this case
+    is ''Dúvida sobre produto ou uso''. Which sub-reason best describes why the customer contacted us? Use order_summary
+    (bank data) to check facts: whether an upsell/extra was actually bought, what was purchased and when, and whether
+    a refund was already done before the customer wrote; the text decides the reason, the order data only disambiguates.
+    An upsell in order_summary is NOT a reason by itself: use Cobrança/Upsell only if the customer''s text complains
+    about extra bottles, an extra product, an extra charge or the amount. If the text is about something else (no
+    reason, health, results, delivery, being pushed by our sales messages), ignore the upsell. customer_purchase_history
+    lists ALL purchases of this person (any account), with traffic_source (e.g. sms_monetizacao, email, call center,
+    afiliado); `linked` marks the order of this case. Use it only as context to understand which purchase the customer
+    is talking about.'
+  criterios:
+    Dosagem e modo de uso: How many times a day, for how long, or how to use it.
+    Informação sobre o produto: Ingredients, origin, whether it is the original product, what it is for.
+    Bônus e área de membros: E-books, bonuses, member area or coaching.
+    outro: A clear question that fits none of the options above.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - submotivo
+- codigo: C2_compra_checkout
+  bloco: C_fechamento
+  tipo: choice
+  instrucao: 'Read the WHOLE case (all conversations and the case timeline). The main contact reason of this case
+    is ''Compra & Checkout''. Which sub-reason best describes why the customer contacted us? Use order_summary (bank
+    data) to check facts: whether an upsell/extra was actually bought, what was purchased and when, and whether
+    a refund was already done before the customer wrote; the text decides the reason, the order data only disambiguates.
+    An upsell in order_summary is NOT a reason by itself: use Cobrança/Upsell only if the customer''s text complains
+    about extra bottles, an extra product, an extra charge or the amount. If the text is about something else (no
+    reason, health, results, delivery, being pushed by our sales messages), ignore the upsell. customer_purchase_history
+    lists ALL purchases of this person (any account), with traffic_source (e.g. sms_monetizacao, email, call center,
+    afiliado); `linked` marks the order of this case. Use it only as context to understand which purchase the customer
+    is talking about.'
+  criterios:
+    Quer comprar ou adicionar: Wants to buy, add an item, reorder or get back to the offer page.
+    Falha no pagamento/checkout: Card declined or checkout error.
+    Confirmar pedido ou cobrança: Wants to confirm the order, quantity or charge is correct, got no confirmation,
+      or wants a receipt, without contesting anything.
+    Promoção não aplicada: A discount, free item or offer was not applied.
+    outro: A clear buying problem that fits none of the options above.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - submotivo
+- codigo: C2_comunicacao_cadastro
+  bloco: C_fechamento
+  tipo: choice
+  instrucao: 'Read the WHOLE case (all conversations and the case timeline). The main contact reason of this case
+    is ''Comunicação & Cadastro''. Which sub-reason best describes why the customer contacted us? Use order_summary
+    (bank data) to check facts: whether an upsell/extra was actually bought, what was purchased and when, and whether
+    a refund was already done before the customer wrote; the text decides the reason, the order data only disambiguates.
+    An upsell in order_summary is NOT a reason by itself: use Cobrança/Upsell only if the customer''s text complains
+    about extra bottles, an extra product, an extra charge or the amount. If the text is about something else (no
+    reason, health, results, delivery, being pushed by our sales messages), ignore the upsell. customer_purchase_history
+    lists ALL purchases of this person (any account), with traffic_source (e.g. sms_monetizacao, email, call center,
+    afiliado); `linked` marks the order of this case. Use it only as context to understand which purchase the customer
+    is talking about.'
+  criterios:
+    Excesso de contato / venda insistente: Too many emails, texts or sales calls, wants to unsubscribe, or replies
+      to one of our sales or upsell offers declining it (only wants what they ordered).
+    Falha no canal de atendimento: Cannot reach anyone or gets no reply, as the main complaint.
+    Alterar dados: Change email, name or other personal data (not the address).
+    Elogio ou feedback: Thanks, praise or a suggestion.
+    outro: A clear communication topic that fits none of the options above.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - submotivo
+- codigo: C2_sem_demanda_do_cliente
+  bloco: C_fechamento
+  tipo: choice
+  instrucao: 'Read the WHOLE case (all conversations and the case timeline). The main contact reason of this case
+    is ''Sem demanda do cliente''. Which sub-reason best describes why the customer contacted us? Use order_summary
+    (bank data) to check facts: whether an upsell/extra was actually bought, what was purchased and when, and whether
+    a refund was already done before the customer wrote; the text decides the reason, the order data only disambiguates.
+    An upsell in order_summary is NOT a reason by itself: use Cobrança/Upsell only if the customer''s text complains
+    about extra bottles, an extra product, an extra charge or the amount. If the text is about something else (no
+    reason, health, results, delivery, being pushed by our sales messages), ignore the upsell. customer_purchase_history
+    lists ALL purchases of this person (any account), with traffic_source (e.g. sms_monetizacao, email, call center,
+    afiliado); `linked` marks the order of this case. Use it only as context to understand which purchase the customer
+    is talking about.'
+  criterios:
+    Sem mensagem do cliente: Only agent messages; the customer never wrote.
+    Resposta curta a e-mail nosso: Only "yes", "ok" or "thanks" replying to one of our emails, with no request.
+    Vazio ou ilegível: Only a signature, a forwarded email with no text of their own, or text whose request cannot
+      be understood.
+    outro: No request and no reason, in a situation that fits none of the options above.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - submotivo
+- codigo: C2_ruido_nao_e_cliente
+  bloco: C_fechamento
+  tipo: choice
+  instrucao: 'Read the WHOLE case (all conversations and the case timeline). The main contact reason of this case
+    is ''Ruído / Não é cliente''. Which sub-reason best describes why the customer contacted us? Use order_summary
+    (bank data) to check facts: whether an upsell/extra was actually bought, what was purchased and when, and whether
+    a refund was already done before the customer wrote; the text decides the reason, the order data only disambiguates.
+    An upsell in order_summary is NOT a reason by itself: use Cobrança/Upsell only if the customer''s text complains
+    about extra bottles, an extra product, an extra charge or the amount. If the text is about something else (no
+    reason, health, results, delivery, being pushed by our sales messages), ignore the upsell. customer_purchase_history
+    lists ALL purchases of this person (any account), with traffic_source (e.g. sms_monetizacao, email, call center,
+    afiliado); `linked` marks the order of this case. Use it only as context to understand which purchase the customer
+    is talking about.'
+  criterios:
+    Spam/phishing: Automated junk, phishing or fake notifications.
+    Proposta comercial: B2B, SEO, affiliate or partnership offer.
+    Produto de outra empresa: Clearly about a product or order that is not ours.
+    Fora do escopo: A topic unrelated to the business.
+    outro: Not a customer of ours, in a situation that fits none of the options above.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - submotivo
