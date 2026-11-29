@@ -37,6 +37,24 @@ def test_produto_e_resumo_do_pedido_entram_mascarados_e_mantem_a_data():
     }
 
 
+@pytest.mark.parametrize(
+    ("resumo", "esperado"),
+    [
+        (
+            {"[EMAIL] 3": 1, "a@x.com": 2, "b@x.com": 3},
+            {"[EMAIL] 3": 1, "[EMAIL]": 2, "[EMAIL] 4": 3},
+        ),
+        (
+            {"a@x.com": 1, "b@x.com": 2, "[EMAIL] 2": 3, "[EMAIL]": 4},
+            {"[EMAIL] 1": 1, "[EMAIL] 3": 2, "[EMAIL] 2": 3, "[EMAIL]": 4},
+        ),
+        ({1: "a", "1": "b"}, {"1 1": "a", "1": "b"}),
+    ],
+)
+def test_chave_mascarada_nunca_toma_o_lugar_de_outra(resumo, esperado):
+    assert montar([], None, "email", None, resumo)["order_summary"] == esperado
+
+
 def test_mascara_email_telefone_e_pedido():
     texto = mascarar("mail ana@exemplo.com phone +1 (555) 123-4567 order A2KZ8KVI and #301372")
 

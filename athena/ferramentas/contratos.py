@@ -14,6 +14,7 @@ from pydantic import (
     GetCoreSchemaHandler,
     JsonValue,
     ValidationError,
+    computed_field,
     model_validator,
 )
 from pydantic_core import CoreSchema, PydanticCustomError, core_schema
@@ -141,25 +142,44 @@ class EntradaBuscaPedido(Modelo):
     email: str | None = None
     telefone: str | None = None
     codigo: str | None = None
+    falas: list[Fala] = []
 
     @model_validator(mode="after")
     def alguma_chave(self) -> EntradaBuscaPedido:
-        if not (self.email or self.telefone or self.codigo):
-            raise ValueError("informe e-mail, telefone ou código")
+        chaves = (self.email, self.telefone, self.codigo)
+        if not (self.falas or any(chave and chave.strip() for chave in chaves)):
+            raise ValueError("informe e-mail, telefone, código ou as falas da conversa")
         return self
 
 
 class PedidoEncontrado(Modelo):
     codigo: str
+    codigo_incerto: bool = False
     codigos_do_grupo: list[str] = []
+    grupo: str
     plataforma: str
     produto: str | None = None
     comprado_em: datetime | None = None
+    fora_da_garantia: bool = False
     como_achou: Literal["contato", "codigo", "ia", "corrigido"]
+
+    @computed_field(repr=False)
+    @property
+    def permite_automatico(self) -> bool:
+        return self.como_achou in ("contato", "corrigido") and not self.codigo_incerto
 
 
 class SaidaBuscaPedido(Modelo):
+    status: Literal["encontrado", "ambiguo", "sem_chave", "sem_grupo_na_janela"]
     pedidos: list[PedidoEncontrado]
+    consultas: int = 0
+    custo_extracao_usd: float | None = None
+
+    @model_validator(mode="after")
+    def encontrado_so_com_pedido(self) -> SaidaBuscaPedido:
+        if (self.status == "encontrado") != bool(self.pedidos):
+            raise ValueError("encontrado exige pedido, e os outros status não têm pedido")
+        return self
 
 
 class EntradaFicha(Modelo):
