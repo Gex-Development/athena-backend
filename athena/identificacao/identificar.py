@@ -14,8 +14,8 @@ from athena.sensor.estado import Msg
 
 MAX_CHAVES = 50
 SEPARADORES = re.compile(r"[,;/|\s]+")
-CODIGO = re.compile(r"[A-Z0-9_-]{1,40}")
 CODIGO_DO_CAMPO = re.compile(rf"(?=.*[0-9])[A-Z0-9_-]{{{MIN_CODIGO_NO_TEXTO},40}}")
+CODIGO = re.compile(rf"{CODIGO_DO_CAMPO.pattern}|A[A-Z0-9]{{2}}Z[A-Z0-9]{{4}}")
 
 
 @dataclass(frozen=True)
@@ -71,6 +71,7 @@ class Busca:
 
 
 def codigos_do_campo(valores: Iterable[str]) -> list[str]:
+    valores = (valores,) if isinstance(valores, str) else valores
     partes = (normalizar_codigo(parte) for v in valores for parte in SEPARADORES.split(v))
     return [codigo for codigo in unicos(partes) if CODIGO_DO_CAMPO.fullmatch(codigo)]
 

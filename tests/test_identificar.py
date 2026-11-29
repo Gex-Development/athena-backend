@@ -55,7 +55,9 @@ def test_so_mensagem_do_agente_nao_consulta_e_sem_mensagem_usa_o_contato():
     assert (sem_mensagem.status, len(lake.pedidos)) == ("sem_chave", 1)
 
 
-@pytest.mark.parametrize(("texto", "campo"), [("aaaa1111 AAAA1111-B01", ()), ("oi", (CAMPO,))])
+@pytest.mark.parametrize(
+    ("texto", "campo"), [("aaaa1111 AAAA1111-B01", ()), ("oi", (CAMPO,)), ("oi", CAMPO)]
+)
 def test_codigo_escrito_ou_do_campo_acha_sem_contato_e_sem_modelo(texto, campo):
     lake = LakeFalso(DA_ANA)
     assert resumo(rodar(lake, texto, (), campo, NAO_CHAMAR)) == [("AAAA1111", "citado", "codigo")]
@@ -100,6 +102,13 @@ def test_o_modelo_so_le_sem_contato_e_sem_codigo_e_sao_no_maximo_tres_consultas(
     assert (resultado.consultas, resultado.uso) == (3, USO)
     assert lake.pedidos[1].codigos == set(codigos[:50])
     assert (len(lake.pedidos[1].clientes), len(lake.pedidos[1].telefones)) == (50, 50)
+
+
+def test_codigo_lido_pelo_modelo_precisa_de_cara_de_codigo():
+    lake = LakeFalso(grupo("A1", BIA), grupo("REEMBOLSO", BIA))
+    extrair = lidos(["A1", "REEMBOLSO", "ANVZAHAH", "CC-11"])
+    assert rodar(lake, "oi", (), extrair=extrair).status == "sem_chave"
+    assert [pedido.codigos for pedido in lake.pedidos] == [{"ANVZAHAH", "CC-11"}]
 
 
 def test_chave_ja_consultada_nao_vai_de_novo_ao_lake():
