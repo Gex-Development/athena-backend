@@ -57,6 +57,54 @@ def test_chave_de_integracoes_aceita_base64_url_safe():
         assert settings.integrations_key == padrao
 
 
+def test_ids_das_planilhas_aceitam_link_ou_id_sem_repetir(monkeypatch):
+    um, dois, tres = "1" + "a" * 30, "1" + "b-_" * 10, "1" + "A" * 30
+    links = "https://docs.google.com/spreadsheets"
+    detalhe = f"edit?usp=sharing&ouid={'1' * 21}&resourcekey=0-{'k' * 22}#gid=0&range=A1:B2"
+    valor = f" {links}/d/{um}/{detalhe} , {dois},,{um},{links}/u/1/d/{tres},{links}/d/{um}/"
+    monkeypatch.setenv("ATHENA_PLANILHAS_IDS", valor)
+    settings = Settings(database_url="postgresql://u:s@h/db")
+
+    assert settings.ids_das_planilhas == [um, dois, tres]
+    assert um not in repr(settings)
+    for vazio in ("", " , "):
+        monkeypatch.setenv("ATHENA_PLANILHAS_IDS", vazio)
+        assert Settings(database_url="postgresql://u:s@h/db").ids_das_planilhas == []
+
+
+@pytest.mark.parametrize(
+    "valor",
+    [
+        "curto",
+        f"https://exemplo.com/d/{'a' * 30}",
+        f"https://docs.google.com/document/d/{'a' * 30}/edit",
+        f"https://docs.google.com/spreadsheets/d/e/2PACX-{'a' * 30}/pubhtml",
+        *(
+            f"https://docs.google.com/spreadsheets/d/{'a' * 30}/edit{resto}"
+            for resto in (
+                *(" c", " c", " c", "，c", "|c", ";c", "://c"),
+                *(f"{sinal}{'c' * 25}" for sinal in ("", "/", "&", "#gid=0")),
+                *(
+                    f"{sinal}https://docs.google.com/spreadsheets/d/{'c' * 30}/edit"
+                    for sinal in ("", "#gid=0", " ", "|", "，")
+                ),
+            )
+        ),
+        f"{'a' * 30}/edit",
+        f"{'a' * 30};{'c' * 30}",
+        "a" * 24,
+        "a" * 129,
+        "ç" * 30,
+    ],
+)
+def test_id_de_planilha_invalido_e_recusado_sem_mostrar_o_valor(valor):
+    with pytest.raises(ValidationError, match="ATHENA_PLANILHAS_IDS") as falha:
+        Settings(database_url="postgresql://u:s@h/db", planilhas_ids=f"{'b' * 30},{valor}")
+
+    assert valor not in str(falha.value)
+    assert "b" * 30 not in str(falha.value)
+
+
 def test_worker_nao_recebe_chaves_de_login():
     assert not {"jwt_chave_privada", "google_client_secret", "smtp_senha"} & set(
         OBRIGATORIAS_PRODUCAO["worker"]

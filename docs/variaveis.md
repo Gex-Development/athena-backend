@@ -52,6 +52,7 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 | `ATHENA_INTEGRATIONS_KEY` | Cifra credenciais no banco; 32 bytes em base64 | api, worker | Sim | Backend | Gerada pelo Backend |
 | `ATHENA_PLANILHAS_CLIENT_ID` | Leitura das planilhas | api, worker | Sim | Backend | Google Cloud, cliente das planilhas |
 | `ATHENA_PLANILHAS_CLIENT_SECRET` | Leitura das planilhas | api, worker | Sim | Backend | Google Cloud, cliente das planilhas |
+| `ATHENA_PLANILHAS_IDS` | Planilhas que a Athena vai ler: IDs ou links separados por vírgula; vazia, nenhuma | reservada | Não | Backend | Endereço da planilha no Google |
 
 ## Lake
 

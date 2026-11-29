@@ -31,6 +31,11 @@ OBRIGATORIAS_PRODUCAO = {
     ),
     "worker": OBRIGATORIAS_COMUNS,
 }
+PLANILHA = re.compile(
+    r"(https://docs\.google\.com/spreadsheets(?:/u/\d+)?/d/)?([\w-]{25,128})"
+    r"(?(1)(?:(?!.*(?:://|[\w-]{25}))[/?#][!-:<-{}~]*)?)",
+    re.ASCII,
+)
 
 
 def numeros(texto: str) -> frozenset[int]:
@@ -83,6 +88,7 @@ class Settings(BaseSettings):
     integrations_key: Segredo = None
     planilhas_client_id: str | None = None
     planilhas_client_secret: Segredo = None
+    planilhas_ids: Annotated[str, Field(repr=False)] = ""
     workgroup: str | None = None
     output: str | None = None
     lake_teto_bytes: int = Field(default=5 * 1024**3, ge=10_000_000)
@@ -143,6 +149,19 @@ class Settings(BaseSettings):
                 "ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO só aceita caixas de ATHENA_CHATWOOT_CAIXAS"
             )
         return self
+
+    @field_validator("planilhas_ids")
+    @classmethod
+    def extrair_ids_das_planilhas(cls, valor: str) -> str:
+        itens = [item.strip() for item in valor.split(",") if item.strip()]
+        ids = [achado[2] for achado in map(PLANILHA.fullmatch, itens) if achado]
+        if len(ids) != len(itens):
+            raise ValueError("ATHENA_PLANILHAS_IDS só aceita o ID ou o link de planilhas do Google")
+        return ",".join(dict.fromkeys(ids))
+
+    @property
+    def ids_das_planilhas(self) -> list[str]:
+        return [item for item in self.planilhas_ids.split(",") if item]
 
     @property
     def dominios(self) -> set[str]:

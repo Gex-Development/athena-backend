@@ -1,0 +1,90 @@
+planilhas:
+  get:
+    tags: [Integrações]
+    summary: Estado da conta Google que lê as planilhas
+    x-estabilidade: firme
+    x-papel: admin
+    responses:
+      "200":
+        description: Estado da integração, sem nenhum segredo
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado, contaEmail, autorizadaPor, autorizadaEm, planilhas]
+              properties:
+                estado:
+                  type: string
+                  enum: [pendente, conectada, recusada]
+                  description: |
+                    `pendente`: nunca autorizada. `conectada`: há autorização guardada e o Google não a
+                    recusou; falha passageira do Google não muda o estado. `recusada`: a autorização
+                    guardada não vale, porque o Google a recusou, ela está ilegível (por exemplo, a
+                    chave mudou) ou falta o cliente OAuth. Confira a configuração e autorize de novo.
+                contaEmail:
+                  type: [string, "null"]
+                  description: Conta do Google autorizada. Nula se pendente ou ilegível.
+                autorizadaPor:
+                  type: [string, "null"]
+                  description: E-mail do admin que autorizou. Nulo se pendente ou ilegível.
+                autorizadaEm:
+                  type: [string, "null"]
+                  format: date-time
+                  description: Quando foi autorizada. Nula se pendente ou ilegível.
+                planilhas: { type: integer, minimum: 0, description: Quantas planilhas estão configuradas. }
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
+
+planilhasIniciar:
+  get:
+    tags: [Integrações]
+    summary: Começa a autorização da conta Google das planilhas
+    x-estabilidade: firme
+    x-papel: admin
+    responses:
+      "302":
+        description: |
+          Redireciona para o Google, só com leitura de planilhas e do Drive, e grava o cookie
+          `athena_planilhas_state` (10 min).
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "409":
+        description: Falta o cliente OAuth ou a chave de integrações (code `nao_configurada`).
+        content: { application/json: { schema: { $ref: "../componentes.yaml#/components/schemas/Erro" } } }
+
+planilhasCallback:
+  get:
+    tags: [Integrações]
+    summary: Volta do Google e guarda a autorização cifrada
+    x-estabilidade: firme
+    x-papel: admin
+    description: |
+      Só aceita conta dos domínios permitidos e com as duas permissões de leitura. Uma tentativa
+      que falha não apaga a autorização anterior. Nada que veio do Google volta na resposta.
+    parameters:
+      - { name: code, in: query, required: false, schema: { type: string, maxLength: 4096 } }
+      - { name: state, in: query, required: false, schema: { type: string, maxLength: 200 } }
+      - { name: error, in: query, required: false, schema: { type: string, maxLength: 200 } }
+    responses:
+      "302":
+        description: |
+          Autorizada: vai para `/?planilhas=ok`. Falhou: vai para
+          `/?planilhas=erro&motivo=<código>`, com um destes códigos:
+          - `cancelado`: a pessoa recusou na tela do Google.
+          - `codigo`: o `code` não veio ou o Google não o aceitou.
+          - `sem_token`: o Google não devolveu a autorização completa.
+          - `escopo`: faltou uma das duas permissões de leitura.
+          - `api_desligada`: a API do Sheets ou do Drive está desligada no Google Cloud.
+          - `sem_acesso`: a conta não lê o Drive ou a primeira planilha configurada.
+          - `dominio`: a conta não é de um domínio permitido.
+          - `google`: outra falha do Google.
+          - `gravacao`: a autorização não pôde ser guardada.
+      "400":
+        description: O `state` não veio ou difere do cookie (code `bad_request`).
+        content: { application/json: { schema: { $ref: "../componentes.yaml#/components/schemas/Erro" } } }
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "409":
+        description: Falta o cliente OAuth ou a chave de integrações (code `nao_configurada`).
+        content: { application/json: { schema: { $ref: "../componentes.yaml#/components/schemas/Erro" } } }
+      "422": { $ref: "../componentes.yaml#/components/responses/Erro" }

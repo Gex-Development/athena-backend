@@ -136,3 +136,33 @@ def test_regras_do_controle_ficam_travadas():
         assert "controle_alterado" in operacoes[chave]["description"]
     assert "controle_alterado" in cortes["description"]
     assert "null" in evento["properties"]["conversaId"]["type"]
+
+
+def test_integracoes_sao_so_de_admin():
+    integracoes = {
+        chave: operacao
+        for chave, operacao in operacoes_do_contrato().items()
+        if chave[1].startswith("/integracoes/")
+    }
+
+    planilhas = ("", "/iniciar", "/callback")
+    assert {("GET", f"/integracoes/planilhas{fim}") for fim in planilhas} <= set(integracoes)
+    assert {operacao.get("x-papel") for operacao in integracoes.values()} == {"admin"}
+    assert not [chave for chave, operacao in integracoes.items() if "security" in operacao]
+
+
+def test_autorizacao_das_planilhas_trava_estados_motivos_e_codigos():
+    operacoes = operacoes_do_contrato()
+    base = "/integracoes/planilhas"
+    estado = operacoes[("GET", base)]["responses"]["200"]["content"]["application/json"]["schema"]
+    volta = operacoes[("GET", f"{base}/callback")]["responses"]
+    motivos = re.findall(r"^- `(\w+)`:", volta["302"]["description"], re.MULTILINE)
+
+    assert estado["properties"]["estado"]["enum"] == ["pendente", "conectada", "recusada"]
+    assert motivos == [
+        *("cancelado", "codigo", "sem_token", "escopo", "api_desligada"),
+        *("sem_acesso", "dominio", "google", "gravacao"),
+    ]
+    assert "bad_request" in volta["400"]["description"]
+    for resposta in (volta["409"], operacoes[("GET", f"{base}/iniciar")]["responses"]["409"]):
+        assert "nao_configurada" in resposta["description"]
