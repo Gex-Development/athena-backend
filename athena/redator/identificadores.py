@@ -42,6 +42,16 @@ def digitos(cadeia: str) -> str:
     return "".join(grupos(cadeia))
 
 
+def sem_curto_do_fim(cadeia: str) -> str:
+    return CURTO_DO_FIM.sub("", cadeia)
+
+
+def numero_citado(cadeia: str) -> str:
+    sem_fim = sem_curto_do_fim(cadeia)
+    inteiro = len(digitos(sem_fim)) >= MIN_CADEIA or len(grupos(sem_fim)[-1]) >= MIN_NUMERO
+    return digitos(sem_fim if inteiro else cadeia)
+
+
 @dataclass(frozen=True)
 class Identificadores:
     emails: frozenset[str] = field(repr=False)
@@ -63,12 +73,15 @@ class Identificadores:
         return numero in self.inteiros or any(numero in longo for longo in self.longos)
 
     def tem_cadeia(self, cadeia: str) -> bool:
-        sem_fim = digitos(CURTO_DO_FIM.sub("", cadeia))
+        inteira, sem_fim = digitos(cadeia), digitos(sem_curto_do_fim(cadeia))
         return (
-            self.tem_numero(digitos(cadeia))
+            self.tem_numero(inteira)
             or all(len(g) >= MIN_NUMERO and self.tem_numero(g) for g in grupos(cadeia))
-            or any(inteiro.endswith(sem_fim) for inteiro in self.inteiros)
+            or (sem_fim != inteira and self.termina_com(sem_fim))
         )
+
+    def termina_com(self, numero: str) -> bool:
+        return numero in self.inteiros or any(longo.endswith(numero) for longo in self.longos)
 
 
 def normalizar_link(link: str) -> str:
@@ -109,6 +122,6 @@ def identificadores_sem_fonte(texto: str, fontes: str, fontes_de_link: str) -> l
             *(citados.links - extrair(fontes_de_link).links),
             *(citados.codigos - vistos.codigos),
             *(n for n in citados.numeros if not vistos.tem_numero(n)),
-            *(digitos(c) for c in citados.cadeias if not vistos.tem_cadeia(c)),
+            *(numero_citado(c) for c in citados.cadeias if not vistos.tem_cadeia(c)),
         }
     )
