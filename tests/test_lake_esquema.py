@@ -21,6 +21,14 @@ CUSTO = re.compile(
 )
 DRIVER_MYSQL = re.compile(r"(import|from) (\w*mysql\w*)|mysql(\+\w+)?://", re.I)
 PESSOAL = re.compile(r"e_?mail|fone|phone|nome_cliente|endereco|address|cpf|documento", re.I)
+TIPOS = {
+    "DATE": "dt_dia", "TIMESTAMP": "dt_transacao_utc",
+    "INTEGER": "qt_unidades nr_ciclo fl_recorrente fl_teste",
+    "DECIMAL": "vl_preco_usd vl_iva_usd vl_frete_cobrado_usd vl_cupom_desconto_usd vl_coletado_usd",
+    "VARCHAR": "cd_gateway id_transacao id_transacao_gateway id_grupo_pedido id_cliente id_conta "
+    "id_oferta nm_oferta id_produto_casa nm_produto cd_tipo_item cd_tipo_venda "
+    "cd_metodo_pagamento ds_cupom",
+}  # fmt: skip
 
 
 @pytest.mark.parametrize("proibida", [SEGREDO, CUSTO, PESSOAL])
@@ -57,6 +65,8 @@ def test_esquema_do_sqlglot_so_tem_a_fct_transacoes():
     colunas = montado["awsdatacatalog"]["gex_db_prod_silver"]["fct_transacoes"]
 
     assert set(colunas) == set(esquema.COLUNAS)
+    por_tipo = {t: " ".join(n for n in colunas if colunas[n] == t) for t in colunas.values()}
+    assert por_tipo == TIPOS
     colunas_de_data = {nome: tipo for nome, tipo in colunas.items() if tipo == "DATE"}
     montado["awsdatacatalog"]["gex_db_prod_silver"]["fct_transacoes"] = colunas_de_data
     assert montado == esperado
