@@ -43,15 +43,24 @@ def test_encolhe_em_tres_niveis_e_mantem_a_mensagem_alvo(monkeypatch):
     vistos = simular(monkeypatch, *[ErroEstadoGrande("x")] * 3, "leitura")
 
     assert encolher.decidir_com_corte(original, {}, chave="k") == "leitura"
-    assert [len(v["conversation"]) for v in vistos] == [60, 41, 21, 11]
+    assert [len(v["conversation"]) for v in vistos] == [60, 39, 19, 9]
     assert [len(v["conversation"][0]["text"]) for v in vistos] == [3000, 2000, 1000, 600]
     assert all(v["conversation"][-1]["target"] for v in vistos)
-    assert vistos[3]["conversation"][5]["text"] == (
-        "[50 messages omitted from the middle of this case]"
+    assert vistos[3]["conversation"][4]["text"] == (
+        "[52 messages omitted from the middle of this case]"
     )
-    assert vistos[3]["order_summary"]["orders"] == [*range(10), "[50 more omitted]"]
+    assert [len(v["conversation"][-1]["text"]) for v in vistos] == [3000] * 4
+    assert vistos[3]["order_summary"]["orders"] == [{"omitted": 50}, *range(50, 60)]
     assert vistos[3]["order_summary"]["identified"] is True
     assert len(original["conversation"]) == 60
+
+
+def test_nivel_que_nao_encolhe_nada_nao_repete_a_chamada(monkeypatch):
+    pequeno = {"conversation": [{"i": 1, "text": "x" * 700}], "order_summary": {}}
+    vistos = simular(monkeypatch, ErroEstadoGrande("x"), "leitura")
+
+    assert encolher.decidir_com_corte(pequeno, {}, chave="k") == "leitura"
+    assert [len(v["conversation"][0]["text"]) for v in vistos] == [700, 600]
 
 
 def test_se_nem_o_menor_cabe_o_erro_sobe(monkeypatch):
