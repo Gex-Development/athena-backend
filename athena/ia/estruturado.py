@@ -5,7 +5,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from athena.ia.openrouter import ErroFormato, custo_informado, enviar
+from athena.ia.openrouter import ErroFormato, ErroModelo, custo_informado, enviar
 
 CAMINHO = "/v1/chat/completions"
 FORA_DO_FORMATO = (AttributeError, IndexError, KeyError, OverflowError, TypeError, ValueError)
@@ -77,12 +77,16 @@ def perguntar[T: BaseModel](
         ],
     }
     total: float | None = 0.0
-    for modelo in modelos:
+    for posicao, modelo in enumerate(modelos):
         try:
             dados = enviar(CAMINHO, corpo | {"model": modelo}, **opcoes)
         except ErroFormato:
             total = None
             continue
+        except ErroModelo as falha:
+            if posicao:
+                falha.custo_usd = total
+            raise
         uso = ler_uso(dados)
         total = somar(total, uso.custo_usd)
         try:
