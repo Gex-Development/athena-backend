@@ -1,5 +1,4 @@
-import yaml
-
+from athena.ferramentas.regras import CELULA_POR_MOTIVO, MOTIVOS_SO_HUMANO
 from athena.sensor.catalogo import DIR_CATALOGO, VERSAO_CATALOGO, ler_lista
 
 PASTA = DIR_CATALOGO / VERSAO_CATALOGO
@@ -27,8 +26,8 @@ def test_cada_arquivo_tem_os_motivos_e_submotivos_esperados():
     assert achados == SUBMOTIVOS_POR_MOTIVO
 
 
-def test_regras_gerais_sao_da_versao_da_taxonomia_do_catalogo():
-    regras = yaml.safe_load((PASTA / "taxonomia_0_regras.yaml").read_text(encoding="utf-8"))
+def test_motivo_da_taxonomia_tem_celula_e_os_sensiveis_vao_so_para_humano():
+    motivos = {m for por_arquivo in SUBMOTIVOS_POR_MOTIVO.values() for m in por_arquivo}
 
-    assert regras["versao"] == "v3.12"
-    assert len(regras["regras_gerais"]) == 6
+    assert motivos <= set(CELULA_POR_MOTIVO)
+    assert {"saude", "confianca_fraude", "compra_nao_reconhecida"} == MOTIVOS_SO_HUMANO
