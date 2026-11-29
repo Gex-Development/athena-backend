@@ -4,8 +4,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from athena.ferramentas.chatwoot import estado
+from athena.ferramentas.chatwoot import escrita, estado
 from athena.ferramentas.chatwoot import gravar as modulo
+from athena.ferramentas.chatwoot.escrita import NotaIncerta
 from athena.ferramentas.chatwoot.estado import UltimaGravacao
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.chatwoot.travas import TravaChatwoot
@@ -142,6 +143,46 @@ def test_texto_novo_depois_da_resposta_perdida_nao_repete_a_nota(falso, aplicou,
     anotar(falso, 7, OUTRA)
     anotar(falso, 7, NOTA)
     assert [nota for nota in notas(falso) if not nota.startswith("texto")] == ficam
+
+
+def test_nota_igual_a_de_outra_mensagem_sem_numero_nao_e_adotada_nem_repetida(falso):
+    perder_resposta(falso, "messages", rele=False, mensagem_id=7, nota_privada=NOTA)
+    perder_resposta(falso, "messages", False, rele=False, mensagem_id=8, nota_privada=NOTA)
+
+    for mensagem_id in (8, 7, 8):
+        with pytest.raises(NotaIncerta):
+            anotar(falso, mensagem_id, NOTA)
+    assert notas(falso) == [NOTA]
+
+
+@pytest.mark.parametrize("aplicou", [True, False])
+def test_resposta_perdida_com_outra_igual_sem_numero_fica_incerta_na_hora(falso, aplicou):
+    perder_resposta(falso, "messages", rele=False, mensagem_id=7, nota_privada=NOTA)
+    normal = falso.escrever
+
+    def escrever(caminho, corpo):
+        if aplicou:
+            normal(caminho, corpo)
+        raise httpx.ReadTimeout("x")
+
+    falso.escrever = escrever
+    with pytest.raises(NotaIncerta):
+        anotar(falso, 8, NOTA)
+    falso.escrever = normal
+    with pytest.raises(NotaIncerta):
+        anotar(falso, 8, NOTA)
+    assert len(notas(falso)) == 1 + aplicou
+
+
+def test_procura_que_nao_termina_nao_repete_a_nota(falso, monkeypatch):
+    perder_resposta(falso, "messages", rele=False, mensagem_id=7, nota_privada=NOTA)
+    monkeypatch.setattr(escrita, "MAX_PAGINAS", 1)
+    falso.mensagens[702].extend(mensagem(n) for n in range(1100, 1150))
+    feitos = falso.corpos()
+
+    with pytest.raises(NotaIncerta):
+        anotar(falso, 7, NOTA)
+    assert falso.corpos() == feitos
 
 
 def test_nota_que_saiu_publica_nao_e_repetida(falso):
