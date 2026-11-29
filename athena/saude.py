@@ -12,7 +12,8 @@ from sqlalchemy import NullPool, create_engine, text
 
 from athena.config.settings import Settings, get_settings
 from athena.ia.openrouter import ErroModelo
-from athena.sensor.jev import decidir
+from athena.sensor.encolher import decidir_com_corte
+from athena.sensor.estado import Msg, montar
 from athena.sensor.marcas import PerguntaJev
 
 PERGUNTA = PerguntaJev("noul", "Test?", {"true": "yes", "false": "no"})
@@ -59,8 +60,8 @@ def testar_chatwoot(settings: Settings, cliente: httpx.Client | None = None) -> 
 def testar_openrouter(settings: Settings, cliente: httpx.Client | None = None) -> str:
     if not settings.openrouter_api_key:
         raise Pendente("falta ATHENA_OPENROUTER_API_KEY")
-    leitura = decidir(
-        "Health check.",
+    leitura = decidir_com_corte(
+        montar([Msg("cliente", "", "Health check.")], None, "email"),
         {"saude": PERGUNTA},
         chave=settings.openrouter_api_key,
         cliente=cliente,
