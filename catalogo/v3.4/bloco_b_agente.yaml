@@ -41,7 +41,7 @@
   bloco: B_agente
   tipo: choice
   instrucao: 'Judge ONLY the agent message marked TARGET. If it makes a concrete retention offer, which type is
-    the main offer? If several, pick the most generous one. If there is no offer, answer none.
+    the main offer? If several, pick the most generous one. If there is no offer, answer nenhuma.
 
     '
   criterios:

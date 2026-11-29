@@ -46,3 +46,4 @@ def test_c1_manda_conferir_os_dados_do_pedido():
 
 def test_b2_tem_opcao_para_mensagem_sem_oferta():
     assert "nenhuma" in PERGUNTAS["B2"].criterios
+    assert "answer nenhuma" in PERGUNTAS["B2"].instrucao
