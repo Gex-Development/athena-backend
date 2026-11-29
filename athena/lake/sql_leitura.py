@@ -54,8 +54,9 @@ JUNCOES = {"", "INNER", "OUTER", "LEFT", "RIGHT", "FULL"}
 REGRAS = (
     (exp.Anonymous, lambda no: no.name.lower() not in FUNCOES_PELO_NOME, "função desconhecida"),
     (exp.Table, lambda no: not isinstance(no.this, exp.Identifier), "função de tabela"),
-    (exp.Table, lambda no: no.alias_column_names, "lista de colunas no apelido da tabela"),
+    (exp.TableAlias, lambda no: no.columns, "lista de colunas no apelido"),
     (exp.Select, lambda no: not no.expressions, "SELECT sem colunas"),
+    (exp.Alias, lambda no: troca_o_nome(no), "apelido com nome de outra coluna"),
     (exp.Join, lambda no: not (no.args.get("on") or no.args.get("using")), "JOIN sem ON ou USING"),
     (exp.Join, lambda no: {no.side, no.kind} - JUNCOES, "esse tipo de JOIN"),
     (exp.Is, lambda no: not isinstance(no.expression, exp.Null), "IS TRUE ou IS FALSE"),
@@ -91,6 +92,11 @@ def ler(sql: str) -> exp.Query:
     return arvore
 
 
+def troca_o_nome(apelido: exp.Alias) -> bool:
+    coluna, nome = apelido.this.unnest(), apelido.alias.lower()
+    return isinstance(coluna, exp.Column) and coluna.name.lower() != nome in esquema.COLUNAS
+
+
 def asteriscos(arvore: exp.Query) -> list[exp.Star]:
     return [no for no in arvore.find_all(exp.Star) if not isinstance(no.parent, exp.Count)]
 
@@ -114,6 +120,7 @@ def trocar_having(arvore: exp.Query, tipo: type[exp.Expression]) -> None:
 
 
 def qualificar(arvore: exp.Query) -> exp.Query:
+    arvore = arvore.copy()
     trocar_having(arvore, exp.Where)
     opcoes = {"catalog": esquema.CATALOGO, "db": esquema.BANCO, "infer_schema": False}
     opcoes |= {"schema": esquema.esquema_sqlglot(), "expand_alias_refs": False}
