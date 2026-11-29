@@ -1,0 +1,65 @@
+import time
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import Engine
+from starlette.requests import ClientDisconnect
+
+from athena.api.auth import erro
+from athena.api.entrada import MensagemRecebida, aceitar, assinatura_valida, instante_valido
+from athena.config.banco import get_engine
+from athena.config.settings import Settings, get_settings
+from athena.eventos.registro import TipoEvento, registrar
+from athena.fila import enfileirar
+
+router = APIRouter(prefix="/v1/webhooks")
+
+MAIOR_CORPO = 1024 * 1024
+
+
+async def ler_corpo(pedido: Request) -> bytes:
+    corpo = bytearray()
+    async for parte in pedido.stream():
+        corpo += parte
+        if len(corpo) > MAIOR_CORPO:
+            raise erro(413, "Corpo maior que 1 MiB.", "payload_too_large")
+    return bytes(corpo)
+
+
+async def corpo_assinado(pedido: Request, segredo: str | None) -> bytes:
+    instante = pedido.headers.get("X-Chatwoot-Timestamp", "")
+    assinatura = pedido.headers.get("X-Chatwoot-Signature", "")
+    recusa = erro(401, "Assinatura inválida.", "unauthorized")
+    segredo = (segredo or "").strip()
+    if not segredo or not instante_valido(instante, time.time()):
+        raise recusa
+    try:
+        corpo = await ler_corpo(pedido)
+    except ClientDisconnect:
+        raise recusa from None
+    if not assinatura_valida(segredo, assinatura, instante, corpo):
+        raise recusa
+    return corpo
+
+
+def receber(engine: Engine, mensagem: MensagemRecebida) -> None:
+    conversa, caixa = mensagem.conversation.id, mensagem.inbox.id
+    with engine.begin() as conexao:
+        item = enfileirar(conexao, mensagem_id=mensagem.id, conversa_id=conversa, caixa_id=caixa)
+        if item is not None:
+            dados = {"fila": item, "caixa": caixa}
+            registrar(conexao, conversa, TipoEvento.RECEBIDA, dados=dados)
+
+
+@router.post("/chatwoot")
+async def chatwoot(
+    pedido: Request,
+    engine: Annotated[Engine, Depends(get_engine)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, str]:
+    corpo = await corpo_assinado(pedido, settings.chatwoot_webhook_secret)
+    mensagem = aceitar(corpo, settings.chatwoot_conta, settings.caixas_de_atendimento)
+    if mensagem:
+        await run_in_threadpool(receber, engine, mensagem)
+    return {"status": "ok"}

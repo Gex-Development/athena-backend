@@ -161,6 +161,18 @@ def test_registra_e_lista_a_trilha_da_conversa(engine):
 
 
 @precisa_banco
+def test_com_a_conexao_quem_chama_decide_quando_confirmar(engine):
+    with engine.connect() as conexao:
+        registrar(conexao, 78, TipoEvento.RECEBIDA)
+        assert conexao.in_transaction()
+        conexao.rollback()
+        registrar(conexao, 79, TipoEvento.RECEBIDA)
+        conexao.commit()
+
+    assert [e.conversaId for e in listar(engine)] == [79]
+
+
+@precisa_banco
 def test_banco_recusa_tipo_fora_do_contrato(engine):
     with pytest.raises(Exception, match="eventos_tipo_valido"), engine.begin() as conexao:
         conexao.execute(text("INSERT INTO athena.eventos (conversa_id, tipo) VALUES (1, 'outro')"))
