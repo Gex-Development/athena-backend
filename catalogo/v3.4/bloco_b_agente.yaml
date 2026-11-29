@@ -1,0 +1,126 @@
+- codigo: B1
+  bloco: B_agente
+  tipo: noul
+  instrucao: 'Read the whole conversation for context, then judge ONLY the agent message marked TARGET. Does that
+    TARGET agent message make a concrete retention offer to the customer, i.e. put a specific alternative on the
+    table instead of (or before) a full refund?
+
+    '
+  criterios:
+    'true': 'A concrete proposal the customer can accept: a partial refund (the customer keeps the product and gets
+      any % or amount back); a restocking-fee return (refund minus the restocking fee, usually 80% back), INCLUDING
+      when the agent informs the restocking fee on a return whose refund has NOT been processed yet (money still
+      at stake); an exchange/replacement; free product or bonus; discount on a next order; extended deadline/trial;
+      reshipping the order or resending a lost/damaged item INSTEAD OF the refund the customer asked for; or an
+      explicit full-refund offer.'
+    'false': 'No concrete proposal: asking why, asking for order data or tracking, explaining the guarantee or policy,
+      telling that a refund (with or without restocking fee) HAS ALREADY BEEN PROCESSED, return/shipping instructions,
+      apologies, greetings, follow-up reminders without a new proposal, reshipping when the customer only asked
+      where the order is (no refund request).'
+  exemplos_fronteira:
+  - texto: would you consider giving the product a bit more time?
+    esperado: 'false'
+    motivo: sondagem sem proposta concreta
+  - texto: Your refund has been processed. You should see it in 5-7 business days.
+    esperado: 'false'
+    motivo: execução de reembolso já combinado
+  - texto: I can offer you a 30% refund right now and you keep the product.
+    esperado: 'true'
+    motivo: parcial concreto
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.95
+  status: em_certificacao
+  alimenta:
+  - tentou_reter
+  - rodadas
+  - primeira_oferta
+  - trajetoria_ofertas
+- codigo: B2
+  bloco: B_agente
+  tipo: choice
+  instrucao: 'Judge ONLY the agent message marked TARGET. If it makes a concrete retention offer, which type is
+    the main offer? If several, pick the most generous one. If there is no offer, answer none.
+
+    '
+  criterios:
+    parcial: 'Partial refund: the customer keeps the product and gets a % or an amount of money back.'
+    restocking: Return the product and get a refund minus a restocking fee (usually 80% back).
+    reenvio: 'Resolve the problem instead of refunding: reship the order (e.g. to the correct address), resend a
+      lost or damaged item.'
+    troca: Exchange for a different product or flavor, or replacement of a defective item.
+    bonus: Something extra for free to keep the customer (extra bottles, a gift).
+    desconto_proxima: Discount or credit on a future order.
+    prazo: Extended deadline, extended guarantee or more time to try.
+    reembolso_total: Explicit offer of a full refund.
+    nenhuma: No concrete offer in this message.
+    outro: A concrete offer that fits none of the above.
+  cortes:
+    alto: 0.8
+    baixo: 0.55
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - trajetoria_ofertas
+  - escalonamento
+  - o_que_funciona
+- codigo: B3
+  bloco: B_agente
+  tipo: choice
+  instrucao: 'Judge ONLY the agent message marked TARGET. At the end of this message, what is left waiting for the
+    customer?
+
+    '
+  criterios:
+    oferta: An offer the customer can accept or refuse.
+    pergunta_dado: A question or a request for information/data (order number, reason, photos).
+    encerramento: 'A closing/confirmation: something was done or resolved; nothing is asked.'
+    informacao: Information only (instructions, policy), with no question and no offer.
+    indefinido: Unclear.
+  cortes:
+    alto: 0.8
+    baixo: 0.55
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - sumido_na_oferta
+  - episodio_silencio
+- codigo: B4
+  bloco: B_agente
+  tipo: noul
+  instrucao: Read the conversation for context, then judge ONLY the agent message marked TARGET. Does the agent
+    ask the customer to send the product back or to provide the return tracking number?
+  criterios:
+    'true': Asks for the physical return or the return tracking.
+    'false': No such request.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - status_devolucao
+- codigo: B8
+  bloco: B_agente
+  tipo: choice
+  instrucao: Read the conversation for context, then judge ONLY the agent message marked TARGET. If the message
+    makes an offer, what argument justifies it? Answer 'nenhuma' if there is no offer or no justification.
+  criterios:
+    escalonamento_e_excecao: Escalonamento e exceção
+    custo_da_devolucao_fisica: Custo da devolução física
+    corpo_precisa_de_tempo_uso_minimo_ajuste_de_protocolo: Corpo precisa de tempo / uso mínimo / ajuste de protocolo
+    garantia_vencendo: Garantia vencendo
+    legitimidade_nao_e_golpe_cobranca_legitima: Legitimidade — 'não é golpe' / cobrança legítima
+    ja_enviado_impossivel_cancelar: Já enviado — impossível cancelar
+    disputa_bancaria_e_lenta_e_trava: Disputa bancária é lenta e trava
+    urgencia_da_oferta: Urgência da oferta
+    nenhuma: No offer or no justification.
+    outro: Other argument.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - o_que_funciona

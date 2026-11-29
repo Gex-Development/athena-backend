@@ -1,0 +1,122 @@
+- codigo: C2_arrependimento_motivo_pessoal
+  bloco: C_fechamento
+  tipo: choice
+  instrucao: 'Read the WHOLE case (all conversations and the case timeline). The main contact reason of this case
+    is ''Arrependimento (motivo pessoal)''. Which sub-reason best describes why the customer contacted us? Use order_summary
+    (bank data) to check facts: whether an upsell/extra was actually bought, what was purchased and when, and whether
+    a refund was already done before the customer wrote; the text decides the reason, the order data only disambiguates.
+    An upsell in order_summary is NOT a reason by itself: use Cobrança/Upsell only if the customer''s text complains
+    about extra bottles, an extra product, an extra charge or the amount. If the text is about something else (no
+    reason, health, results, delivery, being pushed by our sales messages), ignore the upsell. customer_purchase_history
+    lists ALL purchases of this person (any account), with traffic_source (e.g. sms_monetizacao, email, call center,
+    afiliado); `linked` marks the order of this case. Use it only as context to understand which purchase the customer
+    is talking about.'
+  criterios:
+    Mudou de ideia / impulso: 'Says they changed their mind, had second thoughts, or bought on impulse, giving up
+      the product itself, including "it is not what I thought it was" or "I did not understand what I was buying".
+      NOT this: a mistake about quantity, package size, upgrade or extra bottles (Cobrança / Upsell).'
+    Família/cônjuge não aprovou: A spouse or relative objected to the purchase, or someone else decided they should
+      not keep it.
+    Não precisa mais: No longer needs it, already has enough, bought it for someone who will not use it, or has
+      no room for it.
+    Aperto financeiro: Cannot afford it because of their own situation (lost job, bills, needs the money) WITHOUT
+      saying the price is too high.
+    outro: A clear personal reason that fits none of the options above.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - submotivo
+- codigo: C2_cobranca_preco
+  bloco: C_fechamento
+  tipo: choice
+  instrucao: 'Read the WHOLE case (all conversations and the case timeline). The main contact reason of this case
+    is ''Cobrança & Preço''. Which sub-reason best describes why the customer contacted us? Use order_summary (bank
+    data) to check facts: whether an upsell/extra was actually bought, what was purchased and when, and whether
+    a refund was already done before the customer wrote; the text decides the reason, the order data only disambiguates.
+    An upsell in order_summary is NOT a reason by itself: use Cobrança/Upsell only if the customer''s text complains
+    about extra bottles, an extra product, an extra charge or the amount. If the text is about something else (no
+    reason, health, results, delivery, being pushed by our sales messages), ignore the upsell. customer_purchase_history
+    lists ALL purchases of this person (any account), with traffic_source (e.g. sms_monetizacao, email, call center,
+    afiliado); `linked` marks the order of this case. Use it only as context to understand which purchase the customer
+    is talking about.'
+  criterios:
+    Upsell/add-on não intencional: 'Mentions extra bottles, a bigger package, an add-on, an upgrade or an extra
+      order they did not mean to buy, including "I wanted 3 and bought 6 by mistake" or "I clicked the upgrade by
+      accident", including an upgrade that did not replace the first order. Also this: says "charged twice" but
+      the two charges have DIFFERENT amounts or are for different products or quantities.'
+    Cobrado mais de uma vez: 'Says the SAME amount was charged twice or more for one order, with no second product,
+      upgrade or different amount mentioned. NOT this: two charges with different amounts (Upsell) · only asks to
+      confirm there is no duplicate charge (Compra & Checkout).'
+    Assinatura/recorrência não autorizada: Complains about, or wants to stop, a recurring charge or automatic shipment
+      they did not authorize.
+    Valor, taxa ou moeda inesperados: The total, a fee, shipping or the currency (US dollars) was different from
+      what they saw or expected.
+    Achou caro: Says it is too expensive, the conversion rate makes it too much, or found it cheaper elsewhere.
+    outro: A clear billing complaint that fits none of the options above.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - submotivo
+- codigo: C2_confianca_fraude
+  bloco: C_fechamento
+  tipo: choice
+  instrucao: 'Read the WHOLE case (all conversations and the case timeline). The main contact reason of this case
+    is ''Confiança & Fraude''. Which sub-reason best describes why the customer contacted us? Use order_summary
+    (bank data) to check facts: whether an upsell/extra was actually bought, what was purchased and when, and whether
+    a refund was already done before the customer wrote; the text decides the reason, the order data only disambiguates.
+    An upsell in order_summary is NOT a reason by itself: use Cobrança/Upsell only if the customer''s text complains
+    about extra bottles, an extra product, an extra charge or the amount. If the text is about something else (no
+    reason, health, results, delivery, being pushed by our sales messages), ignore the upsell. customer_purchase_history
+    lists ALL purchases of this person (any account), with traffic_source (e.g. sms_monetizacao, email, call center,
+    afiliado); `linked` marks the order of this case. Use it only as context to understand which purchase the customer
+    is talking about.'
+  criterios:
+    Anúncio enganoso / celebridade falsa: Says the ad or video lied, used a fake celebrity or made false promises,
+      before or without using the product.
+    Pitch mudou depois da compra: Gave up right after buying because the video then said to take 2-3 doses a day
+      or to buy more bottles, with no extra charge.
+    Acha que é golpe: 'Calls it a scam or fraud or distrusts the company in general, without pointing to the ad
+      and with no concrete problem (charge, delivery, result, refund) behind it. Also this: says the product or
+      bottles look fake, counterfeit or not original (colors, labels, seals), before or without using it.'
+    outro: A clear trust or fraud concern that fits none of the options above.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - submotivo
+- codigo: C2_compra_nao_reconhecida
+  bloco: C_fechamento
+  tipo: choice
+  instrucao: 'Read the WHOLE case (all conversations and the case timeline). The main contact reason of this case
+    is ''Compra não reconhecida''. Which sub-reason best describes why the customer contacted us? Use order_summary
+    (bank data) to check facts: whether an upsell/extra was actually bought, what was purchased and when, and whether
+    a refund was already done before the customer wrote; the text decides the reason, the order data only disambiguates.
+    An upsell in order_summary is NOT a reason by itself: use Cobrança/Upsell only if the customer''s text complains
+    about extra bottles, an extra product, an extra charge or the amount. If the text is about something else (no
+    reason, health, results, delivery, being pushed by our sales messages), ignore the upsell. customer_purchase_history
+    lists ALL purchases of this person (any account), with traffic_source (e.g. sms_monetizacao, email, call center,
+    afiliado); `linked` marks the order of this case. Use it only as context to understand which purchase the customer
+    is talking about.'
+  criterios:
+    Diz que não pediu: Says they did not place the order or received something they did not order, without pointing
+      to someone else.
+    Terceiro usou cartão ou conta: Says someone else used their card, account or phone, or bought without their
+      authorization.
+    Familiar diz que o comprador não entendeu: A relative or caregiver writes that the buyer (elderly, ill, confused)
+      did not understand what they bought.
+    outro: Does not recognize the purchase, in a situation that fits none of the options above.
+  cortes:
+    alto: 0.85
+    baixo: 0.65
+  meta_acuracia: 0.9
+  status: em_certificacao
+  alimenta:
+  - submotivo

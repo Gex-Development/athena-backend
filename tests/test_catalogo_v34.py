@@ -9,6 +9,13 @@ POR_ARQUIVO = {
     "bloco_c_5_encerramento.yaml": ["C5", "C13"],
     "bloco_a_2_motivo.yaml": ["A12", "A13"],
     "bloco_c_1_motivo.yaml": ["C1"],
+    "bloco_b_agente.yaml": ["B1", "B2", "B3", "B4", "B8"],
+    "bloco_c_2_submotivos.yaml": [
+        "C2_arrependimento_motivo_pessoal",
+        "C2_cobranca_preco",
+        "C2_confianca_fraude",
+        "C2_compra_nao_reconhecida",
+    ],
 }
 
 
