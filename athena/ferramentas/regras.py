@@ -23,13 +23,23 @@ JANELA_DUPLICADA = timedelta(minutes=10)
 JANELA_RAJADA = timedelta(seconds=60)
 LIMITE_RAJADA = 5
 
-MOTIVOS_SO_HUMANO = {"saude", "chargeback", "fraude"}
+MOTIVOS_SO_HUMANO = {"saude", "confianca_fraude", "compra_nao_reconhecida"}
 CELULA_POR_MOTIVO = {
-    "cancelamento": Celula.RETENCAO,
-    "reembolso": Celula.RETENCAO,
-    "devolucao": Celula.BKO,
-    "calculo_reembolso": Celula.BKO,
-    "garantia": Celula.BKO,
+    "cancelamento_sem_motivo": Celula.RETENCAO,
+    "arrependimento": Celula.RETENCAO,
+    "cobranca_preco": Celula.RETENCAO,
+    "produto_nao_funcionou": Celula.RETENCAO,
+    "confianca_fraude": Celula.RETENCAO,
+    "compra_nao_reconhecida": Celula.RETENCAO,
+    "saude": Celula.RETENCAO,
+    "acompanhamento_reembolso": Celula.BKO,
+    "entrega_pedido": Celula.SAC,
+    "duvida_uso": Celula.SAC,
+    "compra_checkout": Celula.SAC,
+    "comunicacao_cadastro": Celula.SAC,
+    "sem_demanda": Celula.SAC,
+    "ruido": Celula.SAC,
+    "outro": Celula.SAC,
 }
 PRIMEIRA_OFERTA = Decimal("0.05")
 OFERTA_IRRITADO = Decimal("0.15")

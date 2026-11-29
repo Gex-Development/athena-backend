@@ -1,0 +1,96 @@
+motivos:
+- codigo: cancelamento_sem_motivo
+  nome: Motivo não declarado
+  definicao_pt: 'Pede cancelamento, devolução ou reembolso e não dá nenhum motivo no caso, nem quando perguntado. É provisório: se o motivo aparece depois, o caso vai para ele e a trajetória registra "não declarado → motivo". O pedido em si (cancelar, reembolsar) fica nas perguntas por mensagem, não no motivo (decisão do Gabriel, 30/09).'
+  criterio_en: >-
+    Asks to cancel, return or refund and gives NO reason anywhere in the case, even when asked ("cancel my
+    order", "I want a full refund", "do not ship"). NOT this: any stated reason, however short (changed my mind
+    -> Arrependimento; add-on -> Cobrança; doctor -> Saúde) · only "yes/ok/thanks" or an empty message (Sem demanda)
+    · the case STARTS by following up a request made before it (Acompanhamento). Also this: the case starts
+    with a request to cancel or refund with no reason and later only follows it up (package arrived anyway,
+    return address, where is my refund): the FIRST request decides.
+  exemplos_fronteira:
+  - 'Só "cancele, não envie" -> este motivo (não é Arrependimento).'
+  - '"Cancele, mudei de ideia" -> Arrependimento/mudou_de_ideia.'
+  - '"Cancele" e, depois da oferta, "a garantia dizia 100%" -> continua este motivo (objeção à oferta).'
+  - '"Cancele", perguntado o porquê responde "meu médico não deixou" -> Saúde.'
+  submotivos: []
+- codigo: arrependimento
+  nome: Arrependimento (motivo pessoal)
+  definicao_pt: Desiste por um motivo pessoal que ele mesmo declara, sem culpar produto, cobrança, entrega ou saúde.
+  criterio_en: >-
+    The customer STATES a personal reason to give up the product itself: changed my mind, second thoughts,
+    spouse or family objected, no longer needs it, has too much, cannot afford it (own situation). NOT this:
+    no reason at all (Motivo não declarado) · a mistake about QUANTITY, package size, upgrade, extra bottles
+    or add-on ("I wanted 3 months and bought 6 by mistake", "I clicked the upgrade by accident") (Cobrança /
+    Upsell) · "too
+    expensive", price or currency (Cobrança) · doctor, medication, side effect (Saúde) · says the ad lied or it
+    is a scam (Confiança) · gave up because, right after buying, the video said to take more doses a day or buy
+    more bottles (Confiança) · used it and it did not work (Produto não funcionou).
+  exemplos_fronteira:
+  - '"Não tenho como pagar, perdi o emprego" -> aqui (aperto_financeiro); "caro demais com o câmbio" -> Cobrança/achou_caro.'
+  - '"Meu marido não aprovou a compra" -> aqui (decisao_de_terceiro); "meu marido não lembra de ter comprado" -> Compra não reconhecida/familiar_comprador_vulneravel.'
+  - '"Desisti quando o vídeo disse para tomar 3x ao dia" -> Confiança/pitch_pos_compra (decisão do Gabriel, 29/09); se foi cobrado pelos frascos extras -> Cobrança/upsell.'
+  submotivos:
+  - codigo: mudou_de_ideia
+    nome: Mudou de ideia / impulso
+    definicao_pt: Mudou de ideia, se arrependeu ou diz que comprou por engano/impulso, sem outro motivo.
+    criterio_en: 'Says they changed their mind, had second thoughts, or bought on impulse, giving up the product itself, including "it is not what I thought it was" or "I did not understand what I was buying". NOT this: a mistake about quantity, package size, upgrade or extra bottles (Cobrança / Upsell).'
+  - codigo: decisao_de_terceiro
+    nome: Família/cônjuge não aprovou
+    definicao_pt: Um familiar se opôs à compra ou a decisão passou a ser de outra pessoa.
+    criterio_en: A spouse or relative objected to the purchase, or someone else decided they should not keep it.
+  - codigo: nao_precisa_mais
+    nome: Não precisa mais
+    definicao_pt: Não precisa, já tem estoque, comprou para alguém que não vai usar, não tem espaço.
+    criterio_en: No longer needs it, already has enough, bought it for someone who will not use it, or has no room for it.
+  - codigo: aperto_financeiro
+    nome: Aperto financeiro
+    definicao_pt: Não pode pagar por situação própria (desemprego, conta inesperada, precisa do dinheiro), sem julgar o preço.
+    criterio_en: Cannot afford it because of their own situation (lost job, bills, needs the money) WITHOUT saying the price is too high.
+  - codigo: outro
+    nome: Outro motivo pessoal
+    definicao_pt: Motivo pessoal claro que não cabe acima.
+    criterio_en: A clear personal reason that fits none of the options above.
+- codigo: cobranca_preco
+  nome: Cobrança & Preço
+  definicao_pt: Contesta o que foi cobrado ou o preço (upsell, cobrança repetida, recorrência, valor/moeda, caro), mesmo que chame de golpe por causa disso.
+  criterio_en: >-
+    Contests WHAT WAS CHARGED or the price: extra bottles, add-on, upgrade or second order they did not mean to
+    buy; charged twice; subscription they did not agree to; total, fee or currency (US dollars) not expected;
+    too expensive. Requires that the extra was actually BOUGHT or CHARGED (the order summary shows it, or the
+    customer says it was charged or delivered). Also this: even if the customer calls it a scam, fraud or theft BECAUSE of this charge.
+    NOT this: declines an offer to buy more (our sales email, SMS or agent) without having bought it: "just send
+    what I ordered, I will decide later" (Comunicação / venda insistente) · denies the WHOLE purchase, "I never ordered this", "I did not authorize it", hacked account (Compra não reconhecida) ·
+    this motive needs the customer to admit buying something and contest the EXTRA or the amount · only asking to CONFIRM an order or charge is right, without contesting (Compra & Checkout) · does not
+    recognize the purchase at all (Compra não reconhecida) · refund already made came smaller (Acompanhamento) · cannot afford
+    it without judging the price (Arrependimento).
+  exemplos_fronteira:
+  - '"Recebi 18 frascos, pedi 6" -> aqui (upsell_nao_intencional), não Entrega.'
+  - '"Não fiz essa compra, não sei o que é" -> Compra não reconhecida/diz_que_nao_pediu.'
+  - '"Fui cobrado depois de cancelar" -> Acompanhamento/cancelamento_nao_respeitado.'
+  submotivos:
+  - codigo: upsell_nao_intencional
+    nome: Upsell/add-on não intencional
+    definicao_pt: Levou ou foi cobrado por produto, frascos, upgrade ou pedido extra que não pretendia comprar.
+    criterio_en: 'Mentions extra bottles, a bigger package, an add-on, an upgrade or an extra order they did not mean to buy, including "I wanted 3 and bought 6 by mistake" or "I clicked the upgrade by accident", including an upgrade that did not replace the first order. Also this: says "charged twice" but the two charges have DIFFERENT amounts or are for different products or quantities.'
+  - codigo: cobranca_repetida
+    nome: Cobrado mais de uma vez
+    definicao_pt: Diz que foi cobrado 2+ vezes pelo que considera um só pedido, sem citar produto extra.
+    criterio_en: 'Says the SAME amount was charged twice or more for one order, with no second product, upgrade or different amount mentioned. NOT this: two charges with different amounts (Upsell) · only asks to confirm there is no duplicate charge (Compra & Checkout).'
+  - codigo: recorrencia_nao_autorizada
+    nome: Assinatura/recorrência não autorizada
+    definicao_pt: Reclama de (ou teme) cobrança recorrente ou envio automático que não autorizou.
+    criterio_en: Complains about, or wants to stop, a recurring charge or automatic shipment they did not authorize.
+  - codigo: preco_inesperado
+    nome: Valor, taxa ou moeda inesperados
+    definicao_pt: O total, uma taxa/frete ou a moeda (dólar) ficou diferente do que viu ou esperava.
+    criterio_en: The total, a fee, shipping or the currency (US dollars) was different from what they saw or expected.
+  - codigo: achou_caro
+    nome: Achou caro
+    definicao_pt: Julga o preço alto, inclusive pelo câmbio, ou achou mais barato em outro lugar.
+    criterio_en: Says it is too expensive, the conversion rate makes it too much, or found it cheaper elsewhere.
+  - codigo: outro
+    nome: Outra questão de cobrança
+    definicao_pt: Contestação de cobrança clara que não cabe acima.
+    criterio_en: A clear billing complaint that fits none of the options above.
