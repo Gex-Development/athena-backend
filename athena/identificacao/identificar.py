@@ -1,10 +1,10 @@
 import re
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
 
-from athena.ia.estruturado import Uso
+from athena.ia.estruturado import Uso, somar
 from athena.identificacao import resolucao
 from athena.identificacao.extracao import Candidatos, codigos_no_texto, unicos
 from athena.identificacao.janela import Compra, Regra, aplicar_janela, normalizar_codigo
@@ -47,8 +47,14 @@ class Identificacao:
     uso: Uso | None = None
 
 
+@dataclass(frozen=True)
+class Vinculo:
+    prob: float
+    custo_usd: float | None
+
+
 Extrair = Callable[[Sequence[Msg]], Candidatos]
-Perguntar = Callable[[Grupo], float]
+Perguntar = Callable[[Grupo], Vinculo]
 Achados = dict[Compra, tuple[Grupo, ComoAchou]]
 
 
@@ -108,6 +114,13 @@ def grupos_do_caso(dono: Dono, codigos: list[str], busca: Busca) -> Achados:
     return achados
 
 
+def com_o_vinculo(uso: Uso | None, vinculos: Iterable[Vinculo]) -> Uso | None:
+    for vinculo in vinculos:
+        uso = uso or Uso(None, 0.0, None, None)
+        uso = replace(uso, custo_usd=somar(uso.custo_usd, vinculo.custo_usd))
+    return uso
+
+
 def identificar(
     conversa: Conversa, fonte: FontePedidos, perguntar: Perguntar, extrair: Extrair | None = None
 ) -> Identificacao:
@@ -124,10 +137,16 @@ def identificar(
     achados = grupos_do_caso(dono, codigos, busca)
     grupos = sorted((g for g, _ in achados.values()), key=lambda g: (g.comprado_em, *g.chave))
     citados = busca.indice.citados_no_texto((m.texto for m in conversa.mensagens), grupos)
+    vinculos: list[Vinculo] = []
+
+    def prob_do_vinculo(compra: Compra) -> float:
+        vinculos.append(perguntar(achados[compra][0]))
+        return vinculos[-1].prob
+
     escolhidas = aplicar_janela(
         [g.compra() for g in grupos],
         conversa.primeira_mensagem,
-        lambda compra: perguntar(achados[compra][0]),
+        prob_do_vinculo,
         [*citados, *codigos, dono.codigo or ""],
     )
     pedidos = tuple(
@@ -135,4 +154,4 @@ def identificar(
         for e in escolhidas
     )
     status = "encontrado" if pedidos else "sem_grupo_na_janela"
-    return Identificacao(status, pedidos, busca.consultas, uso)
+    return Identificacao(status, pedidos, busca.consultas, com_o_vinculo(uso, vinculos))
