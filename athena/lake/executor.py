@@ -1,10 +1,20 @@
+import logging
 import time
 from collections.abc import Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any
 
+import boto3
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
+from botocore.parsers import ResponseParserError
+
+from athena.config.settings import Settings
 from athena.lake import esquema
+
+logger = logging.getLogger("athena.lake")
+logging.getLogger("botocore").setLevel(logging.INFO)
 
 PRAZO = 15.0
 INTERVALO = 0.3
@@ -12,6 +22,8 @@ MAX_LINHAS = 3000
 MAX_POR_PAGINA = 1000
 MAX_PARAMETRO = 1024
 FINAIS = {"SUCCEEDED", "FAILED", "CANCELLED"}
+FALHAS_AWS = (BotoCoreError, ClientError)
+RESPOSTA_ILEGIVEL = (AttributeError, KeyError, TypeError, ValueError, ResponseParserError)
 LEU_DEMAIS = "a consulta passou do teto de bytes"
 
 Linha = dict[str, str | None]
@@ -34,6 +46,27 @@ def literal(valor: str) -> str:
     return texto
 
 
+def cliente_athena(settings: Settings) -> Any:
+    return boto3.client(
+        "athena",
+        region_name=settings.aws_region,
+        aws_access_key_id=settings.aws_access_key_id,
+        aws_secret_access_key=settings.aws_secret_access_key,
+        config=Config(connect_timeout=2, read_timeout=5, retries={"total_max_attempts": 1}),
+    )
+
+
+def criar_executor(settings: Settings) -> ExecutorAthena | None:
+    if not all((settings.aws_access_key_id, settings.aws_secret_access_key, settings.workgroup)):
+        return None
+    try:
+        cliente = cliente_athena(settings)
+    except (*FALHAS_AWS, ValueError) as falha:
+        logger.error("Cliente do lake não foi criado (%s)", nome_da(falha))
+        return None
+    return ExecutorAthena(cliente, settings.workgroup, settings.lake_teto_bytes, settings.output)
+
+
 class ExecutorAthena:
     def __init__(
         self,
@@ -54,7 +87,18 @@ class ExecutorAthena:
         max_linhas: int = MAX_LINHAS,
         prazo: float = PRAZO,
     ) -> ResultadoLake:
-        limite = self.relogio() + prazo
+        try:
+            return self.consultar(sql, parametros, max_linhas, self.relogio() + prazo)
+        except FalhaLake as falha:
+            causa = str(falha)
+        except (*FALHAS_AWS, *RESPOSTA_ILEGIVEL) as falha:
+            causa = f"o lake não respondeu ({nome_da(falha)})"
+        logger.warning("Consulta ao lake falhou: %s", causa)
+        raise FalhaLake(causa)
+
+    def consultar(
+        self, sql: str, parametros: Sequence[str], max_linhas: int, limite: float
+    ) -> ResultadoLake:
         consulta = self.comecar(sql, parametros)
         execucao = self.aguardar(consulta, limite)
         self.conferir(execucao)
@@ -131,6 +175,11 @@ class ExecutorAthena:
         if brutas[:1] != [colunas]:
             raise FalhaLake("o lake respondeu sem o cabeçalho")
         return [dict(zip(colunas, linha, strict=True)) for linha in brutas[1:]]
+
+
+def nome_da(falha: Exception) -> str:
+    codigo = falha.response.get("Error", {}).get("Code") if isinstance(falha, ClientError) else None
+    return codigo if codigo and str(codigo).isalnum() else type(falha).__name__
 
 
 def bytes_lidos(execucao: dict[str, Any]) -> int | None:

@@ -1,3 +1,5 @@
+from botocore.exceptions import ClientError
+
 TEXTO = "frase-inventada-do-cliente"
 
 
@@ -11,6 +13,11 @@ def pagina(*linhas, proxima=None):
     colunas = {"ColumnInfo": [{"Name": "a"}, {"Name": "b"}]}
     conjunto = {"Rows": celulas, "ResultSetMetadata": colunas}
     return {"ResultSet": conjunto} | ({"NextToken": proxima} if proxima else {})
+
+
+def erro_aws(codigo, status=400):
+    resposta = {"Error": {"Code": codigo, "Message": TEXTO}}
+    return ClientError(resposta | {"ResponseMetadata": {"HTTPStatusCode": status}}, "Operacao")
 
 
 class AthenaFalso:
