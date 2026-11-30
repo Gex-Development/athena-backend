@@ -10,11 +10,16 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from athena.ferramentas.chatwoot.modelos import Id
 from athena.ferramentas.chatwoot.travas import Alvo
-from athena.ferramentas.contratos import Modelo, so_finitos
+from athena.ferramentas.contratos import EntradaGravacao, Modelo, so_finitos
 
+DO_HUMANO = "do_humano"
+TENTADAS = "tentadas"
+CELULA = "celula"
 LER = text(
-    "SELECT atributos, etiquetas, times FROM athena.chatwoot_gravacoes "
-    "WHERE conversa_id = :conversa"
+    f"SELECT atributos - '{DO_HUMANO}' - '{TENTADAS}' AS atributos, etiquetas, times, "
+    f"COALESCE(atributos -> '{DO_HUMANO}', '[]') AS {DO_HUMANO}, "
+    f"COALESCE(atributos -> '{TENTADAS}', '[]') AS {TENTADAS} "
+    "FROM athena.chatwoot_gravacoes WHERE conversa_id = :conversa"
 )
 SALVAR = text(
     "INSERT INTO athena.chatwoot_gravacoes (conversa_id, atributos, etiquetas, times) "
@@ -59,6 +64,8 @@ class UltimaGravacao(Modelo):
     ] = {}
     etiquetas: list[str] = []
     times: Annotated[list[Id | None], AfterValidator(so_finitos)] = []
+    do_humano: list[str] = []
+    tentadas: list[str] = []
 
 
 class Nota(NamedTuple):
@@ -80,7 +87,9 @@ def ler_ultima(conexao: Connection, conversa: int) -> UltimaGravacao:
 def salvar(conexao: Connection, conversa: int, gravacao: UltimaGravacao) -> None:
     _conferir_numeros(conversa)
     conferida = UltimaGravacao.model_validate(dict(gravacao))
-    dados = json.dumps(conferida.model_dump(), ensure_ascii=False)
+    colunas = conferida.model_dump()
+    colunas["atributos"] |= {nome: colunas.pop(nome) for nome in (DO_HUMANO, TENTADAS)}
+    dados = json.dumps(colunas, ensure_ascii=False)
     if FORA_DO_BANCO.search(dados.replace("\\\\", "")):
         raise ValueError("o banco não guarda caractere nulo nem incompleto")
     conexao.execute(SALVAR, {"conversa": conversa, "dados": dados})
@@ -132,15 +141,46 @@ def atributos_do_humano(chaves: Iterable[str], alvo: Alvo, ultima: UltimaGravaca
     return {
         chave
         for chave in chaves
-        if _normal(alvo.atributos.get(chave))
+        if chave in ultima.do_humano
+        or _normal(alvo.atributos.get(chave))
         not in {_normal(valor) for valor in ultima.atributos.get(chave) or [None]}
     }
 
 
+def nome_da_etiqueta(etiqueta: str) -> str:
+    return f"etiqueta:{etiqueta}"
+
+
 def etiquetas_tiradas(etiquetas: Iterable[str], alvo: Alvo, ultima: UltimaGravacao) -> set[str]:
     _recusar_texto_solto(etiquetas)
-    return {e for e in etiquetas if e in ultima.etiquetas and e not in alvo.etiquetas}
+    sumiram = {*ultima.etiquetas} - {*alvo.etiquetas}
+    return {e for e in etiquetas if e in sumiram or nome_da_etiqueta(e) in ultima.do_humano}
 
 
 def celula_do_humano(alvo: Alvo, ultima: UltimaGravacao) -> bool:
-    return alvo.time not in (ultima.times or [None])
+    return CELULA in ultima.do_humano or alvo.time not in (ultima.times or [None])
+
+
+def com_o_que_chegou(alvo: Alvo, ultima: UltimaGravacao) -> UltimaGravacao:
+    chegaram = {*ultima.tentadas} & {*alvo.etiquetas}
+    mudancas = {
+        "atributos": {
+            chave: valores[-1:]
+            if valores and _normal(alvo.atributos.get(chave)) == _normal(valores[-1])
+            else valores
+            for chave, valores in ultima.atributos.items()
+        },
+        "etiquetas": sorted({*ultima.etiquetas} | chegaram),
+        "tentadas": sorted({*ultima.tentadas} - chegaram),
+        "times": [alvo.time] if alvo.time in ultima.times[-1:] else ultima.times,
+    }
+    return ultima.model_copy(update=mudancas)
+
+
+def campos_do_humano(entrada: EntradaGravacao, alvo: Alvo, ultima: UltimaGravacao) -> list[str]:
+    nomes = {*ultima.do_humano}
+    nomes |= atributos_do_humano({*ultima.atributos, *entrada.atributos}, alvo, ultima)
+    nomes |= {nome_da_etiqueta(e) for e in etiquetas_tiradas(ultima.etiquetas, alvo, ultima)}
+    if (ultima.times or entrada.celula) and celula_do_humano(alvo, ultima):
+        nomes.add(CELULA)
+    return sorted(nomes)
