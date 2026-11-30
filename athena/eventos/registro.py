@@ -1,13 +1,14 @@
 import json
 import re
 import unicodedata
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 
 
 class TipoEvento(StrEnum):
@@ -108,7 +109,7 @@ def preparar(dados: dict[str, Any] | None) -> str:
 
 
 def registrar(
-    engine: Engine,
+    banco: Engine | Connection,
     conversa_id: int | None,
     tipo: TipoEvento,
     *,
@@ -120,7 +121,7 @@ def registrar(
         raise ValueError("só evento global pode ficar sem conversa")
     conferir_sem_dado_pessoal(versao_catalogo)
     texto = preparar(dados)
-    with engine.begin() as conexao:
+    with nullcontext(banco) if isinstance(banco, Connection) else banco.begin() as conexao:
         return conexao.execute(
             text(
                 "INSERT INTO athena.eventos "

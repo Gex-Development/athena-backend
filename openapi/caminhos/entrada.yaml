@@ -2,13 +2,16 @@ webhookChatwoot:
   post:
     tags: [Entrada]
     summary: Recebe eventos do Chatwoot (message_created)
+    x-implementada: true
     x-estabilidade: firme
     security:
       - hmacChatwoot: []
     description: |
-      Confere a assinatura antes de ler o corpo e recusa timestamp com mais de 5 minutos de
-      diferença. Responde 200 na hora e enfileira. Ignora nota privada, mensagem de agente e
-      de bot (inclui o usuário Copilot IA), para não classificar a própria nota.
+      Recusa timestamp com mais de 5 minutos de diferença e confere a assinatura do corpo cru
+      antes de interpretar o JSON. Guarda só os ids na fila, uma vez por mensagem, e responde 200.
+      Ignora, também com 200, o que não é mensagem de cliente numa caixa de atendimento: nota
+      privada, mensagem de agente e de bot (inclui o usuário Copilot IA), outro evento, outra
+      conta e outra caixa. Corpo acima de 1 MiB devolve 413. Se o banco falhar, devolve 500.
     parameters:
       - { name: X-Chatwoot-Timestamp, in: header, required: true, schema: { type: string } }
       - { name: X-Chatwoot-Delivery, in: header, schema: { type: string } }
@@ -20,3 +23,5 @@ webhookChatwoot:
     responses:
       "200": { description: Recebido }
       "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "413": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "500": { description: Falha ao gravar; sai em texto puro }

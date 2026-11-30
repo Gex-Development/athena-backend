@@ -2,7 +2,15 @@ import httpx
 import pytest
 
 from athena.config.settings import Settings
-from athena.ferramentas.chatwoot.escrita import ROTAS_ESCRITA, ClienteEscrita, resumo_da_nota
+from athena.ferramentas.chatwoot import escrita as modulo
+from athena.ferramentas.chatwoot.escrita import (
+    MAX_PAGINAS,
+    ROTAS_ESCRITA,
+    ClienteEscrita,
+    NotaIncerta,
+    resumo_da_nota,
+)
+from athena.ferramentas.chatwoot.gravar import PRAZO_DA_GRAVACAO
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.chatwoot.travas import TravaChatwoot
 from athena.ferramentas.contratos import Celula
@@ -142,6 +150,30 @@ def test_procura_a_nota_ate_a_mensagem_que_a_pediu(falso):
     falso.fixas[f"{CONVERSA}/messages"] = httpx.Response(200, json=repetida)
     with pytest.raises(FalhaChatwoot, match="resposta_invalida"):
         achar(escrita, alvo)
+
+
+def test_busca_que_passa_do_teto_de_paginas_fica_incerta(falso):
+    escrita, alvo = abrir(falso)
+    falso.mensagens[702] = [mensagem(n) for n in range(8, 8 + 20 * MAX_PAGINAS)]
+    feitos = len(falso.pedidos)
+
+    assert achar(escrita, alvo, mensagem=8) is None
+    with pytest.raises(NotaIncerta):
+        achar(escrita, alvo, mensagem=7)
+    assert len(falso.pedidos) == feitos + 2 * MAX_PAGINAS
+
+
+def test_busca_que_passa_do_prazo_proprio_fica_incerta(falso, monkeypatch):
+    escrita, alvo = abrir(falso)
+    assert modulo.PRAZO_DA_BUSCA < PRAZO_DA_GRAVACAO
+    falso.fixas[f"{CONVERSA}/messages"] = httpx.Response(404)
+    with pytest.raises(FalhaChatwoot, match="nao_encontrado"):
+        achar(escrita, alvo)
+
+    monkeypatch.setattr(modulo, "PRAZO_DA_BUSCA", 0)
+    with pytest.raises(NotaIncerta) as falha:
+        achar(escrita, alvo)
+    assert NOTA not in str(falha.value)
 
 
 @pytest.mark.parametrize("resposta", RESPOSTAS)

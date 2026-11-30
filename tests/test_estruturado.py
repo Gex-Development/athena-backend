@@ -146,3 +146,17 @@ def test_sem_modelo_configurado_da_erro():
     falha, pedidos = chamar(modelos=())
 
     assert (type(falha), pedidos) == (ErroSemResposta, [])
+
+
+@pytest.mark.parametrize("uso", [{"cost": 0.0001}, {}])
+def test_reserva_que_falha_nao_perde_o_custo_de_quem_ja_respondeu(uso):
+    falha, pedidos = chamar(resposta(TEXTO, usage=uso), httpx.Response(402, text=TEXTO))
+
+    assert (type(falha), len(pedidos)) == (ErroSemSaldo, 2)
+    assert falha.custo_usd == uso.get("cost")
+
+
+def test_primeira_chamada_que_falha_nao_informa_custo():
+    falha, _ = chamar(httpx.Response(402, text=TEXTO))
+
+    assert not hasattr(falha, "custo_usd")

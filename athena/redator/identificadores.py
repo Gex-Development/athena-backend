@@ -95,6 +95,10 @@ def sem_identificadores(texto: str) -> str:
     return IDENTIFICADOR.sub(" ", visivel(texto))
 
 
+def sem_codigos(texto: str) -> str:
+    return IDENTIFICADOR.sub(lambda a: " " if a["codigo"] else a[0], visivel(texto))
+
+
 def extrair(texto: str) -> Identificadores:
     achados: defaultdict[str | None, list[str]] = defaultdict(list)
     for achado in IDENTIFICADOR.finditer(visivel(texto)):

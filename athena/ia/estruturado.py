@@ -5,7 +5,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from athena.ia.openrouter import ErroFormato, enviar
+from athena.ia.openrouter import ErroFormato, ErroModelo, custo_informado, enviar
 
 CAMINHO = "/v1/chat/completions"
 FORA_DO_FORMATO = (AttributeError, IndexError, KeyError, OverflowError, TypeError, ValueError)
@@ -26,21 +26,22 @@ class ErroSemResposta(ErroFormato):
         self.custo_usd = custo_usd
 
 
-def numero[T: (int, float)](tipo: type[T], valor: Any) -> T | None:
-    try:
-        return tipo(valor)
-    except FORA_DO_FORMATO:
-        return None
+def contagem(valor: Any) -> int | None:
+    return valor if type(valor) is int and valor >= 0 else None
+
+
+def como_texto(valor: Any) -> str | None:
+    return valor if isinstance(valor, str) else None
 
 
 def ler_uso(dados: dict[str, Any]) -> Uso:
     uso = dados.get("usage")
     uso = uso if isinstance(uso, dict) else {}
     return Uso(
-        modelo=dados.get("model"),
-        custo_usd=numero(float, uso.get("cost")),
-        tokens_entrada=numero(int, uso.get("prompt_tokens")),
-        tokens_saida=numero(int, uso.get("completion_tokens")),
+        modelo=como_texto(dados.get("model")),
+        custo_usd=custo_informado(uso),
+        tokens_entrada=contagem(uso.get("prompt_tokens")),
+        tokens_saida=contagem(uso.get("completion_tokens")),
     )
 
 
@@ -76,12 +77,16 @@ def perguntar[T: BaseModel](
         ],
     }
     total: float | None = 0.0
-    for modelo in modelos:
+    for posicao, modelo in enumerate(modelos):
         try:
             dados = enviar(CAMINHO, corpo | {"model": modelo}, **opcoes)
         except ErroFormato:
             total = None
             continue
+        except ErroModelo as falha:
+            if posicao:
+                falha.custo_usd = total
+            raise
         uso = ler_uso(dados)
         total = somar(total, uso.custo_usd)
         try:

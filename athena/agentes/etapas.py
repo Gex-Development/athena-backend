@@ -1,0 +1,178 @@
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+
+from agno.workflow import Parallel
+from pydantic import JsonValue
+
+from athena.agentes import regras
+from athena.agentes.modelos import (
+    Avaliacao,
+    Decisao,
+    Entrada,
+    GravacaoRecusada,
+    Irritacao,
+    PedidoDeTexto,
+    Rascunho,
+    SaidaGuarda,
+    SaidaOferta,
+    SaidaPedido,
+)
+from athena.agentes.nota import montar_atributos, montar_nota
+from athena.agentes.passo import Contexto, Etapa, Execucao, Resumo
+from athena.eventos.medicao import Medicao, Passo
+from athena.eventos.registro import TipoEvento
+from athena.ferramentas.contratos import (
+    Classificacao,
+    EntradaClassificacao,
+    EntradaConhecimento,
+    EntradaFlood,
+    EntradaGravacao,
+    SaidaChecagem,
+    SaidaClassificacao,
+    SaidaConhecimento,
+    SaidaGravacao,
+)
+from athena.ferramentas.regras import guarda_flood
+from athena.identificacao.janela import NOVA_YORK
+
+
+@dataclass(frozen=True)
+class Portas:
+    classificar: Callable[[EntradaClassificacao, Medicao], Awaitable[SaidaClassificacao]]
+    buscar_pedido: Callable[[Entrada, Medicao], Awaitable[SaidaPedido]]
+    medir: Callable[[EntradaClassificacao, Medicao], Awaitable[Irritacao]]
+    conhecimento: Callable[[EntradaConhecimento], Awaitable[SaidaConhecimento]]
+    redigir: Callable[[PedidoDeTexto, Medicao], Awaitable[Rascunho]]
+    gravar: Callable[[EntradaGravacao], Awaitable[SaidaGravacao]]
+    teto_estourou: Callable[[int], Awaitable[bool]]
+
+
+def para_o_sensor(
+    entrada: Entrada, resumo: dict[str, JsonValue] | None = None
+) -> EntradaClassificacao:
+    return EntradaClassificacao(
+        conversa_id=entrada.mensagem.conversa_id,
+        canal=entrada.canal,
+        falas=entrada.falas,
+        produto=entrada.produto,
+        resumo_pedido=resumo,
+    )
+
+
+def ler_classificacao(contexto: Contexto) -> Classificacao:
+    return contexto.ler(Passo.CLASSIFICACAO, SaidaClassificacao).classificacao
+
+
+def ler_caso(contexto: Contexto) -> regras.Caso:
+    return regras.Caso(
+        classificacao=ler_classificacao(contexto),
+        pedido=contexto.ler(Passo.PEDIDO, SaidaPedido),
+        avaliacao=contexto.ler(Passo.RISCO, Avaliacao),
+        oferta=contexto.ler(Passo.OFERTA, SaidaOferta).oferta,
+        rascunho=contexto.ler(Passo.REDACAO, Rascunho),
+        checagem=contexto.ler(Passo.CHECAGEM, SaidaChecagem),
+        citados=regras.codigos_citados(contexto.entrada.falas),
+    )
+
+
+def resumo_classificacao(saida: SaidaClassificacao) -> Resumo:
+    campos = {"motivo", "submotivo", "provavel", "confianca"}
+    dados = saida.classificacao.model_dump(mode="json", include=campos)
+    return TipoEvento.CLASSIFICADA, dados | {"falhaDoSubmotivo": saida.falha_do_submotivo}
+
+
+def resumo_pedido(saida: SaidaPedido) -> Resumo:
+    dados = {"situacao": saida.situacao, "pedidos": len(saida.pedidos)}
+    return TipoEvento.PEDIDO_BUSCADO, dados | {"ficha": saida.ficha is not None}
+
+
+class Etapas:
+    def __init__(self, portas: Portas) -> None:
+        self.portas = portas
+
+    async def guarda(self, contexto: Contexto, _: Medicao) -> SaidaGuarda:
+        entrada = contexto.entrada
+        flood = guarda_flood(EntradaFlood(mensagem=entrada.mensagem), entrada.recentes)
+        if flood.barrada:
+            return SaidaGuarda(barrada=True, motivo=flood.motivo)
+        estourou = await self.portas.teto_estourou(entrada.mensagem.contato_id)
+        return SaidaGuarda(barrada=estourou, motivo="teto_custo" if estourou else None)
+
+    async def classificacao(self, contexto: Contexto, medicao: Medicao) -> SaidaClassificacao:
+        return await self.portas.classificar(para_o_sensor(contexto.entrada), medicao)
+
+    async def pedido(self, contexto: Contexto, medicao: Medicao) -> SaidaPedido:
+        return await self.portas.buscar_pedido(contexto.entrada, medicao)
+
+    def classificar_e_buscar(self, execucao: Execucao) -> Parallel:
+        classificacao = Etapa(
+            Passo.CLASSIFICACAO, 30, SaidaClassificacao, self.classificacao, resumo_classificacao
+        )
+        pedido = Etapa(Passo.PEDIDO, 40, SaidaPedido, self.pedido, resumo_pedido)
+        return Parallel(*map(execucao.montar, (classificacao, pedido)), name="classificar_e_buscar")
+
+    async def risco(self, contexto: Contexto, medicao: Medicao) -> Avaliacao:
+        entrada, classificacao = contexto.entrada, ler_classificacao(contexto)
+        pedido = contexto.ler(Passo.PEDIDO, SaidaPedido)
+        medida = await self.portas.medir(para_o_sensor(entrada, pedido.resumo), medicao)
+        na_hora = regras.mensagens_na_hora(entrada.falas, entrada.mensagem.recebida_em)
+        return regras.avaliar(classificacao, pedido.ficha, medida, na_hora)
+
+    async def conhecimento(self, contexto: Contexto, _: Medicao) -> SaidaConhecimento:
+        classificacao = ler_classificacao(contexto)
+        pedido = EntradaConhecimento(
+            pergunta=contexto.entrada.mensagem.texto,
+            motivo=classificacao.motivo or classificacao.provavel,
+        )
+        return await self.portas.conhecimento(pedido)
+
+    async def oferta(self, contexto: Contexto, _: Medicao) -> SaidaOferta:
+        return regras.escolher_oferta(
+            ler_classificacao(contexto),
+            contexto.ler(Passo.RISCO, Avaliacao),
+            contexto.ler(Passo.PEDIDO, SaidaPedido).ficha,
+            contexto.entrada.recusas_anteriores,
+            contexto.entrada.mensagem.recebida_em.astimezone(NOVA_YORK).date(),
+        )
+
+    async def redacao(self, contexto: Contexto, medicao: Medicao) -> Rascunho:
+        classificacao = ler_classificacao(contexto)
+        if regras.so_humano(classificacao):
+            return Rascunho(sem_texto="so_humano")
+        pedido = PedidoDeTexto(
+            entrada=contexto.entrada,
+            classificacao=classificacao,
+            pedido=contexto.ler(Passo.PEDIDO, SaidaPedido),
+            avaliacao=contexto.ler(Passo.RISCO, Avaliacao),
+            oferta=contexto.ler(Passo.OFERTA, SaidaOferta).oferta,
+            trechos=contexto.ler(Passo.CONHECIMENTO, SaidaConhecimento).trechos,
+        )
+        return await self.portas.redigir(pedido, medicao)
+
+    async def checagem(self, contexto: Contexto, _: Medicao) -> SaidaChecagem:
+        return regras.conferir(
+            contexto.ler(Passo.REDACAO, Rascunho),
+            contexto.entrada.canal,
+            contexto.ler(Passo.OFERTA, SaidaOferta).oferta,
+            contexto.ler(Passo.PEDIDO, SaidaPedido).ficha,
+        )
+
+    async def decisao(self, contexto: Contexto, _: Medicao) -> Decisao:
+        caso = ler_caso(contexto)
+        decisao = regras.decidir(caso)
+        recusada = Decisao(acao="devolvida_humano", motivo="nota_recusada")
+        for saida, campos in ((decisao, montar_atributos(caso)), (recusada, {})):
+            gravacao = EntradaGravacao(
+                conversa_id=contexto.entrada.mensagem.conversa_id,
+                mensagem_id=contexto.entrada.mensagem_id,
+                atributos=campos,
+                nota_privada=montar_nota(caso, decisao, completa=saida is decisao),
+            )
+            try:
+                feita = await self.portas.gravar(gravacao)
+            except GravacaoRecusada:
+                continue
+            if "nota_privada" in feita.gravados:
+                return saida
+            break
+        return Decisao(acao="devolvida_humano", motivo="sem_nota")

@@ -1,0 +1,96 @@
+from collections.abc import Sequence
+
+from athena.agentes.modelos import Entrada, EntradaRecusada
+from athena.ferramentas.chatwoot.leitura import ClienteLeitura, Pagina
+from athena.ferramentas.chatwoot.modelos import Conversa
+from athena.ferramentas.chatwoot.modelos import Mensagem as DoChatwoot
+from athena.ferramentas.chatwoot.rotas import Prazo
+from athena.ferramentas.contratos import Canal, Fala, Mensagem
+from athena.ferramentas.mascara import mascarar
+from athena.fila import Item
+
+MAX_MENSAGENS = 100
+PRAZO = 18.0
+DO_CLIENTE = 0
+AUTORES = {DO_CLIENTE: "cliente", 1: "agente"}
+CANAIS = {
+    "Channel::Email": Canal.EMAIL,
+    "Channel::Sms": Canal.SMS,
+    "Channel::TwilioSms": Canal.SMS,
+    "Channel::Whatsapp": Canal.WHATSAPP,
+}
+
+
+class MensagemNaoAchada(Exception):
+    pass
+
+
+def canal_da(conversa: Conversa) -> Canal:
+    return CANAIS.get(conversa.canal or "", Canal.EMAIL)
+
+
+def texto_da(mensagem: DoChatwoot) -> str:
+    return mascarar(mensagem.texto or "").strip()
+
+
+def publicas(mensagens: Sequence[DoChatwoot]) -> list[DoChatwoot]:
+    return [m for m in mensagens if m.tipo in AUTORES and not m.privada]
+
+
+def falas_de(mensagens: Sequence[DoChatwoot]) -> list[Fala]:
+    return [
+        Fala(autor=AUTORES[m.tipo], em_utc=m.criada_em, texto=texto_da(m))
+        for m in publicas(mensagens)
+    ]
+
+
+def ate_a_mensagem(mensagens: Sequence[DoChatwoot], mensagem_id: int) -> list[DoChatwoot]:
+    posicao = next((i for i, m in enumerate(mensagens) if m.id == mensagem_id), None)
+    if posicao is None:
+        raise MensagemNaoAchada
+    congeladas = list(mensagens[: posicao + 1])
+    atendida = congeladas[-1]
+    if atendida.tipo != DO_CLIENTE or atendida.privada:
+        raise EntradaRecusada
+    return publicas(congeladas)
+
+
+def montar_entrada(item: Item, conversa: Conversa, lidas: Pagina[DoChatwoot]) -> Entrada:
+    contato = conversa.contato
+    if contato is None:
+        raise EntradaRecusada
+    todas = ate_a_mensagem(lidas.itens, item.mensagem_id)
+    ate_aqui = [m for m in todas if m is todas[-1] or texto_da(m)]
+    do_cliente = [
+        Mensagem(
+            conversa_id=conversa.numero,
+            contato_id=contato.id,
+            texto=texto_da(m),
+            recebida_em=m.criada_em,
+        )
+        for m in ate_aqui
+        if m.tipo == DO_CLIENTE
+    ]
+    sem_resposta = lidas.completa and all(m.tipo == DO_CLIENTE for m in todas)
+    return Entrada(
+        fila_id=item.id,
+        tentativa=item.tentativas,
+        caixa_id=conversa.caixa,
+        mensagem_id=item.mensagem_id,
+        mensagem=do_cliente[-1],
+        canal=canal_da(conversa),
+        falas=falas_de(ate_aqui),
+        recentes=do_cliente[:-1],
+        nome=contato.nome,
+        email=contato.email,
+        telefone=contato.telefone,
+        recusas_anteriores=0 if sem_resposta else None,
+    )
+
+
+def carregar_do_chatwoot(leitor: ClienteLeitura, item: Item) -> Entrada:
+    prazo = Prazo(PRAZO)
+    conversa = leitor.conversa(item.conversa_id, prazo)
+    if conversa is None:
+        raise EntradaRecusada
+    return montar_entrada(item, conversa, leitor.mensagens(conversa, MAX_MENSAGENS, prazo))

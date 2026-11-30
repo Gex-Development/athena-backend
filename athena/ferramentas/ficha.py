@@ -84,12 +84,17 @@ def montar_ficha(grupo: Grupo, codigo: str) -> FichaPedido:
     )
 
 
-def lake_ficha_pedido(entrada: EntradaFicha, fonte: FontePedidos) -> SaidaFicha:
+def grupos_do_codigo(entrada: EntradaFicha, fonte: FontePedidos) -> list[Grupo]:
     codigo = normalizar_codigo(entrada.codigo)
     if not codigo:
-        return SaidaFicha(status="nao_encontrada")
+        return []
     achados = Indice(fonte.buscar(Chaves(codigos=frozenset({codigo})))).do_codigo(codigo)
-    grupos = [g for g in achados if entrada.plataforma in (None, g.gateway)]
+    return [g for g in achados if entrada.plataforma in (None, g.gateway)]
+
+
+def lake_ficha_pedido(entrada: EntradaFicha, fonte: FontePedidos) -> SaidaFicha:
+    grupos = grupos_do_codigo(entrada, fonte)
     if len(grupos) == 1:
+        codigo = normalizar_codigo(entrada.codigo)
         return SaidaFicha(status="encontrada", ficha=montar_ficha(grupos[0], codigo))
     return SaidaFicha(status="ambigua" if grupos else "nao_encontrada")

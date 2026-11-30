@@ -16,6 +16,7 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 | `ATHENA_DATABASE_URL` | Postgres com PgVector | api, worker | Sim | Backend | Serviço `athena-db` no Dokploy |
 | `AGNO_TELEMETRY` | Desliga a telemetria do Agno | api, worker | Não | Backend | Dockerfile e Dokploy |
 | `ATHENA_EVENTOS_RETENCAO_DIAS` | Dias de guarda dos eventos, de 30 a 3650; fora do ambiente `local`, a API apaga os mais velhos na subida e a cada 5 minutos | api | Padrão 180 | Backend | Código |
+| `ATHENA_TETO_CONTATO_USD` | Teto de custo de IA por contato no dia UTC; chamada sem custo informado conta US$ 0,01; o worker consulta antes de gastar e, acima do teto, devolve a mensagem a uma pessoa | worker | Padrão 0.50 | Backend | Código |
 | `ATHENA_TEST_DATABASE_URL` | Banco descartável dos testes | dev, CI | Não | Backend | Máquina local e CI |
 
 ## Login e sessão
@@ -44,20 +45,20 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 |---|---|---|---|---|---|
 | `ATHENA_CHATWOOT_API_URL` | Endereço do Chatwoot | api, worker | Sim | Backend | Chatwoot |
 | `ATHENA_CHATWOOT_CONTA` | Número da conta; a conta 2 é recusada | api, worker | Sim | Backend | Chatwoot |
-| `ATHENA_CHATWOOT_API_TOKEN` | Acesso do usuário do agente, com papel de agente | api, worker | Quando o token existir | Backend | Perfil do usuário no Chatwoot |
-| `ATHENA_CHATWOOT_WEBHOOK_SECRET` | Confere a assinatura do webhook | api | Quando o webhook existir | Backend | Gerado pelo Chatwoot |
-| `ATHENA_CHATWOOT_CAIXAS` | Caixas que as ferramentas vão poder ler, separadas por vírgula; vazia não libera nenhuma; a leitura confere a lista, mas nenhuma ferramenta a usa ainda | reservada | Não | Backend | Dokploy |
-| `ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO` | Caixas do webhook, que ainda não existe, e do cliente de escrita, que ninguém chama ainda; vazia não libera nenhuma, e todas precisam estar em `ATHENA_CHATWOOT_CAIXAS` | reservada | Não | Backend | Dokploy |
-| `ATHENA_CHATWOOT_ESCRITA` | Liga o cliente de escrita, que ninguém chama ainda; só o dono liga | reservada | Padrão `false` | Backend | Dokploy |
-| `ATHENA_CHATWOOT_TIMES` | Time de cada célula, no formato `sac=N,retencao=N,bko=N`; vazia não libera nenhum | reservada | Não | Backend | Dokploy |
-| `ATHENA_OPENROUTER_API_KEY` | Modelos de IA, com ZDR exigido por requisição | api, worker | Sim | Backend | OpenRouter |
+| `ATHENA_CHATWOOT_API_TOKEN` | Acesso do usuário do agente, com papel de agente; sem ele, o worker fica parado | api, worker | Quando o token existir | Backend | Perfil do usuário no Chatwoot |
+| `ATHENA_CHATWOOT_WEBHOOK_SECRET` | Confere a assinatura do webhook; vazio recusa toda entrega | api | Para receber mensagens | Backend | Gerado pelo Chatwoot |
+| `ATHENA_CHATWOOT_CAIXAS` | Caixas que as ferramentas podem ler, separadas por vírgula; vazia não libera nenhuma; o serviço recusa subir se uma caixa de `ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO` não estiver nela | api, worker | Para receber e atender mensagens | Backend | Dokploy |
+| `ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO` | Caixas que o webhook aceita, o worker atende e a escrita alcança; vazia não libera nenhuma e deixa o worker parado, e todas precisam estar em `ATHENA_CHATWOOT_CAIXAS` | api, worker | Para receber e atender mensagens | Backend | Dokploy |
+| `ATHENA_CHATWOOT_ESCRITA` | Liga a escrita do worker no Chatwoot: atributos `ia_*` e uma nota privada por mensagem, só nas caixas de atendimento; em `false`, o fluxo roda, gasta IA e termina sem nota; só o dono liga | worker | Padrão `false` | Backend | Dokploy |
+| `ATHENA_CHATWOOT_TIMES` | Time de cada célula, no formato `sac=N,retencao=N,bko=N`; vazia não libera nenhum; a escrita confere, mas o fluxo ainda não troca o time | reservada | Não | Backend | Dokploy |
+| `ATHENA_OPENROUTER_API_KEY` | Modelos de IA, com ZDR exigido por requisição; sem ela, o worker fica parado | api, worker | Sim | Backend | OpenRouter |
 | `ATHENA_INTEGRATIONS_KEY` | Cifra credenciais no banco; 32 bytes em base64 | api, worker | Sim | Backend | Gerada pelo Backend |
 | `ATHENA_PLANILHAS_CLIENT_ID` | Leitura das planilhas | api, worker | Sim | Backend | Google Cloud, cliente das planilhas |
 | `ATHENA_PLANILHAS_CLIENT_SECRET` | Leitura das planilhas | api, worker | Sim | Backend | Google Cloud, cliente das planilhas |
 
 ## Lake
 
-Reservadas: por enquanto, só o comando de saúde consulta o lake. As ferramentas do agente vêm depois.
+Reservadas: por enquanto, só o comando de saúde consulta o lake. A busca de pedidos do worker ainda não tem consulta ao lake: todo pedido sai como não consultado e o caso vai para uma pessoa.
 
 | Variável | Função | Serviço | Obrigatória | Dono | Origem |
 |---|---|---|---|---|---|
@@ -68,6 +69,16 @@ Reservadas: por enquanto, só o comando de saúde consulta o lake. As ferramenta
 | `ATHENA_OUTPUT` | Bucket dos resultados | reservada | Quando a credencial existir | Dados | S3 |
 | `ATHENA_LAKE_TETO_BYTES` | Teto de bytes lidos por consulta; passou, a consulta é cancelada | reservada | Padrão 5 GiB | Backend | Código |
 | `AWS_PROFILE` | Proibida fora do ambiente local | nenhum | Não | Dados | Máquina local |
+
+## O que ligar no Dokploy, em ordem
+
+1. `athena-api` com as obrigatórias. As migrations rodam na subida dela.
+2. `athena-worker` com a mesma imagem, o comando `python -m athena.worker`, `ATHENA_PAPEL=worker` e as obrigatórias do worker. Sem caixa de atendimento, ele fica parado.
+3. Nos dois, `ATHENA_CHATWOOT_CAIXAS` e `ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO` iguais, e `ATHENA_CHATWOOT_API_TOKEN` com papel de agente.
+4. Só no worker, `ATHENA_CHATWOOT_ESCRITA`, quando o dono autorizar. O token precisa ser de um usuário membro só das caixas de atendimento.
+5. Só na API, `ATHENA_CHATWOOT_WEBHOOK_SECRET`, por último. O webhook do Chatwoot assina `message_created` e aponta para `/v1/webhooks/chatwoot`. Com o webhook ligado e o worker parado, as mensagens esperam na fila.
+
+O modelo do redator não é variável: fica em `athena.configuracao`, na chave `redator`, criada pela migration. Com `ligado` em `false`, a nota sai sem texto sugerido.
 
 ## Fora da V2
 

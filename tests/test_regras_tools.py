@@ -263,6 +263,13 @@ def test_sem_oferta_so_passa_valor_da_ficha():
     assert problemas("You get $500.", None) == ["texto cita valor em dólar sem ficha do pedido"]
 
 
+def test_valor_informado_por_quem_chama_tambem_passa():
+    entradas = [EntradaChecagem(texto=t, canal="email") for t in ("You paid $25.00.", "It is $26.")]
+    achados = [checar_resposta(entrada, {Decimal("25")}).problemas for entrada in entradas]
+
+    assert achados == [[], ["valor US$ 26.00 não vem da oferta nem da ficha"]]
+
+
 def test_gravacao_nunca_sobrescreve_o_humano():
     entrada = EntradaGravacao(
         conversa_id=10,

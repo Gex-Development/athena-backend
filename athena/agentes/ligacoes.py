@@ -1,0 +1,146 @@
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+
+import httpx
+from sqlalchemy import Engine
+
+from athena.agentes.carga import carregar_do_chatwoot
+from athena.agentes.etapas import Portas
+from athena.agentes.medidor import medido
+from athena.agentes.modelos import Entrada, GravacaoIncerta, GravacaoRecusada, Irritacao
+from athena.agentes.pedido import Buscador, Fontes
+from athena.agentes.redacao import Redator
+from athena.config.settings import Settings
+from athena.eventos.custo import teto_do_contato_estourou
+from athena.eventos.medicao import Medicao
+from athena.ferramentas.chatwoot.escrita import NotaIncerta
+from athena.ferramentas.chatwoot.gravar import gravar_com
+from athena.ferramentas.chatwoot.leitura import ClienteLeitura
+from athena.ferramentas.chatwoot.rotas import FalhaChatwoot
+from athena.ferramentas.chatwoot.travas import TravaChatwoot
+from athena.ferramentas.classificar import classificar_conversa
+from athena.ferramentas.conhecimento import buscar_conhecimento
+from athena.ferramentas.contratos import (
+    EntradaClassificacao,
+    EntradaGravacao,
+    SaidaClassificacao,
+    SaidaGravacao,
+)
+from athena.ferramentas.sinais import medir_irritacao
+from athena.fila import Item
+from athena.sensor import catalogo
+from athena.sensor.consulta import Sensor
+from athena.sensor.cortes import certificados
+
+logger = logging.getLogger("athena.worker")
+
+PRAZO_DO_PEDIDO = 38.0
+PRAZO_DA_REDACAO = 97.0
+DO_CONTEUDO = {"atributo_desconhecido", "atributo_invalido", "dado_pessoal", "nota_invalida"}
+
+
+@dataclass(frozen=True)
+class Ligacoes:
+    portas: Portas
+    carregar: Callable[[Item], Awaitable[Entrada]]
+    versao_catalogo: str
+
+
+def em_fio[**P, R](funcao: Callable[P, R]) -> Callable[P, Awaitable[R]]:
+    async def rodar(*args: P.args, **campos: P.kwargs) -> R:
+        return await asyncio.to_thread(funcao, *args, **campos)
+
+    return rodar
+
+
+def com_prazo[**P, R](
+    funcao: Callable[P, R], segundos: float, sem_tempo: Callable[P, R]
+) -> Callable[P, Awaitable[R]]:
+    async def rodar(*args: P.args, **campos: P.kwargs) -> R:
+        try:
+            async with asyncio.timeout(segundos) as prazo:
+                return await em_fio(funcao)(*args, **campos)
+        except TimeoutError:
+            if not prazo.expired():
+                raise
+        return sem_tempo(*args, **campos)
+
+    return rodar
+
+
+@dataclass(frozen=True)
+class Ligador:
+    settings: Settings
+    engine: Engine
+    sensor: Sensor
+    chatwoot: httpx.Client | None = field(default=None, repr=False)
+
+    def classificar(self, entrada: EntradaClassificacao, medicao: Medicao) -> SaidaClassificacao:
+        return classificar_conversa(entrada, medido(self.sensor, medicao))
+
+    def medir(self, entrada: EntradaClassificacao, medicao: Medicao) -> Irritacao:
+        lida = medir_irritacao(entrada, medido(self.sensor, medicao))
+        return Irritacao(irritacao=lida.irritacao, confianca=lida.confianca)
+
+    def gravar(self, entrada: EntradaGravacao) -> SaidaGravacao:
+        try:
+            return gravar_com(self.settings, self.engine, entrada, self.chatwoot)
+        except NotaIncerta:
+            logger.warning("Nota incerta na conversa %s", entrada.conversa_id)
+            raise GravacaoIncerta from None
+        except TravaChatwoot as trava:
+            logger.warning("Nota recusada na conversa %s (%s)", entrada.conversa_id, trava.motivo)
+            motivo = trava.motivo
+        if motivo == "mensagem_publica":
+            raise GravacaoIncerta
+        if motivo in DO_CONTEUDO:
+            raise GravacaoRecusada
+        return SaidaGravacao(gravados=[])
+
+    def teto_estourou(self, contato_id: int) -> bool:
+        return teto_do_contato_estourou(self.engine, self.settings, contato_id)
+
+
+def criar_sensor(engine: Engine, chave: str | None, cliente: httpx.Client | None) -> Sensor:
+    lido = catalogo.carregar()
+    return Sensor(lido, lambda: certificados(engine, lido.perguntas), chave, cliente)
+
+
+def ligar(
+    settings: Settings,
+    engine: Engine,
+    fontes: Fontes | None = None,
+    ia: httpx.Client | None = None,
+    chatwoot: httpx.Client | None = None,
+) -> Ligacoes | None:
+    chave = (settings.openrouter_api_key or "").strip()
+    if not chave:
+        logger.error("Portas sem ligação: falta ATHENA_OPENROUTER_API_KEY")
+        return None
+    try:
+        leitor = ClienteLeitura(settings, chatwoot)
+    except FalhaChatwoot as falha:
+        logger.error("Portas sem ligação: %s", falha)
+        return None
+    fontes = fontes or Fontes()
+    if fontes.pedidos is None:
+        logger.warning("Lake sem ligação: todo pedido sai como não consultado")
+    if not settings.chatwoot_escrita:
+        logger.warning("Escrita no Chatwoot desligada: nenhuma nota será gravada")
+    sensor = criar_sensor(engine, chave, ia)
+    ligador = Ligador(settings, engine, sensor, chatwoot)
+    buscador = Buscador(fontes, sensor, chave, ia)
+    redator = Redator(engine, sensor.catalogo, chave, ia)
+    portas = Portas(
+        classificar=em_fio(ligador.classificar),
+        buscar_pedido=com_prazo(buscador, PRAZO_DO_PEDIDO, buscador.sem_tempo),
+        medir=em_fio(ligador.medir),
+        conhecimento=em_fio(buscar_conhecimento),
+        redigir=com_prazo(redator, PRAZO_DA_REDACAO, redator.sem_tempo),
+        gravar=em_fio(ligador.gravar),
+        teto_estourou=em_fio(ligador.teto_estourou),
+    )
+    carregar = em_fio(lambda item: carregar_do_chatwoot(leitor, item))
+    return Ligacoes(portas, carregar, sensor.catalogo.versao)
