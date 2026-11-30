@@ -1,0 +1,89 @@
+import logging
+import secrets
+from typing import Annotated
+from urllib.parse import urlencode
+
+import httpx
+from fastapi import APIRouter, Cookie, Depends, Query
+from fastapi.responses import RedirectResponse
+from sqlalchemy import Engine
+
+from athena.api.auth import GOOGLE_AUTH, Usuario, erro, exigir_admin
+from athena.config.banco import get_engine
+from athena.config.settings import Settings, get_settings
+from athena.planilhas.acesso import ESCOPO, conectar
+from athena.planilhas.google import ErroGoogle, get_http
+
+PREFIXO = "/v1/integracoes/planilhas"
+COOKIE_STATE = "athena_planilhas_state"
+
+logger = logging.getLogger("athena.planilhas")
+router = APIRouter(prefix=PREFIXO)
+Admin = Annotated[Usuario, Depends(exigir_admin)]
+Banco = Annotated[Engine, Depends(get_engine)]
+Http = Annotated[httpx.Client, Depends(get_http)]
+
+
+def exigir_cliente(_: Admin, settings: Annotated[Settings, Depends(get_settings)]) -> Settings:
+    if not settings.planilhas_configuradas:
+        raise erro(409, "Falta configurar o cliente das planilhas.", "nao_configurada")
+    return settings
+
+
+Configurada = Annotated[Settings, Depends(exigir_cliente)]
+
+
+def url_de_retorno(settings: Settings) -> str:
+    return f"{settings.url_publica.rstrip('/')}{PREFIXO}/callback"
+
+
+@router.get("/iniciar")
+def iniciar(settings: Configurada) -> RedirectResponse:
+    state = secrets.token_urlsafe(32)
+    parametros = {
+        "client_id": settings.planilhas_client_id,
+        "redirect_uri": url_de_retorno(settings),
+        "response_type": "code",
+        "scope": ESCOPO,
+        "access_type": "offline",
+        "prompt": "consent",
+        "state": state,
+    }
+    resposta = RedirectResponse(f"{GOOGLE_AUTH}?{urlencode(parametros)}", status_code=302)
+    resposta.set_cookie(
+        COOKIE_STATE,
+        state,
+        max_age=600,
+        path=PREFIXO,
+        httponly=True,
+        secure=settings.producao,
+        samesite="lax",
+    )
+    return resposta
+
+
+@router.get("/callback")
+def callback(
+    admin: Admin,
+    settings: Configurada,
+    engine: Banco,
+    http: Http,
+    code: Annotated[str, Query(max_length=4096)] = "",
+    state: Annotated[str, Query(max_length=200)] = "",
+    error: Annotated[str, Query(max_length=200)] = "",
+    athena_planilhas_state: Annotated[str, Cookie()] = "",
+) -> RedirectResponse:
+    if not state or not secrets.compare_digest(state.encode(), athena_planilhas_state.encode()):
+        raise erro(400, "Autorização inválida. Comece de novo.", "bad_request")
+    try:
+        if error or not code:
+            raise ErroGoogle(0, error or "sem_codigo")
+        conectar(settings, engine, http, code, url_de_retorno(settings), admin.email)
+        resultado = {"planilhas": "ok"}
+    except ErroGoogle as falha:
+        logger.warning("A autorização das planilhas falhou: %s", falha)
+        resultado = {"planilhas": "erro", "motivo": falha.motivo}
+    destino = f"{settings.url_publica.rstrip('/')}/?{urlencode(resultado)}"
+    resposta = RedirectResponse(destino, status_code=302)
+    resposta.delete_cookie(COOKIE_STATE, path=PREFIXO)
+    return resposta

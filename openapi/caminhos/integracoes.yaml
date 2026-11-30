@@ -1,0 +1,39 @@
+planilhasIniciar:
+  get:
+    tags: [Integrações]
+    summary: Começa a autorização da conta Google das planilhas
+    x-estabilidade: firme
+    x-implementada: true
+    x-papel: admin
+    responses:
+      "302":
+        description: |
+          Redireciona para o Google, só com leitura de planilhas, e grava o cookie
+          `athena_planilhas_state` (10 min).
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "409": { $ref: "../componentes.yaml#/components/responses/Erro" }
+
+planilhasCallback:
+  get:
+    tags: [Integrações]
+    summary: Volta do Google e guarda a autorização cifrada
+    x-estabilidade: firme
+    x-implementada: true
+    x-papel: admin
+    parameters:
+      - { name: code, in: query, required: false, schema: { type: string, maxLength: 4096 } }
+      - { name: state, in: query, required: false, schema: { type: string, maxLength: 200 } }
+      - { name: error, in: query, required: false, schema: { type: string, maxLength: 200 } }
+    responses:
+      "302":
+        description: |
+          Autorizada: vai para `/?planilhas=ok`. Falhou: vai para
+          `/?planilhas=erro&motivo=<código>` e mantém a autorização anterior. O código é o do
+          Google (como `access_denied` ou `invalid_client`), ou `sem_codigo`, `sem_token` e
+          `escopo` quando falta parte da autorização.
+      "400": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "409": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "422": { $ref: "../componentes.yaml#/components/responses/Erro" }
