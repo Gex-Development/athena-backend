@@ -1,3 +1,5 @@
+from collections.abc import Set
+
 from athena.ferramentas.planilhas.acervo import Saida
 from athena.planilhas.grade import Aba, Linha, letra_da_coluna
 from athena.planilhas.links import Link, e_checkout
@@ -20,12 +22,18 @@ def link_mostrado(aba: Aba, linha: Linha, link: Link) -> Saida:
     )
 
 
-def linha_mostrada(aba: Aba, linha: Linha) -> Saida:
+def linha_mostrada(
+    aba: Aba, linha: Linha, maximo: int = MAX_VALOR, colunas: Set[int] | None = None
+) -> Saida:
     dados: dict[str, str] = {}
     for coluna, valor in enumerate(linha.valores):
-        if valor:
+        if valor and (colunas is None or coluna in colunas):
             nome = aba.nome_da_coluna(coluna)
             unico = f"{nome} ({letra_da_coluna(coluna)})" if nome in dados else nome
-            dados[unico] = cortar(valor, MAX_VALOR)
-    links = [link_mostrado(aba, linha, link) for link in linha.links]
+            dados[unico] = cortar(valor, maximo)
+    links = [
+        link_mostrado(aba, linha, link)
+        for link in linha.links
+        if colunas is None or link.coluna in colunas
+    ]
     return {"linha": linha.numero, "dados": dados} | ({"links": links} if links else {})
