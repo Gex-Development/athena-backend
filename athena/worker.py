@@ -1,7 +1,9 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from contextlib import suppress
+from dataclasses import dataclass, field, replace
+from functools import partial
 
 from sqlalchemy import Engine
 
@@ -11,12 +13,33 @@ from athena.agentes.modelos import Entrada, EntradaRecusada
 from athena.agentes.passo import Execucao, FalhaDoPasso, interrompida
 from athena.eventos.medicao import Medicao, Passo, gravar_medicao
 from athena.eventos.registro import TipoEvento
-from athena.fila import MAX_TENTATIVAS, Item, concluir, devolver
+from athena.ferramentas.contratos import EntradaGravacao, SaidaGravacao
+from athena.fila import (
+    MAX_TENTATIVAS,
+    Item,
+    abrir_gravacao,
+    concluir,
+    devolver,
+    fechar_gravacao,
+    recuperar_vencidas,
+    reivindicar,
+    soltar,
+)
 
 logger = logging.getLogger("athena.worker")
 
+VAGAS = 2
+OCIOSO = 1.0
+FORA_DO_AR = 5.0
+INTERVALO_DE_RECUPERACAO = 30.0
 PRAZO_DA_CARGA = 20.0
 PRAZO_DO_FLUXO = 280.0
+ESPERA_DA_PARADA = 8.0
+POSSE_VENCIDA = "PosseVencida"
+
+
+class PossePerdida(Exception):
+    pass
 
 
 @dataclass(frozen=True)
@@ -31,6 +54,7 @@ class Oficina:
     engine: Engine
     caixas: frozenset[int]
     ligacoes: Ligacoes
+    escrevendo: set[int] = field(default_factory=set)
 
     async def anotar(self, medicao: Medicao) -> int | None:
         return await asyncio.to_thread(gravar_medicao, self.engine, medicao)
@@ -70,11 +94,31 @@ async def carregar(oficina: Oficina, item: Item) -> Entrada:
     return conferir(entrada, item, oficina.caixas)
 
 
-async def rodar(oficina: Oficina, item: Item, entrada: Entrada) -> str:
-    ultima = item.tentativas >= MAX_TENTATIVAS
-    execucao = Execucao(oficina.ligacoes.versao_catalogo, oficina.anotar, ultima)
+async def gravar_uma_vez(oficina: Oficina, item: Item, nota: EntradaGravacao) -> SaidaGravacao:
+    oficina.escrevendo.add(item.id)
+    if not await asyncio.to_thread(abrir_gravacao, oficina.engine, item):
+        raise PossePerdida
+    try:
+        saida = await oficina.ligacoes.portas.gravar(nota)
+    except Exception:
+        if not interrompida():
+            await asyncio.to_thread(fechar_gravacao, oficina.engine, item, False)
+        raise
+    gravou = "nota_privada" in saida.gravados
+    await asyncio.to_thread(fechar_gravacao, oficina.engine, item, gravou)
+    return saida
+
+
+async def rodar(oficina: Oficina, item: Item, execucao: Execucao, entrada: Entrada) -> str:
+    portas = replace(oficina.ligacoes.portas, gravar=partial(gravar_uma_vez, oficina, item))
     async with asyncio.timeout(PRAZO_DO_FLUXO):
-        return await atender(oficina.ligacoes.portas, execucao, entrada)
+        return await atender(portas, execucao, entrada)
+
+
+def motivo_da_morte(item: Item, definitiva: bool = False) -> str:
+    if definitiva:
+        return "entrada_recusada"
+    return "tentativas" if item.tentativas >= MAX_TENTATIVAS else "gravacao_incerta"
 
 
 async def devolver_item(
@@ -85,18 +129,19 @@ async def devolver_item(
         devolver, oficina.engine, item, falha.passo.value, falha.erro, definitiva=definitiva
     )
     if estado == "morta":
-        motivo = "entrada_recusada" if definitiva else "tentativas"
-        await oficina.anotar_morte(item, falha, motivo)
+        await oficina.anotar_morte(item, falha, motivo_da_morte(item, definitiva))
     elif estado and falha.grave is None:
         await oficina.anotar_falha(item, falha, grave=False)
 
 
 async def processar(oficina: Oficina, item: Item) -> None:
     passo, falha, definitiva = Passo.ENTRADA, None, False
+    ultima = item.tentativas >= MAX_TENTATIVAS
+    execucao = Execucao(oficina.ligacoes.versao_catalogo, oficina.anotar, ultima)
     try:
         entrada = await carregar(oficina, item)
         passo = Passo.FLUXO
-        resultado = await rodar(oficina, item, entrada)
+        resultado = await rodar(oficina, item, execucao, entrada)
     except FalhaDoPasso as achada:
         falha = achada
     except asyncio.CancelledError:
@@ -105,10 +150,93 @@ async def processar(oficina: Oficina, item: Item) -> None:
         falha = FalhaDoPasso(passo, type(outra).__name__)
         definitiva = isinstance(outra, EntradaRecusada)
     if falha and interrompida():
-        raise asyncio.CancelledError
+        if not execucao.falha:
+            raise asyncio.CancelledError
+        falha = execucao.falha
+    oficina.escrevendo.add(item.id)
     if falha:
         await devolver_item(oficina, item, falha, definitiva)
     elif await asyncio.to_thread(concluir, oficina.engine, item):
         logger.info("Item %s terminou: %s", item.id, resultado)
     else:
         logger.warning("Item %s terminou depois de perder a posse", item.id)
+
+
+async def esperar(parar: asyncio.Event, segundos: float) -> None:
+    with suppress(TimeoutError):
+        await asyncio.wait_for(parar.wait(), segundos)
+
+
+async def soltar_item(oficina: Oficina, item: Item) -> None:
+    try:
+        await asyncio.to_thread(soltar, oficina.engine, item)
+    except Exception as falha:
+        logger.error("Item %s não foi solto (%s)", item.id, type(falha).__name__)
+
+
+async def encerrar(oficina: Oficina, item: Item, tarefa: asyncio.Task[None]) -> None:
+    if item.id not in oficina.escrevendo:
+        tarefa.cancel()
+    await asyncio.wait([tarefa])
+    if tarefa.cancelled():
+        await soltar_item(oficina, item)
+    elif falha := tarefa.exception():
+        logger.error("Item %s parou sem desfecho (%s)", item.id, type(falha).__name__)
+
+
+async def pegar(oficina: Oficina, parar: asyncio.Event) -> bool:
+    item = await asyncio.to_thread(reivindicar, oficina.engine, oficina.caixas)
+    if item is None:
+        return False
+    if parar.is_set():
+        await soltar_item(oficina, item)
+        return False
+    tarefa = asyncio.create_task(processar(oficina, item))
+    try:
+        await asyncio.wait([tarefa])
+    except asyncio.CancelledError:
+        await encerrar(oficina, item, tarefa)
+        raise
+    finally:
+        oficina.escrevendo.discard(item.id)
+    tarefa.result()
+    return True
+
+
+async def vaga(oficina: Oficina, parar: asyncio.Event) -> None:
+    while not parar.is_set():
+        try:
+            pausa = 0.0 if await pegar(oficina, parar) else OCIOSO
+        except Exception as falha:
+            logger.error("Fila fora do ar (%s)", type(falha).__name__)
+            pausa = FORA_DO_AR
+        await esperar(parar, pausa)
+
+
+async def recuperar(oficina: Oficina, parar: asyncio.Event) -> None:
+    while not parar.is_set():
+        try:
+            mortas = await asyncio.to_thread(
+                recuperar_vencidas, oficina.engine, Passo.FLUXO.value, POSSE_VENCIDA
+            )
+            for item in mortas:
+                falha = FalhaDoPasso(Passo.FLUXO, POSSE_VENCIDA)
+                await oficina.anotar_morte(item, falha, motivo_da_morte(item))
+        except Exception as outra:
+            logger.error("Posses vencidas não recuperadas (%s)", type(outra).__name__)
+        await esperar(parar, INTERVALO_DE_RECUPERACAO)
+
+
+async def trabalhar(oficina: Oficina, parar: asyncio.Event) -> None:
+    vagas = [asyncio.create_task(vaga(oficina, parar)) for _ in range(VAGAS)]
+    tarefas = [*vagas, asyncio.create_task(recuperar(oficina, parar))]
+    sinal = asyncio.create_task(parar.wait())
+    await asyncio.wait([sinal, *tarefas], return_when=asyncio.FIRST_COMPLETED)
+    sozinha = not parar.is_set()
+    parar.set()
+    _, pendentes = await asyncio.wait(tarefas, timeout=ESPERA_DA_PARADA)
+    for tarefa in pendentes & set(vagas):
+        tarefa.cancel()
+    await asyncio.gather(*tarefas, return_exceptions=True)
+    if sozinha:
+        raise RuntimeError("Um laço do worker terminou sem pedido de parada")

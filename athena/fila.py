@@ -45,15 +45,27 @@ SOLTAR = text("""
     UPDATE athena.fila
     SET estado = 'pendente', tentativas = tentativas - 1, disponivel_em = now(),
         posse = NULL, posse_ate = NULL
-    WHERE id = :id AND posse = :posse
+    WHERE id = :id AND posse = :posse AND gravando_em IS NULL AND nota_em IS NULL
     RETURNING id
+""")
+ABRIR_GRAVACAO = text("""
+    UPDATE athena.fila SET gravando_em = now()
+    WHERE id = :id AND posse = :posse AND gravando_em IS NULL AND nota_em IS NULL
+    RETURNING id
+""")
+FECHAR_GRAVACAO = text("""
+    UPDATE athena.fila SET gravando_em = NULL, nota_em = CASE WHEN :gravou THEN now() END
+    WHERE id = :id
 """)
 
 
 def devolucao(condicao: str) -> TextClause:
     return text(f"""
         UPDATE athena.fila
-        SET estado = CASE WHEN tentativas < :maximo THEN 'pendente' ELSE 'morta' END,
+        SET estado = CASE
+                WHEN nota_em IS NOT NULL THEN 'concluida'
+                WHEN gravando_em IS NULL AND tentativas < :maximo THEN 'pendente'
+                ELSE 'morta' END,
             disponivel_em = now() + make_interval(
                 secs => COALESCE((CAST(:esperas AS int[]))[tentativas], 0)),
             posse = NULL, posse_ate = NULL, falha_passo = :passo, falha_erro = :erro
@@ -111,6 +123,15 @@ def soltar(engine: Engine, item: Item) -> bool:
     return mudar(engine, SOLTAR, item)
 
 
+def abrir_gravacao(engine: Engine, item: Item) -> bool:
+    return mudar(engine, ABRIR_GRAVACAO, item)
+
+
+def fechar_gravacao(engine: Engine, item: Item, gravou: bool) -> None:
+    with engine.begin() as conexao:
+        conexao.execute(FECHAR_GRAVACAO, {"id": item.id, "gravou": gravou})
+
+
 def parametros_da_falha(passo: str, erro: str, maximo: int) -> dict[str, object]:
     if not all(isinstance(nome, str) and NOME_DE_FALHA.fullmatch(nome) for nome in (passo, erro)):
         raise ValueError("O passo e o erro da falha precisam ser só nomes")
@@ -119,7 +140,7 @@ def parametros_da_falha(passo: str, erro: str, maximo: int) -> dict[str, object]
 
 def devolver(
     engine: Engine, item: Item, passo: str, erro: str, *, definitiva: bool = False
-) -> Literal["pendente", "morta"] | None:
+) -> Literal["pendente", "morta", "concluida"] | None:
     parametros = parametros_da_falha(passo, erro, 0 if definitiva else MAX_TENTATIVAS)
     parametros |= {"id": item.id, "posse": item.posse}
     with engine.begin() as conexao:
