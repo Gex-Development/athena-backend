@@ -36,3 +36,14 @@ def proteger_logs() -> None:
         logging.getLogger(nome).setLevel(logging.WARNING)
     for logger in LOGGERS_DO_AGNO:
         logger.addFilter(sem_argumentos)
+
+
+def configurar_logs(nivel: str) -> None:
+    raiz = logging.getLogger("athena")
+    nome = nivel.strip().upper()
+    raiz.setLevel(nome if nome in logging.getLevelNamesMapping() else logging.INFO)
+    if not raiz.handlers:
+        manipulador = logging.StreamHandler()
+        manipulador.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
+        raiz.addHandler(manipulador)
+    proteger_logs()

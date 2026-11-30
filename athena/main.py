@@ -1,24 +1,11 @@
-import logging
-
 from agno.db.postgres import PostgresDb
 from agno.os import AgentOS
 from agno.os.authz import Authorization
 from agno.os.config import CORSConfig
 
 from athena.api.app import app as base_app
-from athena.config.logs import proteger_logs
+from athena.config.logs import configurar_logs
 from athena.config.settings import ROTAS_PUBLICAS_AGENTOS, get_settings
-
-
-def configurar_logs(nivel: str) -> None:
-    raiz = logging.getLogger("athena")
-    nome = nivel.strip().upper()
-    raiz.setLevel(nome if nome in logging.getLevelNamesMapping() else logging.INFO)
-    if not raiz.handlers:
-        manipulador = logging.StreamHandler()
-        manipulador.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
-        raiz.addHandler(manipulador)
-    proteger_logs()
 
 
 def criar_agent_os() -> AgentOS:
