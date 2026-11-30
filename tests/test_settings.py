@@ -194,9 +194,10 @@ def exemplo() -> dict[str, str]:
 def test_documento_e_exemplo_trazem_todas_as_variaveis():
     nomes = {Settings.nome_da_variavel(campo) for campo in Settings.model_fields}
     nomes |= {"AGNO_TELEMETRY", "ATHENA_TEST_DATABASE_URL"}
+    nomes -= {"AWS_PROFILE"}
 
     assert set(linhas_do_documento()) == nomes
-    assert set(exemplo()) == nomes - {"AWS_PROFILE"}
+    assert set(exemplo()) == nomes
     assert all(len(c) == 5 and all(c) for c in linhas_do_documento().values())
 
 
