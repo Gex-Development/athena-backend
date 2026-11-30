@@ -57,6 +57,13 @@ def _ler(conteudo: bytes) -> Any:
     raise FalhaChatwoot("resposta_invalida")
 
 
+def _completa(conteudo: bytes) -> bool:
+    with suppress(FalhaChatwoot):
+        _ler(conteudo)
+        return True
+    return False
+
+
 def _espera_pedida(resposta: httpx.Response) -> float:
     if resposta.status_code not in REPETE:
         return math.inf
@@ -141,5 +148,7 @@ class Transporte:
                     if len(conteudo) > LIMITE_BYTES:
                         raise FalhaChatwoot("resposta_invalida")
                     if prazo.restante() <= 0:
-                        raise FalhaChatwoot("tempo")
+                        if pedido.method == "GET" or not _completa(bytes(conteudo)):
+                            raise FalhaChatwoot("tempo")
+                        break
             return resposta, bytes(conteudo)

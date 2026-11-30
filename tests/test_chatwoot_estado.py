@@ -43,6 +43,8 @@ DE_HUMANO += [({"ia_risco": "alto"}, []), ({"ia_risco": "baixo"}, ["alto"]), ({}
 RUINS = [{"times": [time]} for time in ("PEDIDO-1", "3", True, 0, 10**5000)]
 RUINS += [{"atributos": {"PEDIDO-1": [v]}} for v in (1e999, ["PEDIDO-1"], 10**5000)]
 RUINS += [{"atributos": {"PEDIDO-1": "PEDIDO-1"}}, {"etiquetas": "PEDIDO-1"}]
+LISTAS = ("do_humano", "tentadas")
+RUINS += [{nome: ruim} for nome in LISTAS for ruim in ("PEDIDO-1", {"PEDIDO-1": 1}, [1])]
 MUDADOS = [(*caso, False) for caso in DA_ATHENA] + [(*caso, True) for caso in DE_HUMANO]
 
 
@@ -110,6 +112,32 @@ def test_numero_invalido_nao_chega_ao_banco_nem_ao_erro(ruim):
         assert "PEDIDO-1" not in repr(erro.value)
 
 
+def test_campo_lembrado_e_do_humano_com_qualquer_valor():
+    nomes = ["celula", "etiqueta:sms", "ia_risco"]
+    guardado = {"atributos": {"ia_risco": [1]}, "etiquetas": ["sms", "email"], "times": [3]}
+    ultima = UltimaGravacao(**guardado, do_humano=nomes)
+
+    for lido in (alvo({"ia_risco": 1}, ["sms", "email"], 3), alvo(etiquetas=["email"])):
+        assert estado.atributos_do_humano(["ia_risco"], lido, ultima) == {"ia_risco"}
+        assert estado.etiquetas_tiradas(["sms", "email"], lido, ultima) == {"sms"}
+        assert estado.celula_do_humano(lido, ultima) is True
+
+
+def test_leitura_que_mostra_o_valor_novo_resolve_o_que_estava_em_duvida():
+    atributos = {"ia_risco": [1, 2], "ia_motivo": ["a", "b"], "ia_celula": [], "ia_fase": [3, None]}
+    duvida = UltimaGravacao(
+        atributos=atributos, etiquetas=["vip"], times=[None, 3], tentadas=["sms", "email"]
+    )
+    lido = alvo({"ia_risco": "2", "ia_motivo": "a"}, ["email"], 3)
+    assert estado.com_o_que_chegou(lido, duvida) == UltimaGravacao(
+        atributos=atributos | {"ia_risco": [2], "ia_fase": [None]},
+        etiquetas=["email", "vip"],
+        times=[3],
+        tentadas=["sms"],
+    )
+    assert estado.com_o_que_chegou(alvo({"ia_fase": 3}), duvida).times == [None, 3]
+
+
 @pytest.fixture
 def motor():
     config = Config("alembic.ini")
@@ -129,7 +157,11 @@ def test_estado_fica_gravado_por_conversa_e_e_trocado_inteiro(motor):
         etiquetas=["sms"],
         times=[None, 3],
     )
-    segunda = UltimaGravacao(atributos={"ia_motivo": ["\\u0000 é 😀", 1e15, 1e-7, True]})
+    segunda = UltimaGravacao(
+        atributos={"ia_motivo": ["\\u0000 é 😀", 1e15, 1e-7, True]},
+        do_humano=["celula", "etiqueta:sms", "ia_motivo"],
+        tentadas=["email"],
+    )
     with trava_da_conversa(motor, 702) as conexao:
         assert ler_ultima(conexao, 702) == UltimaGravacao()
         salvar(conexao, 702, primeira)
@@ -139,6 +171,23 @@ def test_estado_fica_gravado_por_conversa_e_e_trocado_inteiro(motor):
     with motor.connect() as conexao:
         assert ler_ultima(conexao, 702) == segunda
         assert ler_ultima(conexao, 703) == UltimaGravacao()
+
+
+@com_banco
+def test_registro_antigo_e_lido_e_passa_a_lembrar_o_que_e_do_humano(motor):
+    inserir = "INSERT INTO athena.chatwoot_gravacoes (conversa_id, atributos, etiquetas, times) "
+    antigo = """VALUES (702, '{"ia_motivo": ["rastreio"]}', '["sms"]', '[3]')"""
+    campos = {"atributos": {"ia_motivo": ["rastreio"]}, "etiquetas": ["sms"], "times": [3]}
+    with motor.begin() as conexao:
+        conexao.execute(text(inserir + antigo))
+        assert ler_ultima(conexao, 702) == UltimaGravacao(**campos)
+        novo = UltimaGravacao(**campos, do_humano=["celula"], tentadas=["email"])
+        salvar(conexao, 702, novo)
+        assert ler_ultima(conexao, 702) == novo
+        colunas = conexao.execute(text("SELECT atributos FROM athena.chatwoot_gravacoes"))
+        lido_pelo_codigo_anterior = colunas.scalar_one()
+    listas = {"do_humano": ["celula"], "tentadas": ["email"]}
+    assert lido_pelo_codigo_anterior == {"ia_motivo": ["rastreio"]} | listas
 
 
 @com_banco
@@ -234,7 +283,8 @@ def test_gravacao_inteira_no_banco_com_uma_nota_por_mensagem(motor):
     assert gravar(7, "A").gravados == ["ia_motivo", "etiqueta:sms", "celula", "nota_privada"]
     falso.conversas[702]["custom_attributes"] = {"ia_motivo": "garantia"}
     assert gravar(7, "B").preservados_do_humano == ["ia_motivo"]
-    gravar(8, "A")
+    falso.conversas[702]["custom_attributes"] = {}
+    assert gravar(8, "A").preservados_do_humano == ["ia_motivo"]
 
     assert [m["content"] for m in falso.mensagens[702]] == ["A", "A"]
     with motor.connect() as conexao:

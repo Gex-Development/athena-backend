@@ -93,6 +93,20 @@ def test_oferta_sobre_valor_sem_taxas_com_teto(recusas, irritado, percentual, va
     assert oferta.precisa_humano is humano
 
 
+@pytest.mark.parametrize("recusas", range(12))
+@pytest.mark.parametrize(("irritado", "inicio"), [(False, "0.05"), (True, "0.15")])
+def test_tabela_de_ofertas_sobe_cinco_por_cento_por_recusa_ate_o_teto(recusas, irritado, inicio):
+    entrada = EntradaOferta(
+        motivo="arrependimento", ficha=ficha(), recusas_anteriores=recusas, irritado=irritado
+    )
+    desejado = Decimal(inicio) + recusas * Decimal("0.05")
+
+    oferta = definir_oferta(entrada)
+
+    assert oferta.percentual == min(desejado, Decimal("0.30"))
+    assert oferta.precisa_humano is (desejado > Decimal("0.30"))
+
+
 def test_oferta_de_saude_vai_para_humano():
     assert definir_oferta(EntradaOferta(motivo="saude", ficha=ficha())).precisa_humano
 
