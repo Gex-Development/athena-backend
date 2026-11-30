@@ -38,6 +38,7 @@ NOMES = [
     "buscar_conhecimento",
     "definir_oferta",
     "checar_resposta",
+    "conteudo_abrir",
     "chatwoot_buscar_conversas",
     "chatwoot_ler_conversa",
     "chatwoot_contato",

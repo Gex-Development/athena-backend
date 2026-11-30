@@ -31,6 +31,7 @@ from athena.ferramentas.chatwoot.registro import ferramentas_chatwoot
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.classificar import classificar_conversa
 from athena.ferramentas.conhecimento import buscar_conhecimento
+from athena.ferramentas.conteudo import CONTEUDO_ABRIR
 from athena.ferramentas.contratos import (
     Canal,
     Classificacao,
@@ -327,6 +328,7 @@ class Caixa:
                 DoTexto,
                 self.checagem,
             ),
+            CONTEUDO_ABRIR,
             *(ferramentas_chatwoot(self.leitor) if self.leitor else ()),
         ]
 
