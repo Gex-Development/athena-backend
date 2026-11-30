@@ -8,6 +8,7 @@ from typing import Any
 from athena.ferramentas.chatwoot.entrada import limite, numero_da_conversa, texto
 from athena.ferramentas.chatwoot.formatos import (
     HORARIOS,
+    contato_saida,
     conversa_saida,
     digitos,
     telefone_confere,
@@ -19,10 +20,13 @@ from athena.ferramentas.registro import ErroEntrada
 
 PAGINAS_DE_CONTATOS = 3
 MAXIMO_DE_CONTATOS = 20
+CONTATOS_MOSTRADOS = 5
+CONVERSAS_DE_CADA = 5
 EM_PARALELO = 8
 SEM_DATA = datetime.min.replace(tzinfo=UTC)
 HA_MAIS = "Pode haver mais contatos ou conversas com esses dados; refine a busca."
 SEM_CONVERSA = "Nenhuma conversa encontrada com esses dados nas caixas liberadas do Chatwoot."
+SEM_CONTATO = "Nenhum contato encontrado com esses dados nas caixas liberadas do Chatwoot."
 
 
 @dataclass(frozen=True)
@@ -121,3 +125,28 @@ def contatos_do_cliente(
     paginas = [achar_contatos(leitor, busca, prazo) for busca in buscas if busca.termo]
     unicos = {contato.id: contato for pagina in paginas for contato in pagina.itens}
     return Pagina(tuple(unicos.values()), all(pagina.completa for pagina in paginas))
+
+
+def consultar_contato(
+    leitor: ClienteLeitura, argumentos: Mapping[str, Any], prazo: Prazo
+) -> dict[str, Any]:
+    cliente = ler_cliente(argumentos)
+    if not (cliente.telefone or cliente.email):
+        raise ErroEntrada("Informe o telefone ou o e-mail do cliente.")
+    achados = contatos_do_cliente(leitor, cliente.telefone, cliente.email, prazo)
+    contatos = achados.itens[:CONTATOS_MOSTRADOS]
+    paginas = conversas_de(leitor, contatos, prazo)
+    completa = achados.completa and len(contatos) == len(achados.itens)
+    completa = completa and all(p.completa or len(p.itens) >= CONVERSAS_DE_CADA for p in paginas)
+    nota = {} if completa else {"nota": HA_MAIS}
+    if not contatos:
+        return {"contatos": [], "nota": SEM_CONTATO} | nota
+    saidas = []
+    for contato, pagina in zip(contatos, paginas, strict=True):
+        conversas = [
+            conversa_saida(c, leitor.nome_da_caixa(c.caixa, prazo), False)
+            for c in recentes_primeiro(pagina.itens)[:CONVERSAS_DE_CADA]
+        ]
+        dados = {"id": contato.id, "conta": leitor.conta} | contato_saida(contato)
+        saidas.append(dados | ({"conversas": conversas} if conversas else {}))
+    return {"contatos": saidas, "horarios": HORARIOS} | nota
