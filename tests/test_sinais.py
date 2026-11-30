@@ -133,8 +133,11 @@ def test_alvo_e_a_ultima_fala_do_cliente_com_texto_e_o_que_vem_depois_nao_entra(
 @pytest.mark.parametrize(
     ("texto", "medido"),
     [
-        ("On my last order your agent wrote: lies", "antiga"),
-        ("Em 3 dias ninguém escreveu: quero meu dinheiro", "antiga"),
+        ("On my last order your agent wrote: lies", "On my last order your agent wrote: lies"),
+        (
+            "Em 3 dias ninguém escreveu: quero meu dinheiro",
+            "Em 3 dias ninguém escreveu: quero meu dinheiro",
+        ),
         ("nova\nOn Monday Ana wrote: oi", "nova"),
         ("On Monday Ana wrote:\n> oi\nnova", "nova"),
     ],
@@ -173,7 +176,7 @@ def test_conversa_grande_demais_encolhe_sem_perder_o_alvo():
     [
         [fala(1, "agente")],
         [fala(1, texto=""), fala(2, texto="> a")],
-        [fala(1, texto="On Monday Ana wrote: oi")],
+        [fala(1, texto="On Monday Ana wrote:\noi")],
     ],
 )
 def test_sem_fala_do_cliente_com_texto_nao_le_os_cortes_nem_chama_o_jev(falas):

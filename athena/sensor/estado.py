@@ -12,7 +12,10 @@ PEDIDO = re.compile(
     r"|#\d{5,}\b|(?i:#(?=[A-Z]*\d)[A-Z0-9]{6,16}\b)|#A[A-Z0-9]{2}Z[A-Z0-9]{4}(?!\w)"
 )
 LINHA_CITADA = re.compile(r"(?m)^\s*>.*$")
-CABECALHO = re.compile(r"(?is)(?:\A|\n)\s*(?:On|Em)\b.{0,200}?\b(?:wrote|escreveu):")
+CABECALHO = re.compile(
+    r"(?is)\A\s*(?:On|Em)\b[^\n]{0,200}?\b(?:wrote|escreveu):(?=[^\S\n]*(?:\n|\Z))"
+    r"|\n\s*(?:On|Em)\b.{0,200}?\b(?:wrote|escreveu):"
+)
 
 
 @dataclass(frozen=True)

@@ -84,6 +84,11 @@ def test_email_no_limite_do_corte_nao_vaza():
         ("Quero\n\nEm seg., 1 de set. suporte escreveu:\nantigo sem marca", "Quero"),
         ("On Mon support wrote:\n> antigo\n\nQuero", "Quero"),
         ("On Mon support wrote:\nantigo sem marca", ""),
+        (
+            "On Sept 3 I bought it. My doctor wrote: stop",
+            "On Sept 3 I bought it. My doctor wrote: stop",
+        ),
+        ("Em resumo, ele escreveu: nada", "Em resumo, ele escreveu: nada"),
         ("Oi\nOn Mon support wrote:\n> antigo\n\nQuero", "Oi\n\nQuero"),
     ],
 )
