@@ -2,6 +2,7 @@ import re
 import unicodedata
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from typing import NamedTuple
 
 from athena.ferramentas.contratos import (
     Canal,
@@ -42,10 +43,29 @@ CELULA_POR_MOTIVO = {
     "ruido": Celula.SAC,
     "outro": Celula.SAC,
 }
-PRIMEIRA_OFERTA = Decimal("0.05")
-OFERTA_IRRITADO = Decimal("0.15")
-DEGRAU = Decimal("0.05")
-TETO_OFERTA = Decimal("0.30")
+
+
+class Faixa(NamedTuple):
+    irritado: bool
+    recusas_minimas: int
+    percentual: Decimal
+    precisa_humano: bool
+
+
+FAIXAS_DE_OFERTA = (
+    Faixa(False, 0, Decimal("0.05"), False),
+    Faixa(False, 1, Decimal("0.10"), False),
+    Faixa(False, 2, Decimal("0.15"), False),
+    Faixa(False, 3, Decimal("0.20"), False),
+    Faixa(False, 4, Decimal("0.25"), False),
+    Faixa(False, 5, Decimal("0.30"), False),
+    Faixa(False, 6, Decimal("0.30"), True),
+    Faixa(True, 0, Decimal("0.15"), False),
+    Faixa(True, 1, Decimal("0.20"), False),
+    Faixa(True, 2, Decimal("0.25"), False),
+    Faixa(True, 3, Decimal("0.30"), False),
+    Faixa(True, 4, Decimal("0.30"), True),
+)
 
 JARGAO_INTERNO = ("chargeback", "gateway", "sla", "status pending", "trv", "upsell", "crm")
 LIMITE_SMS = 1500
@@ -122,16 +142,15 @@ def calcular_risco(entrada: EntradaRisco) -> Risco:
 
 def definir_oferta(entrada: EntradaOferta) -> Oferta:
     base = entrada.ficha.valor_sem_taxas_usd
-    inicio = OFERTA_IRRITADO if entrada.irritado else PRIMEIRA_OFERTA
-    desejado = inicio + DEGRAU * entrada.recusas_anteriores
+    do_humor = [f for f in FAIXAS_DE_OFERTA if f.irritado == entrada.irritado]
+    faixa = max(f for f in do_humor if f.recusas_minimas <= entrada.recusas_anteriores)
     humano = (
-        desejado > TETO_OFERTA
-        or entrada.motivo in MOTIVOS_SO_HUMANO
-        or entrada.ficha.base_incompleta
+        faixa.precisa_humano or entrada.motivo in MOTIVOS_SO_HUMANO or entrada.ficha.base_incompleta
     )
-    percentual = min(desejado, TETO_OFERTA)
-    valor = (base * percentual).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    return Oferta(percentual=percentual, valor_usd=valor, base_usd=base, precisa_humano=humano)
+    valor = (base * faixa.percentual).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return Oferta(
+        percentual=faixa.percentual, valor_usd=valor, base_usd=base, precisa_humano=humano
+    )
 
 
 def ler_numero(texto: str) -> Decimal | None:
