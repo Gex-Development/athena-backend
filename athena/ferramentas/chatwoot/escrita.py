@@ -1,5 +1,5 @@
 import hashlib
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any
 
 import httpx
@@ -23,6 +23,10 @@ ROTAS_ESCRITA = (
     Rota("POST", "/conversations/{numero}/assignments", frozenset({"team_id"})),
     Rota("POST", "/conversations/{numero}/messages", frozenset({"content"}), NOTA_PRIVADA),
 )
+
+
+def _nada() -> None:
+    pass
 
 
 class ComId(DaApi):
@@ -75,24 +79,41 @@ class ClienteEscrita:
         caminho = f"/conversations/{alvo.conversa}/{recurso}"
         return self._transporte.pedir("POST", caminho, prazo, corpo=corpo)
 
-    def gravar_atributos(self, alvo: Alvo, novos: Mapping[str, object], prazo: Prazo) -> None:
+    def gravar_atributos(
+        self,
+        alvo: Alvo,
+        novos: Mapping[str, object],
+        prazo: Prazo,
+        ao_confirmar: Callable[[], object] = _nada,
+    ) -> None:
         travas.conferir_atributos(novos)
         corpo = {"custom_attributes": {**alvo.atributos, **novos}}
         self._postar(alvo, "custom_attributes", corpo, prazo)
+        ao_confirmar()
         if diferentes(self.abrir(alvo.conversa, prazo).atributos, novos):
             raise FalhaChatwoot("resposta_invalida")
 
-    def acrescentar_etiquetas(self, alvo: Alvo, novas: Sequence[str], prazo: Prazo) -> None:
+    def acrescentar_etiquetas(
+        self,
+        alvo: Alvo,
+        novas: Sequence[str],
+        prazo: Prazo,
+        ao_confirmar: Callable[[], object] = _nada,
+    ) -> None:
         travas.conferir_etiquetas(novas)
         todas = list(dict.fromkeys([*alvo.etiquetas, *novas]))
         self._postar(alvo, "labels", {"labels": todas}, prazo)
+        ao_confirmar()
         if not set(todas) <= set(self.abrir(alvo.conversa, prazo).etiquetas):
             raise FalhaChatwoot("resposta_invalida")
 
-    def definir_time(self, alvo: Alvo, time: int, prazo: Prazo) -> None:
+    def definir_time(
+        self, alvo: Alvo, time: int, prazo: Prazo, ao_confirmar: Callable[[], object] = _nada
+    ) -> None:
         if type(time) is not int or time not in self._times.values():
             raise TravaChatwoot("celula_sem_time")
         self._postar(alvo, "assignments", {"team_id": time}, prazo)
+        ao_confirmar()
         if self.abrir(alvo.conversa, prazo).time != time:
             raise FalhaChatwoot("resposta_invalida")
 

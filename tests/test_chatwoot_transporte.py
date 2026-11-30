@@ -125,6 +125,17 @@ def test_prazo_vale_antes_do_pedido_e_no_meio_da_resposta():
     assert (lenta.is_closed, set(pedidos[0].extensions["timeout"].values())) == (True, {1})
 
 
+@pytest.mark.parametrize(("partes", "chega"), [([b"[]"], True), ([b"[", b"]"], False)])
+def test_resposta_de_escrita_que_chegou_inteira_vale_mesmo_sem_prazo(partes, chega):
+    resposta = httpx.Response(200, content=iter(partes))
+    opcoes = ESCRITA | {"corpo": {"labels": []}, "prazo": Mock(**{"restante.side_effect": [1, 0]})}
+    if chega:
+        assert buscar(servir(resposta), **opcoes) == []
+    else:
+        assert falha_de(resposta, **opcoes)[0].codigo == "tempo"
+    assert resposta.is_closed
+
+
 @pytest.mark.parametrize(("resposta", "falha_esperada", "envios"), FALHAS)
 def test_falha_vira_codigo_sem_dado_em_erro_nem_em_log(resposta, falha_esperada, envios, caplog):
     with caplog.at_level(logging.DEBUG):

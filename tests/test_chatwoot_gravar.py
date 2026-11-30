@@ -94,7 +94,7 @@ def test_time_posto_por_humano_ate_a_consulta_de_times_fica(falso, gravado, time
     assert falso.conversas[702]["meta"]["team"] == {"id": time}
 
 
-def perder_resposta(falso, recurso, aplicou=True, rele=True, depois=(), **campos):
+def perder_resposta(falso, recurso, aplicou=True, rele=True, depois=(), confirma=False, **campos):
     normal = falso.escrever
 
     def escrever(caminho, corpo):
@@ -105,10 +105,12 @@ def perder_resposta(falso, recurso, aplicou=True, rele=True, depois=(), **campos
         falso.conversas[702] |= depois
         if not rele:
             falso.fixas |= dict.fromkeys([CONVERSA, f"{CONVERSA}/messages"], httpx.Response(404))
+        if confirma:
+            return {}
         raise httpx.ReadTimeout("x")
 
     falso.escrever = escrever
-    with pytest.raises(FalhaChatwoot, match="tempo"):
+    with pytest.raises(FalhaChatwoot, match="invalida|encontrado" if confirma else "tempo"):
         gravar(falso, **campos)
     falso.escrever = normal
     falso.fixas.clear()
@@ -199,22 +201,268 @@ def test_conversa_protegida_no_meio_da_gravacao_nao_recebe_mais_nada(falso, cami
     assert falso.corpos() == feitos
 
 
-@pytest.mark.parametrize("rele", [True, False])
-@pytest.mark.parametrize(
-    ("recurso", "campos", "ficam"),
-    [
-        ("custom_attributes", {"custom_attributes": {}}, ["ia_motivo", "ia_risco"]),
-        ("labels", {"labels": ["vip"]}, ["etiqueta:ia-sugeriu"]),
-        ("assignments", {"meta": {}}, ["celula"]),
-    ],
-)
-def test_o_que_o_humano_desfez_apos_resposta_perdida_fica(falso, recurso, campos, ficam, rele):
-    perder_resposta(falso, recurso, rele=rele)
-    if not rele:
+DESFEITOS = [
+    ("custom_attributes", {"custom_attributes": {}}, ["ia_motivo", "ia_risco"]),
+    ("labels", {"labels": ["vip"]}, ["etiqueta:ia-sugeriu"]),
+    ("assignments", {"meta": {}}, ["celula"]),
+]
+
+
+@pytest.mark.parametrize("tentou_de_novo", [False, True])
+@pytest.mark.parametrize(("recurso", "campos", "ficam"), DESFEITOS)
+def test_o_que_o_humano_desfez_apos_resposta_perdida_fica(
+    falso, recurso, campos, ficam, tentou_de_novo
+):
+    perder_resposta(falso, recurso, rele=not tentou_de_novo)
+    if tentou_de_novo:
         gravar(falso)
     falso.conversas[702] |= campos
     assert gravar(falso).preservados_do_humano == ficam
     assert falso.conversas[702].items() >= campos.items()
+
+
+@pytest.mark.parametrize("rele", [True, False])
+@pytest.mark.parametrize(("recurso", "campos", "ficam"), DESFEITOS)
+def test_limite_sem_resposta_o_que_o_humano_desfez_antes_da_leitura_volta(
+    falso, recurso, campos, ficam, rele
+):
+    perder_resposta(falso, recurso, rele=rele, depois=campos if rele else {})
+    falso.conversas[702] |= campos
+    saida = gravar(falso)
+    assert (saida.gravados, saida.preservados_do_humano) == (TUDO, [])
+    assert [feito for feito, _ in falso.corpos()].count(recurso) == 2
+
+
+def com(motivo, etiquetas, time):
+    campos = {"ia_motivo": motivo} if motivo else {}
+    meta = {"team": {"id": time}} if time else {}
+    return {"custom_attributes": campos, "labels": etiquetas, "meta": meta}
+
+
+VAZIO, ANTIGO, ATHENA = com(None, [], None), com("rastreio", [], 3), com("fraude", ["sms"], 4)
+PEDIDO = {"atributos": {"ia_motivo": "fraude"}, "etiquetas": ["sms"], "celula": "retencao"}
+OUTRO = {"atributos": {"ia_motivo": "saude"}, "etiquetas": ["sms"], "celula": "sac"}
+VISTO_NA_NOTA = {"mensagem_id": 8, "nota_privada": NOTA}
+DO_HUMANO = ["ia_motivo", "etiqueta:sms", "celula"]
+CAMPOS = list(zip(["custom_attributes", "labels", "meta"], PEDIDO, DO_HUMANO, strict=True))
+RECURSOS = list(zip(["custom_attributes", "labels", "assignments"], CAMPOS, strict=True))
+
+
+def todos_preservados(falso, nomes, **pedido):
+    feitos = falso.corpos()
+    for _ in range(2):
+        saida = gravar(falso, **pedido)
+        assert (saida.gravados, saida.preservados_do_humano) == ([], nomes)
+    assert falso.corpos() == feitos
+
+
+@pytest.mark.parametrize("antes_da_releitura", [True, False])
+@pytest.mark.parametrize("voltou", [VAZIO, ANTIGO])
+@pytest.mark.parametrize(("recurso", "campo"), RECURSOS)
+def test_o_que_o_humano_desfez_apos_a_confirmacao_fica(
+    falso, recurso, campo, voltou, antes_da_releitura
+):
+    chave, pedido, nome = campo
+    humano, novos = {chave: voltou[chave]}, {pedido: PEDIDO[pedido]}
+    if voltou is ANTIGO:
+        gravar(falso, atributos={"ia_motivo": "rastreio"}, celula="sac")
+    depois = humano if antes_da_releitura else {}
+    perder_resposta(falso, recurso, rele=antes_da_releitura, depois=depois, confirma=True, **novos)
+    falso.conversas[702] |= humano
+    todos_preservados(falso, [nome], **novos)
+
+
+@pytest.mark.parametrize("voltou", [VAZIO, ANTIGO])
+@pytest.mark.parametrize("no_meio", [{"atributos": {"ia_prioridade": "P0"}}, VISTO_NA_NOTA])
+@pytest.mark.parametrize(("recurso", "campo"), RECURSOS)
+def test_leitura_que_mostra_a_escrita_sem_resposta_a_confirma(
+    falso, recurso, campo, no_meio, voltou
+):
+    chave, pedido, nome = campo
+    novos = {pedido: PEDIDO[pedido]}
+    if voltou is ANTIGO:
+        gravar(falso, atributos={"ia_motivo": "rastreio"}, celula="sac")
+    perder_resposta(falso, recurso, rele=False, **novos)
+    gravar(falso, **no_meio)
+    falso.conversas[702][chave] = voltou[chave]
+    todos_preservados(falso, [nome], **novos)
+
+
+def test_etiqueta_sem_resposta_que_nao_chegou_nao_conta_como_posta(falso):
+    for etiqueta in ("email", "sms"):
+        perder_resposta(falso, "labels", aplicou=False, rele=False, etiquetas=[etiqueta])
+    for etiqueta in ("ia-sugeriu", "sms"):
+        saida = gravar(falso, etiquetas=[etiqueta])
+        assert (saida.gravados, saida.preservados_do_humano) == ([f"etiqueta:{etiqueta}"], [])
+    falso.conversas[702]["labels"] = ["email"]
+    gravar(falso, atributos={"ia_risco": 1})
+    falso.conversas[702]["labels"] = []
+    todos_preservados(falso, ["etiqueta:email", "etiqueta:sms"], etiquetas=["sms", "email"])
+
+
+def test_valor_visto_e_pedido_de_novo_vale_mesmo_se_outro_campo_falha(falso):
+    antigo, novo = {"ia_motivo": "rastreio"}, {"ia_motivo": "fraude"}
+    gravar(falso, atributos=antigo)
+    perder_resposta(falso, "custom_attributes", aplicou=False, rele=False, atributos=novo)
+    perder_resposta(falso, "custom_attributes", atributos=antigo | {"ia_risco": 1})
+    falso.conversas[702]["custom_attributes"] |= novo
+    todos_preservados(falso, ["ia_motivo"], atributos={"ia_motivo": "saude"})
+
+
+RESPOSTAS = {"{}": True, "[]": True, "null": False, "true": False, '"ok"': False, "oi": False}
+
+
+@pytest.mark.parametrize("corpo", RESPOSTAS)
+@pytest.mark.parametrize(("recurso", "campo"), RECURSOS)
+def test_so_objeto_ou_lista_confirma_a_escrita(falso, recurso, campo, corpo):
+    chave, pedido, nome = campo
+    rota = f"POST {CONVERSA}/{recurso}"
+    falso.conversas[702] |= VAZIO
+    falso.fixas[rota] = httpx.Response(200, text=corpo)
+    with pytest.raises(FalhaChatwoot, match="resposta_invalida"):
+        gravar(falso, **{pedido: PEDIDO[pedido]})
+    del falso.fixas[rota]
+    saida = gravar(falso, **{pedido: PEDIDO[pedido]})
+    assert (saida.preservados_do_humano if RESPOSTAS[corpo] else saida.gravados) == [nome]
+    assert (falso.conversas[702][chave] == VAZIO[chave]) is RESPOSTAS[corpo]
+
+
+def sem_prazo_depois_de(falso, monkeypatch, **campos):
+    normal = falso.escrever
+    with monkeypatch.context() as remendo:
+
+        def escrever(caminho, corpo):
+            remendo.setattr(Prazo, "restante", lambda _: 0.0)
+            return normal(caminho, corpo)
+
+        remendo.setattr(falso, "escrever", escrever)
+        return gravar(falso, **campos)
+
+
+@pytest.mark.parametrize("voltou", [VAZIO, ANTIGO])
+@pytest.mark.parametrize("campo", CAMPOS)
+def test_prazo_que_acaba_com_a_resposta_inteira_nao_perde_a_confirmacao(
+    falso, monkeypatch, campo, voltou
+):
+    chave, pedido, nome = campo
+    if voltou is ANTIGO:
+        gravar(falso, atributos={"ia_motivo": "rastreio"}, celula="sac")
+    with pytest.raises(FalhaChatwoot, match="tempo"):
+        sem_prazo_depois_de(falso, monkeypatch, **{pedido: PEDIDO[pedido]})
+    falso.conversas[702][chave] = voltou[chave]
+    todos_preservados(falso, [nome], **{pedido: PEDIDO[pedido]})
+
+
+def test_nota_confirmada_no_fim_do_prazo_nao_se_repete(falso, monkeypatch):
+    saida = sem_prazo_depois_de(falso, monkeypatch, **VISTO_NA_NOTA)
+    assert saida.gravados == ["nota_privada"]
+    falso.mensagens[702].clear()
+    assert gravar(falso, **VISTO_NA_NOTA).gravados == ["nota_privada"]
+    assert notas(falso) == []
+
+
+@pytest.mark.parametrize("campo", CAMPOS)
+def test_conversa_protegida_na_releitura_nao_perde_o_que_foi_confirmado(falso, campo):
+    chave, pedido, nome = campo
+    normal = falso.escrever
+
+    def escrever(caminho, corpo):
+        normal(caminho, corpo)
+        falso.conversas[702]["labels"] = ["humano"]
+        return {}
+
+    falso.escrever = escrever
+    with pytest.raises(TravaChatwoot, match="conversa_protegida"):
+        gravar(falso, **{pedido: PEDIDO[pedido]})
+    falso.conversas[702] |= VAZIO
+    todos_preservados(falso, [nome], **{pedido: PEDIDO[pedido]})
+    assert falso.conversas[702][chave] == VAZIO[chave]
+
+
+@pytest.mark.parametrize("visto", [OUTRO, {"etiquetas": ["email"]}, VISTO_NA_NOTA])
+@pytest.mark.parametrize("volta", [ATHENA, VAZIO, ANTIGO])
+def test_campo_corrigido_continua_do_humano_na_ida_e_volta(falso, visto, volta):
+    gravar(falso, **PEDIDO)
+    falso.conversas[702] |= com("garantia", [], None)
+    gravar(falso, **visto)
+    falso.conversas[702] |= volta
+    todos_preservados(falso, DO_HUMANO, **OUTRO)
+    assert gravar(falso, atributos={"ia_risco": 1}).gravados == ["ia_risco"]
+    todos_preservados(falso, DO_HUMANO, **OUTRO)
+
+
+def test_correcao_feita_durante_a_procura_da_nota_e_lembrada(falso):
+    gravar(falso, **PEDIDO)
+    perder_resposta(falso, "messages", aplicou=False, rele=False, **VISTO_NA_NOTA)
+    normal = falso.dados
+    durante(falso, f"{CONVERSA}/messages", **com("garantia", [], None))
+    assert gravar(falso, **VISTO_NA_NOTA).gravados == ["nota_privada"]
+    falso.dados = normal
+    falso.conversas[702] |= ATHENA
+    todos_preservados(falso, DO_HUMANO, **OUTRO)
+
+
+def test_campo_preenchido_antes_da_athena_continua_do_humano_depois_de_limpo(falso):
+    pedido = {"atributos": PEDIDO["atributos"], "celula": "retencao"}
+    falso.conversas[702] |= ANTIGO
+    for volta in (VAZIO, ATHENA, VAZIO):
+        todos_preservados(falso, ["ia_motivo", "celula"], **pedido)
+        falso.conversas[702] |= volta
+    gravar(falso, etiquetas=["email"])
+    todos_preservados(falso, ["ia_motivo", "celula"], **pedido)
+
+
+def test_campo_que_a_athena_nunca_gravou_nem_pediu_nao_fica_preso(falso):
+    falso.conversas[702] |= ANTIGO
+    gravar(falso, etiquetas=["email"])
+    falso.conversas[702] |= VAZIO
+    assert gravar(falso, **PEDIDO).gravados == DO_HUMANO
+
+
+@pytest.mark.parametrize("campo", CAMPOS)
+def test_corrigir_um_campo_nao_prende_os_outros(falso, campo):
+    chave, _, nome = campo
+    gravar(falso, **PEDIDO)
+    falso.conversas[702][chave] = com("garantia", [], None)[chave]
+    for pedido in (OUTRO, PEDIDO):
+        saida = gravar(falso, **pedido)
+        assert saida.gravados == [outro for outro in DO_HUMANO if outro != nome]
+        assert saida.preservados_do_humano == [nome]
+
+
+@pytest.mark.parametrize("confirma", [True, False])
+@pytest.mark.parametrize(("recurso", "campo"), RECURSOS)
+def test_correcao_vista_na_releitura_e_lembrada(falso, recurso, campo, confirma):
+    novos = {"atributos": {"ia_risco": 2}, "etiquetas": ["email"], "celula": "sac"}[campo[1]]
+    gravar(falso, **PEDIDO)
+    perder_resposta(
+        falso,
+        recurso,
+        depois=com("garantia", [], None),
+        confirma=confirma,
+        **{campo[1]: novos},
+    )
+    falso.conversas[702] |= ATHENA
+    todos_preservados(falso, DO_HUMANO, **OUTRO)
+
+
+def test_releitura_com_o_time_certo_lembra_a_correcao_de_outro_campo(falso):
+    gravar(falso, **PEDIDO)
+    perder_resposta(falso, "assignments", depois=com("garantia", [], 3), celula="sac")
+    falso.conversas[702] |= com("fraude", ["sms"], 3)
+    saida = gravar(falso, **OUTRO)
+    assert saida.gravados == ["celula"]
+    assert saida.preservados_do_humano == ["ia_motivo", "etiqueta:sms"]
+
+
+def test_valor_confirmado_que_volta_com_outro_tipo_nao_libera_o_anterior(falso):
+    gravar(falso, atributos={"ia_risco": 1})
+    lido = {"custom_attributes": {"ia_risco": "2"}}
+    perder_resposta(
+        falso, "custom_attributes", depois=lido, confirma=True, atributos={"ia_risco": 2}
+    )
+    falso.conversas[702]["custom_attributes"] = {"ia_risco": 1}
+    todos_preservados(falso, ["ia_risco"], atributos={"ia_risco": 3})
 
 
 def durante(falso, caminho, **campos):

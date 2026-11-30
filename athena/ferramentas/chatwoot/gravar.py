@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
+from functools import partial
 
 from sqlalchemy import Connection, Engine
 
@@ -26,14 +27,22 @@ class Gravacao:
 
     def _abrir(self) -> tuple[Alvo, UltimaGravacao]:
         alvo = self.cliente.abrir(self.entrada.conversa_id, self.prazo)
-        return alvo, estado.ler_ultima(self.conexao, alvo.conversa)
+        guardada = estado.ler_ultima(self.conexao, alvo.conversa)
+        ultima = estado.com_o_que_chegou(alvo, guardada)
+        do_humano = estado.campos_do_humano(self.entrada, alvo, ultima)
+        ultima = ultima.model_copy(update={estado.DO_HUMANO: do_humano})
+        if ultima != guardada:
+            self._salvar(ultima)
+        return alvo, ultima
 
     def _salvar(self, ultima: UltimaGravacao, **mudancas: object) -> UltimaGravacao:
         nova = ultima.model_copy(update=mudancas)
         estado.salvar(self.conexao, self.entrada.conversa_id, nova)
         return nova
 
-    def _escrever[T](self, pedir: Callable[[], T], conferir: Callable[[Alvo], object]) -> T:
+    def _escrever[T](
+        self, pedir: Callable[[], T], conferir: Callable[[Alvo], object] = lambda _: None
+    ) -> T:
         try:
             return pedir()
         except FalhaChatwoot:
@@ -50,15 +59,12 @@ class Gravacao:
         certos = ultima.atributos | {k: [valor] for k, valor in novos.items()}
         if mudam := diferentes(alvo.atributos, novos):
             possiveis = {k: [alvo.atributos.get(k), valor] for k, valor in mudam.items()}
-            ultima = self._salvar(ultima, atributos=ultima.atributos | possiveis)
-            self._escrever(
-                lambda: self.cliente.gravar_atributos(alvo, mudam, self.prazo),
-                lambda lido: self._salvar(
-                    ultima,
-                    atributos=certos | {k: possiveis[k] for k in diferentes(lido.atributos, mudam)},
-                ),
-            )
-        self._salvar(ultima, atributos=certos)
+            ultima = self._salvar(ultima, atributos=certos | possiveis)
+        salvar = partial(self._salvar, ultima, atributos=certos)
+        if mudam:
+            self._escrever(lambda: self.cliente.gravar_atributos(alvo, mudam, self.prazo, salvar))
+        else:
+            salvar()
         self.gravados += plano.gravados
         self.preservados += plano.preservados_do_humano
 
@@ -67,31 +73,30 @@ class Gravacao:
         tiradas = estado.etiquetas_tiradas(self.entrada.etiquetas, alvo, ultima)
         pedidas = [e for e in dict.fromkeys(self.entrada.etiquetas) if e not in tiradas]
         certas = {*ultima.etiquetas, *pedidas}
+        salvar = partial(self._salvar, ultima, etiquetas=sorted(certas))
         if faltam := [e for e in pedidas if e not in alvo.etiquetas]:
+            self._salvar(ultima, tentadas=sorted({*ultima.tentadas, *pedidas}))
             self._escrever(
-                lambda: self.cliente.acrescentar_etiquetas(alvo, faltam, self.prazo),
-                lambda lido: self._salvar(
-                    ultima, etiquetas=sorted(certas & {*ultima.etiquetas, *lido.etiquetas})
-                ),
+                lambda: self.cliente.acrescentar_etiquetas(alvo, faltam, self.prazo, salvar)
             )
-        self._salvar(ultima, etiquetas=sorted(certas))
-        self.gravados += [f"etiqueta:{e}" for e in pedidas]
-        self.preservados += [f"etiqueta:{e}" for e in sorted(tiradas)]
+        else:
+            salvar()
+        self.gravados += map(estado.nome_da_etiqueta, pedidas)
+        self.preservados += map(estado.nome_da_etiqueta, sorted(tiradas))
 
     def celula(self, time: int) -> None:
         self.cliente.conferir_time(time, self.prazo)
         alvo, ultima = self._abrir()
         if estado.celula_do_humano(alvo, ultima):
-            self.preservados.append("celula")
+            self.preservados.append(estado.CELULA)
             return
         if alvo.time != time:
             ultima = self._salvar(ultima, times=[alvo.time, time])
-            self._escrever(
-                lambda: self.cliente.definir_time(alvo, time, self.prazo),
-                lambda lido: lido.time == time and self._salvar(ultima, times=[time]),
-            )
-        self._salvar(ultima, times=[time])
-        self.gravados.append("celula")
+            salvar = partial(self._salvar, ultima, times=[time])
+            self._escrever(lambda: self.cliente.definir_time(alvo, time, self.prazo, salvar))
+        else:
+            self._salvar(ultima, times=[time])
+        self.gravados.append(estado.CELULA)
 
     def _guardar(self, mensagem: int, sha256: str, nota_id: int | None = None) -> None:
         estado.salvar_nota(self.conexao, self.entrada.conversa_id, mensagem, Nota(sha256, nota_id))
