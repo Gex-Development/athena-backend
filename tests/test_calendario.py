@@ -98,20 +98,29 @@ def test_feriado_de_hoje_aparece():
     assert saida["hoje_e_dia_util"] is False
 
 
-@pytest.mark.parametrize(
-    ("inicio", "dias", "erro"),
-    [
-        ("16/10/2026", 3, "AAAA-MM-DD"),
-        ("2026-02-30", 3, "AAAA-MM-DD"),
-        ("2024-10-14", 3, "2 anos"),
-        ("2026-10-17", 3, "2 anos"),
-        ("2026-10-09", 0, "1 a 60"),
-        ("2026-10-09", 61, "1 a 60"),
-        (None, 3, "precisa de data_inicio"),
-    ],
-)
-def test_entrada_que_nao_serve_volta_com_erro(inicio, dias, erro):
+@pytest.mark.parametrize("inicio", ["16/10/2026", "2026-02-30"])
+def test_data_que_nao_serve_volta_com_erro(inicio):
+    saida = calendario_eua(inicio, 3, "UPS", AGORA)
+
+    assert saida["erro"] == "data_inicio inválida: use AAAA-MM-DD."
+    assert "feriados_ultimos_10_dias" in saida and "prazo" not in saida
+
+
+def test_data_de_amanha_tem_prazo_e_zero_dias_uteis():
+    saida = calendario_eua("2026-10-17", 3, "UPS", AGORA)
+
+    assert (saida["dias_corridos_desde_inicio"], saida["dias_uteis_desde_inicio"]) == (-1, 0)
+    assert saida["prazo"]["data_limite"] == "21/10/2026 (quarta)"
+
+
+def test_data_antiga_e_contada():
+    assert calendario_eua("2024-10-14", agora=AGORA)["dias_corridos_desde_inicio"] == 732
+    assert calendario_eua("0001-01-01", agora=AGORA)["dias_uteis_desde_inicio"] > 500_000
+
+
+@pytest.mark.parametrize(("inicio", "dias"), [("2026-10-09", 0), ("2026-10-09", 61), (None, 3)])
+def test_prazo_que_nao_serve_e_ignorado(inicio, dias):
     saida = calendario_eua(inicio, dias, "UPS", AGORA)
 
-    assert erro in saida["erro"]
-    assert "prazo" not in saida
+    assert saida == calendario_eua(inicio, None, "UPS", AGORA)
+    assert "prazo" not in saida and "erro" not in saida

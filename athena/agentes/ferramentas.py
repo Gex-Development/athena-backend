@@ -10,6 +10,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    RootModel,
     StringConstraints,
     ValidationError,
 )
@@ -26,6 +27,7 @@ from athena.config.settings import Settings
 from athena.eventos.medicao import Medicao, Passo, gravar_medicao
 from athena.ferramentas.banco import ferramentas_do_banco
 from athena.ferramentas.banco_localizar import ferramenta_de_localizar
+from athena.ferramentas.calendario import calendario_eua
 from athena.ferramentas.chatwoot.leitura import ClienteLeitura
 from athena.ferramentas.chatwoot.registro import ferramentas_chatwoot
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
@@ -130,6 +132,28 @@ class DoTexto(Argumentos):
     texto: str = Field(min_length=1, description="Texto que iria ao cliente.")
     canal: Canal
     oferta: DaOferta | None = Field(default=None, description="A oferta que o texto cita.")
+
+
+class DoCalendario(Argumentos):
+    data_inicio: str | None = Field(
+        default=None,
+        description="Data de partida no formato AAAA-MM-DD (aprovação ou compra do pedido, ou "
+        "último evento).",
+    )
+    dias_uteis: int | None = Field(
+        default=None,
+        description="Prazo em dias úteis, de 1 a 60 (o informado pela transportadora), para "
+        "calcular a data-limite.",
+    )
+    transportadora: str | None = Field(
+        default=None,
+        description="Nome da transportadora (USPS fecha em todos os feriados federais; as "
+        "demais, nos 6 grandes).",
+    )
+
+
+def calendario(entrada: DoCalendario) -> BaseModel:
+    return RootModel[dict[str, Any]](calendario_eua(**entrada.model_dump()))
 
 
 def sem_referencia(valor: Any, definicoes: Mapping[str, Any]) -> Any:
@@ -329,6 +353,15 @@ class Caixa:
                 self.checagem,
             ),
             CONTEUDO_ABRIR,
+            ferramenta(
+                "calendario_eua",
+                "Calendário dos EUA para prazos de envio, calculado em código (use SEMPRE para "
+                "qualquer conta de data): hoje nos EUA, feriados federais perto de hoje e quem "
+                "fecha em cada um, dias úteis desde uma data e a data-limite de um prazo em dias "
+                "úteis para a transportadora.",
+                DoCalendario,
+                calendario,
+            ),
             *(ferramentas_chatwoot(self.leitor) if self.leitor else ()),
         ]
 
