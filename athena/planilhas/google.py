@@ -1,0 +1,96 @@
+import json
+import re
+from typing import Any
+
+import httpx
+
+TOKEN = "https://oauth2.googleapis.com/token"
+PRAZO = 20.0
+TETO = 12 * 1024 * 1024
+MOTIVO = re.compile(r"[A-Za-z_]{1,60}")
+RECUSAS_DO_CLIENTE = ("invalid_client", "unauthorized_client", "deleted_client")
+COTA = ("rateLimitExceeded", "userRateLimitExceeded", "RATE_LIMIT_EXCEEDED", "RESOURCE_EXHAUSTED")
+API_DESLIGADA = ("accessNotConfigured", "SERVICE_DISABLED")
+NAO_NATIVA = ("failedPrecondition", "FAILED_PRECONDITION")
+LIMITE_DO_GOOGLE = (
+    "O Google limitou as leituras por um instante (cota por minuto). Tente de novo em um minuto."
+)
+POR_MOTIVO = {
+    "desconectada": "A integração Planilhas não está conectada agora.",
+    "ilegivel": "A autorização guardada não abre com a chave atual. Reconecte.",
+    "invalid_grant": (
+        "O Google expirou a autorização. Reconecte. Se isso se repetir a cada 7 dias, a tela de "
+        "consentimento do Google Cloud está em modo de teste: deixe-a como Interna (Google "
+        "Workspace) ou publique o app."
+    ),
+    "too_large": (
+        "Esta parte da planilha tem texto demais para ser lida de uma vez. Peça ao responsável "
+        "para dividir a aba ou encurtar as células muito longas."
+    ),
+    **dict.fromkeys(
+        RECUSAS_DO_CLIENTE,
+        "O Google recusou o Client ID ou o Client Secret (o cliente OAuth foi apagado ou o segredo "
+        "foi trocado no Google Cloud). Corrija a credencial e reconecte.",
+    ),
+    **dict.fromkeys(COTA, LIMITE_DO_GOOGLE),
+    **dict.fromkeys(
+        API_DESLIGADA,
+        "A API do Google Sheets não está ativada no projeto do Google Cloud. Ative-a em APIs e "
+        "serviços e tente de novo.",
+    ),
+    **dict.fromkeys(
+        NAO_NATIVA,
+        "Este arquivo não é uma planilha nativa do Google (é um Excel aberto no Drive?). Converta "
+        "para Planilhas Google para a Athena ler.",
+    ),
+}
+POR_STATUS = {
+    0: "O Google não respondeu. Tente de novo em instantes.",
+    401: "O Google recusou a autorização. Reconecte a integração Planilhas.",
+    403: "A conta do Google conectada não tem acesso a este arquivo.",
+    404: "Arquivo não encontrado no Google: foi apagado ou a conta conectada perdeu o acesso.",
+    429: LIMITE_DO_GOOGLE,
+}
+
+
+class ErroGoogle(Exception):
+    def __init__(self, status: int, motivo: str) -> None:
+        self.status = status
+        self.motivo = motivo if MOTIVO.fullmatch(motivo) else "error"
+        super().__init__(f"Google: HTTP {status}, {self.motivo}")
+
+    @property
+    def mensagem(self) -> str:
+        if self.status >= 500:
+            return "O Google está instável agora. Tente de novo em instantes."
+        recusada = "O Google recusou a leitura deste arquivo."
+        return POR_MOTIVO.get(self.motivo) or POR_STATUS.get(self.status, recusada)
+
+
+def motivo_do_corpo(dados: Any) -> str:
+    erro = dados.get("error") if isinstance(dados, dict) else None
+    if not isinstance(erro, dict):
+        return str(erro or "error")
+    itens = [*erro.get("errors", []), *erro.get("details", [])]
+    motivos = [item["reason"] for item in itens if item.get("reason")]
+    return str(motivos[0] if motivos else erro.get("status"))
+
+
+def pedir(http: httpx.Client, metodo: str, url: str, **pedido: Any) -> dict[str, Any]:
+    corpo = bytearray()
+    try:
+        with http.stream(metodo, url, timeout=PRAZO, **pedido) as resposta:
+            for pedaco in resposta.iter_bytes():
+                corpo += pedaco
+                if len(corpo) > TETO:
+                    raise ErroGoogle(0, "too_large")
+        dados = json.loads(corpo)
+    except httpx.HTTPError:
+        raise ErroGoogle(0, "network") from None
+    except ValueError:
+        dados = None
+    if resposta.status_code != 200:
+        raise ErroGoogle(resposta.status_code, motivo_do_corpo(dados))
+    if not isinstance(dados, dict):
+        raise ErroGoogle(0, "bad_response")
+    return dados
