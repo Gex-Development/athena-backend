@@ -8,6 +8,7 @@ import httpx
 
 URL_BASE = "https://openrouter.ai/api"
 PROVEDOR_ZDR = {"zdr": True, "data_collection": "deny", "allow_fallbacks": False}
+FORA_DO_FORMATO = (KeyError, TypeError, ValueError, OverflowError, RecursionError)
 TRANSITORIOS = {429, 500, 502, 503, 504, 520, 522, 524, 529}
 SINAIS_DE_ZDR = ("data policy", "zero data retention")
 ANTES_DE_ENVIAR = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
@@ -132,3 +133,29 @@ def enviar(
     if dados.get("error"):
         raise erro_no_corpo(dados, resposta.status_code)
     return dados
+
+
+def consumo_do_dia(chave: str | None, cliente: httpx.Client | None = None) -> float:
+    if not chave:
+        raise ErroModelo("falta a chave do OpenRouter")
+    if not chave.isascii():
+        raise ErroModelo("a chave do OpenRouter tem caractere inválido")
+    pedido = {"url": f"{URL_BASE}/v1/key", "headers": {"Authorization": f"Bearer {chave}"}}
+    http = cliente or httpx.Client()
+    try:
+        resposta = http.get(**pedido, timeout=20, follow_redirects=False)
+    except httpx.RequestError as falha:
+        raise ErroModelo(f"sem resposta do OpenRouter: {type(falha).__name__}") from None
+    finally:
+        if cliente is None:
+            http.close()
+    if resposta.status_code >= 400:
+        raise falha_do(resposta.status_code, resposta.text[:2000].lower())
+    try:
+        valor = resposta.json()["data"]["usage_daily"] if resposta.is_success else None
+        consumo = float(valor) if type(valor) in (int, float) else -1.0
+    except FORA_DO_FORMATO:
+        consumo = -1.0
+    if not 0 <= consumo < float("inf"):
+        raise ErroFormato("o OpenRouter não informou o consumo do dia")
+    return consumo
