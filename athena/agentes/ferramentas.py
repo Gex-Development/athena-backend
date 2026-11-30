@@ -24,6 +24,8 @@ from athena.agentes.pedido import Fontes
 from athena.config.painel import campo_com_erro
 from athena.config.settings import Settings
 from athena.eventos.medicao import Medicao, Passo, gravar_medicao
+from athena.ferramentas.banco import ferramentas_do_banco
+from athena.ferramentas.banco_localizar import ferramenta_de_localizar
 from athena.ferramentas.chatwoot.leitura import ClienteLeitura
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.classificar import classificar_conversa
@@ -54,6 +56,7 @@ from athena.ferramentas.regras import CELULA_POR_MOTIVO, checar_resposta
 from athena.ferramentas.sinais import medir_irritacao
 from athena.identificacao.janela import NOVA_YORK, normalizar_codigo
 from athena.identificacao.pedidos import FontePedidos
+from athena.lake.executor import ExecutorAthena
 from athena.sensor.consulta import Sensor
 
 SEM_LAKE = "O lake ainda não está conectado. Avise o analista e não invente o pedido."
@@ -332,6 +335,7 @@ def funcoes_do_atendimento(
     fontes: Fontes | None = None,
     ia: httpx.Client | None = None,
     chatwoot: httpx.Client | None = None,
+    lake: ExecutorAthena | None = None,
 ) -> list[Function]:
     try:
         leitor = ClienteLeitura(settings, chatwoot) if settings.caixas_de_leitura else None
@@ -339,4 +343,5 @@ def funcoes_do_atendimento(
         leitor = None
     sensor = criar_sensor(engine, (settings.openrouter_api_key or "").strip() or None, ia)
     caixa = Caixa(engine, fontes or Fontes(), sensor, leitor)
-    return [funcao_do_agno(pronta) for pronta in caixa.ferramentas()]
+    banco = [*ferramentas_do_banco(lake), ferramenta_de_localizar(lake)] if lake else []
+    return [funcao_do_agno(pronta) for pronta in [*caixa.ferramentas(), *banco]]
