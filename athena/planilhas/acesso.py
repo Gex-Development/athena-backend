@@ -1,14 +1,21 @@
 import httpx
+from pydantic import BaseModel
 from sqlalchemy import Engine
 
 from athena.config.cifra import SegredoCifrado, SegredoIlegivel, cifrar, decifrar
 from athena.config.painel import ConfiguracaoInvalida, gravar_configuracao, ler_configuracao
 from athena.config.settings import Settings
-from athena.planilhas.google import TOKEN, ErroGoogle, pedir
+from athena.planilhas.google import TOKEN, ErroGoogle, ler_planilha, pedir
 
 ESCOPO = "https://www.googleapis.com/auth/spreadsheets.readonly"
 CHAVE = "integracao.planilhas"
 ILEGIVEL = (ConfiguracaoInvalida, SegredoIlegivel)
+CHAVE_DA_SELECAO = "planilhas"
+SEM_TITULO = (KeyError, TypeError, ValueError)
+
+
+class Selecao(BaseModel):
+    planilhas: dict[str, str] = {}
 
 
 def do_cliente(settings: Settings, **campos: str) -> dict[str, str | None]:
@@ -44,3 +51,22 @@ def token_de_acesso(settings: Settings, engine: Engine, http: httpx.Client) -> s
     if not token:
         raise ErroGoogle(0, "bad_response")
     return str(token)
+
+
+def ler_selecao(engine: Engine) -> dict[str, str]:
+    guardada = ler_configuracao(engine, CHAVE_DA_SELECAO, Selecao)
+    return guardada.planilhas if guardada else {}
+
+
+def ligar_planilhas(
+    settings: Settings, engine: Engine, http: httpx.Client, ids: list[str], por: str
+) -> Selecao:
+    token = token_de_acesso(settings, engine, http) if ids else ""
+    campos = [("fields", "properties(title)")]
+    lidas = {id: ler_planilha(http, token, id, campos) for id in dict.fromkeys(ids)}
+    try:
+        selecao = Selecao(planilhas={id: li["properties"]["title"] for id, li in lidas.items()})
+    except SEM_TITULO:
+        raise ErroGoogle(0, "bad_response") from None
+    gravar_configuracao(engine, CHAVE_DA_SELECAO, selecao, por)
+    return selecao

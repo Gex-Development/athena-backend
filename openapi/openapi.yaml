@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Athena V2 API (Front ↔ Backend)
-  version: 0.6.0
+  version: 0.7.0
   description: |
     Contrato v0 entre o Athena Front (React + Astryx) e o Athena Backend (Agno + FastAPI).
     Datas sempre em UTC (ISO 8601). Estabilidade de cada rota em `x-estabilidade`
@@ -67,6 +67,7 @@ paths:
   /agente/motivos/{codigo}: { $ref: "caminhos/controle.yaml#/motivo" }
   /agente/parada: { $ref: "caminhos/controle.yaml#/parada" }
   /agente/cortes: { $ref: "caminhos/controle.yaml#/cortes" }
+  /integracoes/planilhas: { $ref: "caminhos/integracoes.yaml#/planilhas" }
   /integracoes/planilhas/iniciar: { $ref: "caminhos/integracoes.yaml#/planilhasIniciar" }
   /integracoes/planilhas/callback: { $ref: "caminhos/integracoes.yaml#/planilhasCallback" }
   /webhooks/chatwoot: { $ref: "caminhos/entrada.yaml#/webhookChatwoot" }

@@ -80,4 +80,6 @@ Reservadas: por enquanto, só o comando de saúde consulta o lake. A busca de pe
 4. Só no worker, `ATHENA_CHATWOOT_ESCRITA`, quando o dono autorizar. O token precisa ser de um usuário membro só das caixas de atendimento.
 5. Só na API, `ATHENA_CHATWOOT_WEBHOOK_SECRET`, por último. O webhook do Chatwoot assina `message_created` e aponta para `/v1/webhooks/chatwoot`. Com o webhook ligado e o worker parado, as mensagens esperam na fila.
 
+As planilhas não são variáveis. No Google Cloud, a URL de retorno do cliente é `ATHENA_URL_PUBLICA` mais `/v1/integracoes/planilhas/callback`. Um admin abre `/v1/integracoes/planilhas/iniciar` para autorizar e envia os IDs em `PUT /v1/integracoes/planilhas`. Sem isso, nenhuma planilha é lida.
+
 O modelo do redator não é variável: fica em `athena.configuracao`, na chave `redator`, criada pela migration. Com `ligado` em `false`, a nota sai sem texto sugerido.

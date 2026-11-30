@@ -1,3 +1,40 @@
+planilhas:
+  put:
+    tags: [Integrações]
+    summary: Escolhe as planilhas que a Athena lê
+    x-estabilidade: firme
+    x-implementada: true
+    x-papel: admin
+    description: |
+      A lista enviada substitui a anterior; vazia, nenhuma planilha é lida. Cada planilha é conferida
+      no Google antes de gravar. Planilha ligada vale com todas as abas.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [planilhas]
+            properties:
+              planilhas:
+                type: array
+                maxItems: 5
+                items: { type: string, pattern: "^[A-Za-z0-9_-]{25,128}$" }
+    responses:
+      "200":
+        description: As planilhas ligadas, com o nome de cada uma por ID
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [planilhas]
+              properties:
+                planilhas: { type: object, additionalProperties: { type: string } }
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "409": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "422": { $ref: "../componentes.yaml#/components/responses/Erro" }
+
 planilhasIniciar:
   get:
     tags: [Integrações]

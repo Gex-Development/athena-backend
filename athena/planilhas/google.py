@@ -1,11 +1,13 @@
 import json
 import re
+from collections.abc import Sequence
 from functools import cache
 from typing import Any
 
 import httpx
 
 TOKEN = "https://oauth2.googleapis.com/token"
+PLANILHAS = "https://sheets.googleapis.com/v4/spreadsheets/"
 PRAZO = 20.0
 TETO = 12 * 1024 * 1024
 MOTIVO = re.compile(r"[A-Za-z_]{1,60}")
@@ -96,3 +98,10 @@ def pedir(http: httpx.Client, metodo: str, url: str, **pedido: Any) -> dict[str,
     if not isinstance(dados, dict):
         raise ErroGoogle(0, "bad_response")
     return dados
+
+
+def ler_planilha(
+    http: httpx.Client, token: str, id: str, parametros: Sequence[tuple[str, str]]
+) -> dict[str, Any]:
+    cabecalhos = {"Authorization": f"Bearer {token}"}
+    return pedir(http, "GET", PLANILHAS + id, params=list(parametros), headers=cabecalhos)

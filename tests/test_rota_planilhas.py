@@ -9,13 +9,14 @@ from athena.api.app import app
 from athena.config import settings as modulo_settings
 from athena.config.banco import get_engine
 from athena.config.painel import ConfiguracaoInvalida
-from athena.planilhas.acesso import CHAVE, ESCOPO
+from athena.planilhas.acesso import CHAVE, ESCOPO, ler_selecao
 from athena.planilhas.google import get_http
 from tests.configuracao_falsa import EngineFalsa
 from tests.planilhas_falsas import CAMPOS, Google
 
 ROTA = "/v1/integracoes/planilhas"
 SITE = "https://athena.exemplo.com"
+UMA, OUTRA = "1" + "a" * 30, "1" + "b" * 30
 CHEFE = "chefe@gexcorp.com.br"
 TOKENS = {"access_token": "acesso", "refresh_token": "renova", "scope": ESCOPO}
 
@@ -134,3 +135,50 @@ def test_so_admin_e_com_cliente_configurado(cliente, monkeypatch, rota):
     assert cliente.get(f"{ROTA}/{rota}").status_code == 403
     cliente.cookies.clear()
     assert cliente.get(f"{ROTA}/{rota}").status_code == 401
+
+
+def test_admin_escolhe_as_planilhas_conferidas_no_google(cliente, google, engine):
+    google.token = (200, TOKENS)
+    google.planilhas = {UMA: "Produtos", OUTRA: "Políticas"}
+    voltar(cliente)
+
+    resposta = cliente.put(ROTA, json={"planilhas": [UMA, OUTRA, UMA]})
+
+    assert resposta.json() == {"planilhas": {UMA: "Produtos", OUTRA: "Políticas"}}
+    assert ler_selecao(engine) == google.planilhas
+    assert cliente.put(ROTA, json={"planilhas": []}).json() == {"planilhas": {}}
+    assert ler_selecao(engine) == {}
+
+
+def test_planilha_que_o_google_nega_nao_muda_a_escolha(cliente, google, engine):
+    sem_conexao = cliente.put(ROTA, json={"planilhas": [UMA]})
+    google.token = (200, TOKENS)
+    google.planilhas = {UMA: "Produtos"}
+    voltar(cliente)
+    cliente.put(ROTA, json={"planilhas": [UMA]})
+
+    negada = cliente.put(ROTA, json={"planilhas": [UMA, OUTRA]})
+
+    assert (sem_conexao.status_code, negada.status_code) == (409, 409)
+    assert "não está conectada" in sem_conexao.json()["error"]
+    assert "Arquivo não encontrado" in negada.json()["error"]
+    assert ler_selecao(engine) == {UMA: "Produtos"}
+
+
+def test_escolha_so_de_admin_com_ate_5_ids_validos(cliente):
+    assert cliente.put(ROTA, json={"planilhas": ["../curto"]}).status_code == 422
+    assert cliente.put(ROTA, json={"planilhas": [UMA] * 6}).status_code == 422
+    entrar(cliente, "ana@gexcorp.com.br")
+    assert cliente.put(ROTA, json={"planilhas": []}).status_code == 403
+    cliente.cookies.clear()
+    assert cliente.put(ROTA, json={"planilhas": []}).status_code == 401
+
+
+def test_planilha_sem_titulo_vira_falha_do_google(cliente, google, engine):
+    google.token = (200, TOKENS)
+    google.planilhas = {UMA: None}
+    voltar(cliente)
+
+    resposta = cliente.put(ROTA, json={"planilhas": [UMA]})
+
+    assert (resposta.status_code, resposta.json()["code"]) == (409, "google_error")
