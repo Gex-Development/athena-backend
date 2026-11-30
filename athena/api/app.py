@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from athena.api.agente import router as agente_router
 from athena.api.auth import router as auth_router
 from athena.api.magic_link import router as magic_link_router
+from athena.api.painel import router as painel_router
 from athena.api.planilhas import router as planilhas_router
 from athena.api.webhooks import router as webhooks_router
 from athena.eventos.rotina import vida
@@ -14,6 +15,7 @@ app.include_router(auth_router)
 app.include_router(magic_link_router)
 app.include_router(agente_router)
 app.include_router(planilhas_router)
+app.include_router(painel_router)
 app.include_router(webhooks_router)
 
 
