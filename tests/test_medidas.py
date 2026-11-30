@@ -163,6 +163,8 @@ def test_custo_ilegivel_nao_derruba_as_contas_e_aparece_como_sem_custo(engine, r
     totais, _ = medir_totais(engine, INICIO, FIM)
 
     assert (totais.custoIaUsd, totais.chamadasSemCusto) == (0, 1)
+    evento(engine, INICIO, conversa=4, semCusto=3_000_000_000)
+    assert medir_totais(engine, INICIO, FIM)[0].chamadasSemCusto == 3_000_000_001
     assert [c.conversaId for c in conversas_mais_caras(engine, INICIO, FIM)] == [2]
 
 

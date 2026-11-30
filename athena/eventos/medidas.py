@@ -6,7 +6,8 @@ from sqlalchemy import Engine, text
 NUMERO = "jsonb_path_query_first(dados, 'strict $.{} ? (@ >= 0)', silent => true)"
 CUSTO = NUMERO.format("custoUsd") + "::numeric"
 SEM_CUSTO = (
-    f"COALESCE({NUMERO.format('semCusto')}::int, 0) + (dados ? 'custoUsd' AND {CUSTO} IS NULL)::int"
+    f"COALESCE(trunc({NUMERO.format('semCusto')}::numeric), 0)"
+    f" + (dados ? 'custoUsd' AND {CUSTO} IS NULL)::int"
 )
 PASSOS = text("""
     SELECT COALESCE(dados->>'passo', tipo) AS passo,
