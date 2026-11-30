@@ -9,6 +9,7 @@ from sqlalchemy import Engine, text
 
 from athena.config.banco import get_engine
 from athena.config.settings import Settings, get_settings
+from athena.eventos.custo import conferir_fatura
 from athena.eventos.registro import apagar_antigos
 
 logger = logging.getLogger("athena.rotina")
@@ -26,7 +27,7 @@ def expurgar(engine: Engine, settings: Settings) -> None:
         logger.info("Expurgo apagou %s eventos", apagados)
 
 
-TAREFAS: tuple[Tarefa, ...] = (expurgar,)
+TAREFAS: tuple[Tarefa, ...] = (expurgar, conferir_fatura)
 
 
 def tique(engine: Engine, settings: Settings, tarefas: Sequence[Tarefa] = TAREFAS) -> bool:

@@ -15,8 +15,9 @@ from sqlalchemy import create_engine, event, text
 
 from athena.api import app as modulo_app
 from athena.config.settings import Settings
-from athena.eventos import registro, rotina
+from athena.eventos import custo, registro, rotina
 from athena.eventos.registro import TipoEvento, listar, registrar
+from athena.ia.openrouter import consumo_do_dia
 
 URL_TESTE = os.environ.get("ATHENA_TEST_DATABASE_URL")
 precisa_banco = pytest.mark.skipif(not URL_TESTE, reason="sem Postgres de teste")
@@ -68,12 +69,18 @@ def test_tique_apaga_os_antigos_em_lotes_e_guarda_os_novos(engine, monkeypatch, 
     feitos = []
     event.listen(engine, "after_cursor_execute", lambda _, c, *a: feitos.append(c.statusmessage))
 
-    assert rotina.tique(engine, CONFIG) is True
-    assert rotina.tique(engine, CONFIG) is True
+    assert rotina.tique(engine, CONFIG, [rotina.expurgar]) is True
+    assert rotina.tique(engine, CONFIG, [rotina.expurgar]) is True
 
     assert [e.conversaId for e in listar(engine)] == [29]
     assert [f[-1] for f in feitos if f.startswith("DELETE")] == ["2", "2", "1", "0"]
     assert caplog.messages == ["Expurgo apagou 5 eventos"]
+
+
+def test_rotina_apaga_os_antigos_e_depois_confere_a_fatura():
+    assert (rotina.expurgar, custo.conferir_fatura) == rotina.TAREFAS
+    assert rotina.tique.__defaults__ == (rotina.TAREFAS,)
+    assert custo.conferir_fatura.__defaults__ == (consumo_do_dia,)
 
 
 @precisa_banco
@@ -88,9 +95,9 @@ def test_lote_que_falha_nao_desfaz_os_anteriores(engine, monkeypatch):
 
     event.listen(engine, "before_cursor_execute", cair_no_segundo)
 
-    assert rotina.tique(engine, CONFIG) is True
+    assert rotina.tique(engine, CONFIG, [rotina.expurgar]) is True
     assert sorted(e.conversaId for e in listar(engine)) == [31, 32, 33]
-    assert rotina.tique(engine, CONFIG) is True
+    assert rotina.tique(engine, CONFIG, [rotina.expurgar]) is True
     assert listar(engine) == []
 
 
