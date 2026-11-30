@@ -5,6 +5,7 @@ from pydantic import Field, model_validator
 from athena.ferramentas.contratos import (
     Canal,
     Classificacao,
+    Confianca,
     Fala,
     FichaPedido,
     Mensagem,
@@ -62,6 +63,11 @@ class SaidaPedido(Modelo):
         if not self.pedidos and (self.ficha or self.rastreios):
             raise ValueError("ficha e rastreio só existem com pedido encontrado")
         return self
+
+
+class Irritacao(Modelo):
+    irritacao: int | None = Field(default=None, ge=1, le=5)
+    confianca: Confianca
 
 
 class Avaliacao(Modelo):
