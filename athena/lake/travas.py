@@ -68,6 +68,8 @@ def limite_do_sql(arvore: exp.Query) -> int:
     valor = pedido.expression
     if not isinstance(valor, exp.Literal) or not INTEIRO.fullmatch(valor.name):
         raise SqlRecusado("Use LIMIT com número inteiro.")
+    if int(valor.name) < 1:
+        raise SqlRecusado("Use LIMIT de pelo menos 1.")
     return int(valor.name)
 
 
@@ -106,7 +108,8 @@ def data_inicial(no: exp.Expression, apelido: str) -> bool:
 
 
 def constante(no: exp.Expression) -> bool:
-    return not isinstance(no.unnest(), exp.Literal) and not no.find(exp.Column, exp.Query)
+    invalidos = (exp.Column, exp.Query, exp.Null, exp.Boolean)
+    return not isinstance(no.unnest(), exp.Literal) and not no.find(*invalidos)
 
 
 def codigo_exato(no: exp.Expression, apelido: str) -> bool:
