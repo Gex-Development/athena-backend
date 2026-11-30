@@ -1,7 +1,9 @@
+import logging
 from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import text
@@ -10,9 +12,11 @@ from athena.config.settings import Settings
 from athena.eventos import custo
 from athena.eventos.medicao import Medicao, Passo, gravar_medicao
 from athena.eventos.registro import TipoEvento, registrar
+from athena.ia.openrouter import ErroFormato, ErroModelo, ErroSemSaldo, consumo_do_dia
 from tests import test_eventos
 
 engine, precisa_banco = test_eventos.engine, test_eventos.precisa_banco
+CHAVE = "chave-inventada"
 CONFIG = SimpleNamespace(teto_contato_usd=Decimal("0.50"))
 
 
@@ -117,3 +121,71 @@ def test_gasto_do_dia_comeca_a_meia_noite(engine, dia, segundos, estourou):
         )
 
     assert custo.teto_do_contato_estourou(engine, CONFIG, 12) is estourou
+
+
+def consultar(resposta):
+    pedidos = []
+
+    def responder(pedido):
+        pedidos.append(pedido)
+        assert str(pedido.url) == "https://openrouter.ai/api/v1/key"
+        assert pedido.headers["Authorization"] == f"Bearer {CHAVE}"
+        if isinstance(resposta, Exception):
+            raise resposta
+        return resposta
+
+    transporte = httpx.MockTransport(responder)
+    with httpx.Client(transport=transporte, follow_redirects=True) as cliente:
+        try:
+            return consumo_do_dia(CHAVE, cliente=cliente)
+        finally:
+            assert len(pedidos) == 1
+
+
+@pytest.mark.parametrize("valor", [0, 1.25])
+def test_consumo_do_dia_le_o_campo_da_chave(valor):
+    assert consultar(httpx.Response(200, json={"data": {"usage_daily": valor}})) == valor
+
+
+@pytest.mark.parametrize("valor", ["nan", "1.25", True, False, -1, None, [1], 10**400])
+def test_consumo_que_nao_e_numero_util_vira_erro(valor):
+    with pytest.raises(ErroFormato, match="não informou o consumo do dia"):
+        consultar(httpx.Response(200, json={"data": {"usage_daily": valor}}))
+
+
+@pytest.mark.parametrize(
+    ("resposta", "erro"),
+    [
+        (httpx.Response(200, json={"data": {"usage": 1}}), ErroFormato),
+        (httpx.Response(200, json=[CHAVE]), ErroFormato),
+        (httpx.Response(200, text=CHAVE), ErroFormato),
+        (httpx.Response(200, content=b"[" * 300_000), ErroFormato),
+        (httpx.Response(200, content=b'{"data": {"usage_daily": Infinity}}'), ErroFormato),
+        (httpx.Response(302, headers={"location": f"https://x/{CHAVE}"}), ErroFormato),
+        (httpx.Response(304, json={"data": {"usage_daily": 3}}), ErroFormato),
+        (httpx.Response(401, text=CHAVE), ErroModelo),
+        (httpx.Response(402, text=CHAVE), ErroSemSaldo),
+        (httpx.ConnectTimeout(CHAVE), ErroModelo),
+        (httpx.DecodingError(CHAVE), ErroModelo),
+    ],
+)
+def test_consumo_que_falha_vira_erro_sem_a_chave(resposta, erro, caplog):
+    with caplog.at_level(logging.DEBUG), pytest.raises(erro) as falha:
+        consultar(resposta)
+
+    assert type(falha.value) is erro
+    assert falha.value.__suppress_context__ or falha.value.__context__ is None
+    assert CHAVE not in str(falha.value) + caplog.text
+
+
+@pytest.mark.parametrize(
+    ("chave", "motivo"),
+    [(None, "falta a chave"), ("", "falta a chave"), ("segredo-ç", "caractere inválido")],
+)
+def test_chave_ausente_ou_invalida_nao_chama_a_rede(monkeypatch, chave, motivo):
+    monkeypatch.setattr(httpx, "Client", None)
+
+    with pytest.raises(ErroModelo, match=motivo) as falha:
+        consumo_do_dia(chave)
+
+    assert "segredo" not in repr(falha.value) and falha.value.__context__ is None
