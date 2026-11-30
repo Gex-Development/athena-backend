@@ -14,7 +14,7 @@ from athena.ferramentas.chatwoot.formatos import (
 )
 from athena.ferramentas.chatwoot.leitura import ClienteLeitura, Pagina
 from athena.ferramentas.chatwoot.modelos import Contato, Conversa
-from athena.ferramentas.chatwoot.rotas import Prazo
+from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.registro import ErroEntrada
 
 PAGINAS_DE_CONTATOS = 3
@@ -66,8 +66,20 @@ def achar_contatos(leitor: ClienteLeitura, cliente: Cliente, prazo: Prazo) -> Pa
 def conversas_de(
     leitor: ClienteLeitura, contatos: Iterable[Contato], prazo: Prazo
 ) -> list[Pagina[Conversa]]:
+    falhas: list[FalhaChatwoot] = []
+
+    def uma(contato: Contato) -> Pagina[Conversa]:
+        try:
+            return leitor.conversas_do_contato(contato.id, prazo)
+        except FalhaChatwoot as falha:
+            falhas.append(falha)
+            return Pagina((), False)
+
     with ThreadPoolExecutor(EM_PARALELO) as executor:
-        return list(executor.map(lambda c: leitor.conversas_do_contato(c.id, prazo), contatos))
+        paginas = list(executor.map(uma, contatos))
+    if falhas and len(falhas) == len(paginas):
+        raise falhas[0]
+    return paginas
 
 
 def recentes_primeiro(conversas: Iterable[Conversa]) -> list[Conversa]:
@@ -90,8 +102,22 @@ def buscar_conversas(
     else:
         raise ErroEntrada("Informe telefone, e-mail, nome ou número da conversa.")
     mostradas = achadas[: limite(argumentos.get("limite"), 10, 20)]
-    nota = {} if completa else {"nota": HA_MAIS}
+    notas = [] if mostradas else [SEM_CONVERSA]
+    if len(achadas) > len(mostradas):
+        notas.append(f"Mostrando {len(mostradas)} de {len(achadas)} conversas (limite até 20).")
+    if not completa:
+        notas.append(HA_MAIS)
+    nota = {"nota": " ".join(notas)} if notas else {}
     if not mostradas:
-        return {"conversas": [], "nota": SEM_CONVERSA} | nota
+        return {"conversas": []} | nota
     saidas = [conversa_saida(c, leitor.nome_da_caixa(c.caixa, prazo), True) for c in mostradas]
     return {"conversas": saidas, "horarios": HORARIOS} | nota
+
+
+def contatos_do_cliente(
+    leitor: ClienteLeitura, telefone: str, email: str, prazo: Prazo
+) -> Pagina[Contato]:
+    buscas = [Cliente(email=email), Cliente(telefone=telefone)]
+    paginas = [achar_contatos(leitor, busca, prazo) for busca in buscas if busca.termo]
+    unicos = {contato.id: contato for pagina in paginas for contato in pagina.itens}
+    return Pagina(tuple(unicos.values()), all(pagina.completa for pagina in paginas))

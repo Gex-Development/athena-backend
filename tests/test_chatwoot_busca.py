@@ -1,9 +1,11 @@
 import logging
 
+import httpx
 import pytest
 
 from athena.ferramentas.chatwoot.busca import buscar_conversas
 from athena.ferramentas.chatwoot.formatos import telefone_confere
+from athena.ferramentas.chatwoot.rotas import FalhaChatwoot
 from athena.ferramentas.registro import ErroEntrada
 from tests.chatwoot_falso import CLIENTE, Chatwoot, contato, conversa
 from tests.test_chatwoot_ler import usar
@@ -80,15 +82,30 @@ def test_pelo_numero_os_dados_combinam_e_a_caixa_proibida_nao_aparece():
 def test_limite_de_conversas_padrao_dez_e_no_maximo_vinte():
     falso = montar([do_contato(n, 5 + n % 2) for n in range(1, 26)], [contato(5), contato(6)])
 
-    assert numeros(buscar(falso, email=CLIENTE)) == list(range(25, 15, -1))
+    saida = buscar(falso, email=CLIENTE)
+    assert numeros(saida) == list(range(25, 15, -1))
+    assert saida["nota"] == "Mostrando 10 de 25 conversas (limite até 20)."
     assert len(numeros(buscar(falso, email=CLIENTE, limite=99))) == 20
 
 
-@pytest.mark.parametrize(("total", "nota"), [(0, "Nenhuma"), (20, "Nenhuma"), (21, "Pode haver")])
-def test_sem_conversa_diz_que_nao_achou_ou_que_pode_haver_mais(total, nota):
+@pytest.mark.parametrize(("total", "ha_mais"), [(0, False), (20, False), (21, True)])
+def test_sem_conversa_diz_que_nao_achou_e_se_pode_haver_mais(total, ha_mais):
     saida = buscar(montar(contatos=[contato(n + 1) for n in range(total)]), nome="Ana")
 
-    assert (saida["conversas"], saida["nota"].startswith(nota)) == ([], True)
+    assert (saida["conversas"], saida["nota"].startswith("Nenhuma")) == ([], True)
+    assert ("Pode haver" in saida["nota"]) is ha_mais
+
+
+def test_falha_em_um_contato_nao_esconde_os_outros():
+    falso = montar([do_contato(1), do_contato(2, 6)], [contato(5), contato(6)])
+    falso.fixas["/contacts/6/conversations"] = httpx.Response(404)
+
+    saida = buscar(falso, email=CLIENTE)
+    assert (numeros(saida), "Pode haver" in saida["nota"]) == ([1], True)
+
+    falso.fixas["/contacts/5/conversations"] = httpx.Response(500)
+    with pytest.raises(FalhaChatwoot):
+        buscar(falso, email=CLIENTE)
 
 
 @pytest.mark.parametrize(
