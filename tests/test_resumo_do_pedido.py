@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from athena.ferramentas.classificar import classificar_conversa
 from athena.ferramentas.contratos import EntradaClassificacao
+from athena.identificacao.autor import Autoria, Nota
 from athena.identificacao.identificar import Identificacao, PedidoIdentificado
 from athena.identificacao.resumo import (
     EstornoDatado,
@@ -34,6 +35,19 @@ class VendasFalsas:
         return self.vendas
 
 
+class NotasFalsas:
+    def __init__(self, *notas):
+        self.notas, self.pedidos = notas, []
+
+    def buscar(self, codigos):
+        self.pedidos.append(codigos)
+        return self.notas
+
+
+NOTA = Nota(codigo="AAAA1111", criada_em=ANTES, texto="canceled by Customer Victoria")
+AUTORIA = Autoria(NotasFalsas(NOTA), ("Agente Exemplo",))
+
+
 def item(valor="100", dias_antes=6, **campos):
     cobrado = None if valor is None else Decimal(valor)
     quando = T0 - timedelta(days=dias_antes)
@@ -41,7 +55,9 @@ def item(valor="100", dias_antes=6, **campos):
 
 
 def estorno(valor="100", feito_em=ANTES, tipo="refund_total", imposto="0"):
-    return EstornoDatado(valor_usd=valor, imposto_usd=imposto, feito_em=feito_em, tipo=tipo)
+    return EstornoDatado(
+        codigo="AAAA1111", valor_usd=valor, imposto_usd=imposto, feito_em=feito_em, tipo=tipo
+    )
 
 
 def venda(*itens, id_grupo="AAAA1111", **campos):
@@ -54,7 +70,7 @@ def achado(*grupos):
 
 
 def resumir(*vendas, grupos=(DA_ANA,), quando=T0):
-    return montar_resumo(achado(*grupos), quando, VendasFalsas(*vendas))
+    return montar_resumo(achado(*grupos), quando, VendasFalsas(*vendas), AUTORIA)
 
 
 def pedido(*itens, **campos):

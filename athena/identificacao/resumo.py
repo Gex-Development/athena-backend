@@ -6,9 +6,17 @@ from typing import Any, Literal, Protocol
 
 from pydantic import AwareDatetime, Field
 
+from athena.identificacao.autor import (
+    FORA_DO_ATENDIMENTO,
+    Autor,
+    Autoria,
+    NotaClassificada,
+    autor_pela_nota,
+)
 from athena.identificacao.identificar import Identificacao
 from athena.identificacao.pedidos import DoLake, Estorno, Grupo, Item
 
+GATEWAY_COM_NOTAS = "buygoods"
 MAX_COMPRAS_DETALHADAS = 15
 LIMITE_USD = Decimal("99999.995")
 PARTE_TOTAL = Decimal("0.99495")
@@ -36,6 +44,7 @@ class EstornoDatado(Estorno):
     valor_usd: Decimal | None
     imposto_usd: Decimal | None = Decimal(0)
     feito_em: AwareDatetime | None
+    autor: Autor = "sem_informacao"
 
     @property
     def total_usd(self) -> Decimal | None:
@@ -125,16 +134,45 @@ def em_disputa(estornos: Sequence[EstornoDatado]) -> bool | None:
 def reembolsado_antes(
     cobrado: Decimal | None, estornos: Sequence[EstornoDatado], primeira_mensagem: datetime
 ) -> bool | None:
+    antes = [e for e in estornos if e.feito_em and e.feito_em < primeira_mensagem]
+    if any(e.autor not in FORA_DO_ATENDIMENTO for e in antes):
+        return False
     sem_data = [e for e in estornos if e.feito_em is None]
-    antes = [e.total_usd for e in estornos if e.feito_em and e.feito_em < primeira_mensagem]
-    if not antes and not sem_data:
+    somaveis = [e for e in sem_data if e.autor in FORA_DO_ATENDIMENTO]
+    if not (antes or somaveis):
         return False
     if cobrado is None or cobrado <= 0:
         return None
-    conhecido = sum((total for total in antes if total is not None), Decimal(0))
+    totais = [e.total_usd for e in antes]
+    conhecido = sum((total for total in totais if total is not None), Decimal(0))
     if conhecido >= PARTE_TOTAL * cobrado:
-        return True
-    return None if sem_data or None in antes else False
+        return True if len(somaveis) == len(sem_data) else None
+    incertos = [e.total_usd for e in somaveis]
+    possivel = sum((total for total in incertos if total is not None), conhecido)
+    if None in totais or None in incertos or possivel >= PARTE_TOTAL * cobrado:
+        return None
+    return False
+
+
+def codigos_com_nota(vendas: Iterable[Venda]) -> frozenset[str]:
+    return frozenset(
+        estorno.codigo
+        for venda in vendas
+        if venda.gateway == GATEWAY_COM_NOTAS
+        for estorno in venda.estornos or ()
+        if estorno.codigo and estorno.codigo.strip()
+    )
+
+
+def com_autores(venda: Venda, notas: Sequence[NotaClassificada]) -> Venda:
+    da_venda = notas if venda.gateway == GATEWAY_COM_NOTAS else ()
+
+    def autor(estorno: EstornoDatado) -> Autor:
+        pela_nota = autor_pela_nota(estorno.codigo, estorno.feito_em, da_venda)
+        return pela_nota or ("disputa" if estorno.disputa else "sem_informacao")
+
+    estornos = [e.model_copy(update={"autor": autor(e)}) for e in venda.estornos or ()]
+    return venda.model_copy(update={"estornos": venda.estornos and tuple(estornos)})
 
 
 def dinheiro(venda: Venda | None, primeira_mensagem: datetime) -> dict[str, Any]:
@@ -191,7 +229,10 @@ def historico(vendas: Iterable[Venda], do_caso: frozenset[Chave]) -> dict[str, A
 
 
 def montar_resumo(
-    identificacao: Identificacao, primeira_mensagem: datetime, fonte: FonteVendas
+    identificacao: Identificacao,
+    primeira_mensagem: datetime,
+    fonte: FonteVendas,
+    autoria: Autoria | None = None,
 ) -> dict[str, Any]:
     if primeira_mensagem.utcoffset() is None:
         raise ValueError("a data da primeira mensagem precisa ter fuso")
@@ -203,6 +244,9 @@ def montar_resumo(
     vendas = {venda.chave: venda for venda in fonte.buscar(do_caso, clientes)}
     resumo: dict[str, Any] = {"identified": False, "reason": identificacao.status}
     if grupos:
+        codigos = codigos_com_nota(v for chave, v in vendas.items() if chave in do_caso)
+        notas = autoria.notas(codigos) if autoria else ()
+        vendas = {chave: com_autores(venda, notas) for chave, venda in vendas.items()}
         pedidos = [pedido_do_caso(g, vendas.get(g.chave), primeira_mensagem) for g in grupos]
         resumo = {"identified": True, "orders": pedidos}
     if vendas:
