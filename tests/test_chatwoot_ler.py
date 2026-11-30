@@ -77,6 +77,13 @@ def test_transcricao_grande_perde_as_mais_antigas():
     assert (saida["mostrando"], saida["notas"]) == (14, [nota])
 
 
+def test_nota_de_recentes_conta_so_as_mostradas():
+    saida = ler(com_mensagens(*(mensagem(n, content="a" * 3_000) for n in range(1, 301))))
+
+    assert saida["mostrando"] == 14
+    assert saida["notas"][0] == "Mostrando as 14 mensagens mais recentes; pode haver outras."
+
+
 def test_inexistente_e_de_caixa_proibida_dao_a_mesma_resposta():
     inexistente = Chatwoot([])
     inexistente.fixas["/conversations/702"] = httpx.Response(404)

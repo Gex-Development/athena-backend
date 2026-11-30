@@ -1,3 +1,4 @@
+import re
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
@@ -19,6 +20,32 @@ CANAIS = {
     "Channel::Line": "LINE",
     "Channel::TwitterProfile": "X (Twitter)",
 }
+
+
+def digitos(texto: str | None) -> str:
+    return re.sub(r"[^0-9]", "", texto or "")
+
+
+def _chave_brasileira(numero: str) -> str | None:
+    if len(numero) in (12, 13) and numero.startswith("55"):
+        numero = numero[2:]
+    if len(numero) == 11 and numero[2] == "9":
+        return numero[:2] + numero[3:]
+    return numero if len(numero) == 10 else None
+
+
+def telefone_confere(informado: str, gravado: str | None) -> bool:
+    a, b = digitos(informado), digitos(gravado)
+    menor = min(len(a), len(b))
+    if menor < 8 or a[-8:] != b[-8:]:
+        return False
+    if menor <= 9:
+        return True
+    chave_a, chave_b = _chave_brasileira(a), _chave_brasileira(b)
+    if chave_a and chave_b:
+        return chave_a == chave_b
+    finais = min(menor, 11)
+    return a[-finais:] == b[-finais:]
 
 
 def data_br(momento: datetime | None) -> str | None:
