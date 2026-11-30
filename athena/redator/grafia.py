@@ -32,7 +32,7 @@ wellcome=welcome wich=which
 CERTAS = {errada: certa for par in PARES.split() for errada, certa in [par.split("=")]}
 LETRAS = "[A-Za-zÀ-ÿ]++"
 PALAVRA = re.compile(
-    rf"(?<![^\W_])(?<![^\W_][_.])(?<!@){LETRAS}(?![^\W_]|[_.][^\W_]|@)"
+    rf"(?<![^\W_])(?<![^\W_][_.])(?<!@){LETRAS}(?![^\W_]|[_.][^\W_]|@|-[\w-]{{0,60}}\.[^\W_])"
     r"(?=(\s+(?i:analyst)\b)?)"
 )
 PARTE_DO_NOME = re.compile(r"[A-Za-zÀ-ÿ-]{3,}")

@@ -70,6 +70,7 @@ def test_palavra_errada_volta_a_grafia_certa_com_a_mesma_caixa():
         "wich\u200b.adress@exemplo.com, adress\uff20exemplo\uff0ecom, https://exemplo.com/it's-adress",
         "I am Helna Prado\uff20exemplo\uff0ecom",
         "my_adress, @adress, adress.uk, 2adress, https://exemplo.com/senor analyst",
+        "Track at shiping-status.us, adress-store.de or my-realy-vita.co.us now",
         "I am Helna pradoo@exemplo.com",
         "Helna Pradoo.com/ajuda",
         "Helna www.prado.com",
@@ -82,7 +83,9 @@ def test_link_email_e_texto_certo_ficam_como_estao(texto):
     assert corrigir_grafia(texto, NOME) == texto
 
 
-@pytest.mark.parametrize("trecho", ["adress ", "I am Helna Prado a.com ", "\nHelna Prado"])
+@pytest.mark.parametrize(
+    "trecho", ["adress ", "adress-", "I am Helna Prado a.com ", "\nHelna Prado"]
+)
 def test_texto_enorme_nao_trava(trecho):
     inicio = time.perf_counter()
     corrigir_grafia(trecho * 5_000, NOME)
