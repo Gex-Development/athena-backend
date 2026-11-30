@@ -1,5 +1,5 @@
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
@@ -50,6 +50,7 @@ class Candidatos:
     emails: list[str] = field(repr=False)
     telefones: list[str] = field(repr=False)
     uso: Uso
+    falha: ErroModelo | None = field(default=None, repr=False)
 
 
 def unicos(valores: Iterable[str]) -> list[str]:
@@ -100,6 +101,6 @@ def extrair(mensagens: Sequence[Msg], **opcoes: Any) -> Candidatos:
         gasto = Uso(None, getattr(falha, "custo_usd", None), None, None)
         do_texto = candidatos(NADA, mensagens, gasto)
         if do_texto.pedidos or do_texto.emails or do_texto.telefones:
-            return do_texto
+            return replace(do_texto, falha=falha)
         raise
     return candidatos(lidos, mensagens, uso)

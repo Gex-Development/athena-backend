@@ -4,6 +4,7 @@ import logging
 import httpx
 import pytest
 
+from athena.ia.estruturado import ErroSemResposta
 from athena.ia.openrouter import ErroModelo, ErroSemSaldo
 from athena.identificacao.extracao import MAX_CONVERSA, extrair, transcrever
 from athena.sensor.estado import Msg
@@ -62,6 +63,8 @@ def test_falha_do_modelo_nao_perde_o_que_esta_no_texto():
 
     assert (achados.pedidos, achados.uso.custo_usd) == (["ADKZ2XXW", "A2KZ8KVJ"], 3)
     assert (achados.emails, achados.telefones) == ([EMAIL], ["5551234567"])
+    assert (type(achados.falha), rodar()[0].falha) == (ErroSemResposta, None)
+    assert "falha" not in repr(achados)
     with pytest.raises(ErroModelo):
         falhar([Msg("cliente", "t", "quero ajuda")], 400)
     with pytest.raises(ErroSemSaldo):
