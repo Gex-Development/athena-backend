@@ -14,6 +14,7 @@ from athena.eventos.medicao import Medicao, Passo
 from athena.eventos.registro import TipoEvento
 
 logger = logging.getLogger("athena.fluxo")
+FALHAS = (asyncio.CancelledError, Exception)
 
 type Resumo = tuple[TipoEvento, dict[str, Any]]
 
@@ -23,6 +24,7 @@ class FalhaDoPasso(Exception):
         super().__init__(f"{passo.value}:{erro}")
         self.passo = passo
         self.erro = erro
+        self.grave: bool | None = None
 
 
 class Contexto:
@@ -42,6 +44,11 @@ class Contexto:
         return saida.content
 
 
+def interrompida() -> bool:
+    tarefa = asyncio.current_task()
+    return tarefa is not None and tarefa.cancelling() > 0
+
+
 @dataclass(frozen=True)
 class Etapa[S: BaseModel]:
     passo: Passo
@@ -58,25 +65,60 @@ class Etapa[S: BaseModel]:
 
 class Execucao:
     def __init__(
-        self, versao_catalogo: str, anotar: Callable[[Medicao], Awaitable[object]]
+        self,
+        versao_catalogo: str,
+        anotar: Callable[[Medicao], Awaitable[object]],
+        ultima: bool = False,
     ) -> None:
         self.versao_catalogo = versao_catalogo
         self.anotar = anotar
+        self.ultima = ultima
         self.falha: FalhaDoPasso | None = None
 
-    async def rodar[S: BaseModel](self, etapa: Etapa[S], contexto: Contexto) -> StepOutput:
-        entrada = contexto.entrada
-        medicao = Medicao(
-            passo=etapa.passo,
+    def medir(self, passo: Passo, entrada: Entrada) -> Medicao:
+        return Medicao(
+            passo=passo,
             versao_catalogo=self.versao_catalogo,
             conversa_id=entrada.mensagem.conversa_id,
             contato_id=entrada.mensagem.contato_id,
         )
+
+    async def anotar_passo(self, medicao: Medicao, entrada: Entrada) -> bool:
+        medicao.dados |= {
+            "fila": entrada.fila_id,
+            "tentativa": entrada.tentativa,
+            "canal": entrada.canal.value,
+        }
+        try:
+            return await self.anotar(medicao) is not None
+        except Exception as falha:
+            logger.error("Passo %s sem evento (%s)", medicao.passo.value, type(falha).__name__)
+            return False
+
+    async def anotar_interrompido(self, medicao: Medicao, entrada: Entrada) -> None:
+        if not medicao.chamadas_ia:
+            return
+        custo = self.medir(medicao.passo, entrada)
+        custo.dados = {"interrompido": True}
+        custo.chamadas_ia, custo.sem_custo = medicao.chamadas_ia, medicao.sem_custo
+        custo.custo_usd, custo.modelo = medicao.custo_usd, medicao.modelo
+        await self.anotar_passo(custo, entrada)
+
+    def culpar(self, passo: Passo, erro: str) -> FalhaDoPasso:
+        falhou = FalhaDoPasso(passo, erro)
+        self.falha = self.falha or falhou
+        return falhou
+
+    async def rodar[S: BaseModel](self, etapa: Etapa[S], contexto: Contexto) -> StepOutput:
+        entrada = contexto.entrada
+        medicao = self.medir(etapa.passo, entrada)
         falhou = None
         try:
             with medicao:
                 async with asyncio.timeout(etapa.segundos) as prazo:
                     saida = await etapa.executar(contexto, medicao)
+                if interrompida():
+                    raise asyncio.CancelledError
                 if prazo.expired():
                     raise TimeoutError
                 if not isinstance(saida, etapa.saida):
@@ -88,18 +130,20 @@ class Execucao:
             if not medicao.chamadas_ia:
                 raise anterior from None
             falhou = anterior
-        except Exception as falha:
-            falhou = FalhaDoPasso(etapa.passo, type(falha).__name__)
-            self.falha = self.falha or falhou
-        medicao.dados |= {
-            "fila": entrada.fila_id,
-            "tentativa": entrada.tentativa,
-            "canal": entrada.canal.value,
-        }
+        except FALHAS as falha:
+            if interrompida():
+                await self.anotar_interrompido(medicao, entrada)
+                raise asyncio.CancelledError from None
+            falhou = self.culpar(etapa.passo, type(falha).__name__)
+        if falhou:
+            medicao.falha["grave"] = medicao.falha["grave"] or self.ultima
+        gravando = asyncio.ensure_future(self.anotar_passo(medicao, entrada))
         try:
-            await self.anotar(medicao)
-        except Exception as falha:
-            logger.error("Passo %s sem evento (%s)", etapa.passo.value, type(falha).__name__)
+            await asyncio.shield(gravando)
+        finally:
+            anotado = await gravando
+            if falhou:
+                falhou.grave = medicao.falha["grave"] if anotado else None
         if falhou:
             raise falhou from None
         return StepOutput(content=saida, stop=parar)

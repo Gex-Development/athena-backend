@@ -20,6 +20,7 @@ class Trilha(list):
     async def anotar(self, medicao):
         preparar(medicao.completo())
         self.append(medicao)
+        return len(self)
 
     @property
     def resumo(self):
@@ -137,7 +138,7 @@ def test_falha_de_um_ramo_nao_derruba_o_irmao_e_o_culpado_e_a_origem():
     class Lenta(Trilha):
         async def anotar(self, medicao):
             await asyncio.sleep(0.2 if medicao.passo == Passo.CLASSIFICACAO else 0)
-            await super().anotar(medicao)
+            return await super().anotar(medicao)
 
     trilha = Lenta()
     execucao = Execucao("v3.4", trilha.anotar)
@@ -202,6 +203,90 @@ def test_evento_que_falha_nao_derruba_o_passo(caplog):
     assert resultado.content == PASSOU
     assert "Passo guarda sem evento (RuntimeError)" in caplog.text
     assert TEXTO not in caplog.text
+
+
+@pytest.mark.parametrize("ultima", [False, True])
+@pytest.mark.parametrize("saida", [ValueError(TEXTO), FalhaDoPasso(Passo.OFERTA, "SemSaida")])
+def test_falha_da_ultima_tentativa_e_grave(saida, ultima):
+    trilha = Trilha()
+    execucao = Execucao("v3.4", trilha.anotar, ultima)
+    fluxo = Workflow(steps=[execucao.montar(etapa(saida=saida))], db=None, telemetry=False)
+    with pytest.raises(FalhaDoPasso) as falha:
+        asyncio.run(fluxo.arun(entrada()))
+
+    assert (falha.value.grave, trilha[0].completo()["grave"]) == (ultima, ultima)
+
+
+def em_paralelo(execucao, etapas):
+    return [Parallel(*map(execucao.montar, etapas))]
+
+
+def em_serie(execucao, etapas):
+    return [execucao.montar(etapas[0])]
+
+
+@pytest.mark.parametrize("reacao", [asyncio.CancelledError, ValueError, None])
+@pytest.mark.parametrize("arranjo", [em_serie, em_paralelo])
+def test_passo_cancelado_de_fora_guarda_so_o_custo(arranjo, reacao):
+    async def prender(_, medicao):
+        medicao.somar_ia(0.01, "typesafe/jev")
+        medicao.somar_ia(None, "typesafe/jev")
+        with contextlib.suppress(asyncio.CancelledError):
+            await asyncio.sleep(5)
+        if reacao:
+            raise reacao
+        return PASSOU
+
+    async def prender_sem_ia(*_):
+        await asyncio.sleep(5)
+
+    async def rodar_no_prazo():
+        fluxo = Workflow(steps=arranjo(execucao, etapas), db=None, telemetry=False)
+        async with asyncio.timeout(0.3):
+            await fluxo.arun(entrada())
+
+    trilha = Trilha()
+    execucao = Execucao("v3.4", trilha.anotar)
+    etapas = [etapa(executar=prender), etapa(Passo.PEDIDO, executar=prender_sem_ia)]
+    with pytest.raises(TimeoutError):
+        asyncio.run(rodar_no_prazo())
+
+    assert trilha.resumo == [("guarda", "passo")]
+    dados = {"passo": "guarda", "contato": 12, "fila": 5, "tentativa": 1, "canal": "email"}
+    gasto = {"custoUsd": 0.01, "chamadasIa": 2, "semCusto": 1, "modelo": "typesafe/jev"}
+    assert trilha[0].completo() == dados | gasto | {"interrompido": True}
+    assert (trilha[0].duracao_ms, execucao.falha) == (None, None)
+
+
+def test_cancelamento_no_meio_do_evento_da_falha_espera_e_guarda_o_grave():
+    class Lenta(Trilha):
+        async def anotar(self, medicao):
+            await asyncio.sleep(0.6)
+            return await super().anotar(medicao)
+
+    async def rodar_no_prazo():
+        passos = [execucao.montar(etapa(saida=ValueError(TEXTO)))]
+        async with asyncio.timeout(0.3):
+            await Workflow(steps=passos, db=None, telemetry=False).arun(entrada())
+
+    trilha = Lenta()
+    execucao = Execucao("v3.4", trilha.anotar, ultima=True)
+    with pytest.raises(TimeoutError):
+        asyncio.run(rodar_no_prazo())
+
+    assert (trilha.resumo, execucao.falha.grave) == ([("guarda", "falhou")], True)
+
+
+@pytest.mark.parametrize("arranjo", [em_serie, em_paralelo])
+def test_porta_que_se_cancela_sozinha_e_falha_do_passo(arranjo):
+    trilha = Trilha()
+    execucao = Execucao("v3.4", trilha.anotar)
+    passos = arranjo(execucao, [etapa(saida=asyncio.CancelledError()), etapa(Passo.PEDIDO)])
+    with contextlib.suppress(FalhaDoPasso):
+        asyncio.run(Workflow(steps=passos, db=None, telemetry=False).arun(entrada()))
+
+    assert str(execucao.falha) == "guarda:CancelledError"
+    assert ("guarda", "falhou") in trilha.resumo
 
 
 def test_entrada_que_nao_e_a_do_fluxo_e_recusada():
