@@ -33,6 +33,7 @@ from athena.ferramentas.contratos import (
     SaidaGravacao,
 )
 from athena.ferramentas.regras import guarda_flood
+from athena.identificacao.janela import NOVA_YORK
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,7 @@ def ler_caso(contexto: Contexto) -> regras.Caso:
         oferta=contexto.ler(Passo.OFERTA, SaidaOferta).oferta,
         rascunho=contexto.ler(Passo.REDACAO, Rascunho),
         checagem=contexto.ler(Passo.CHECAGEM, SaidaChecagem),
+        citados=regras.codigos_citados(contexto.entrada.falas),
     )
 
 
@@ -130,6 +132,7 @@ class Etapas:
             contexto.ler(Passo.RISCO, Avaliacao),
             contexto.ler(Passo.PEDIDO, SaidaPedido).ficha,
             contexto.entrada.recusas_anteriores,
+            contexto.entrada.mensagem.recebida_em.astimezone(NOVA_YORK).date(),
         )
 
     async def redacao(self, contexto: Contexto, medicao: Medicao) -> Rascunho:

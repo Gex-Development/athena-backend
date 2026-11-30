@@ -15,7 +15,7 @@ from athena.fila import Item
 from tests.chatwoot_falso import CLIENTE, Chatwoot, conversa, mensagem
 from tests.test_chatwoot_escrita import BASE
 from tests.test_modelos_fluxo import FICHA
-from tests.test_regras_fluxo import classe, irritacao
+from tests.test_regras_fluxo import DIA, classe, irritacao
 
 ITEM = Item(id=5, mensagem_id=900, conversa_id=702, caixa_id=62, tentativas=2, posse=None)
 CARTAO = "4111 1111 1111 1111"
@@ -118,8 +118,8 @@ def test_conversa_ja_respondida_nao_sabe_quantas_recusas_houve_e_a_oferta_e_de_u
     lida = carregar(do_agente(899), mensagem(900))
     avaliacao = regras.avaliar(classe(), FICHA, irritacao(2), 1)
 
-    sem_saber = regras.escolher_oferta(classe(), avaliacao, FICHA, lida.recusas_anteriores)
-    primeira = regras.escolher_oferta(classe(), avaliacao, FICHA, 0)
+    sem_saber = regras.escolher_oferta(classe(), avaliacao, FICHA, lida.recusas_anteriores, DIA)
+    primeira = regras.escolher_oferta(classe(), avaliacao, FICHA, 0, DIA)
 
     assert lida.recusas_anteriores is None
     assert (sem_saber.oferta.precisa_humano, primeira.oferta.precisa_humano) == (True, False)

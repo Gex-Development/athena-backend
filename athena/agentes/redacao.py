@@ -1,0 +1,208 @@
+import logging
+import re
+from dataclasses import dataclass, field
+from typing import Literal
+
+import httpx
+from sqlalchemy import Engine
+
+from athena.agentes.medidor import contar
+from athena.agentes.modelos import PedidoDeTexto, Rascunho
+from athena.agentes.regras import codigos_citados, codigos_de, oferta_de_uma_pessoa, pedido_incerto
+from athena.conhecimento.padroes import ARQUIVO
+from athena.eventos.medicao import Medicao
+from athena.ferramentas.contratos import PedidoEncontrado, TrechoConhecimento
+from athena.ferramentas.regras import limpar
+from athena.fila import MAX_TENTATIVAS
+from athena.ia.openrouter import ErroModelo, ErroTempo
+from athena.ia.texto import TextoDoModelo
+from athena.identificacao.janela import NOVA_YORK
+from athena.redator.briefing import Briefing, PedidoDoBriefing
+from athena.redator.conferencias import contar_marcas
+from athena.redator.configuracao import RedatorIndisponivel, ler_configuracao_do_redator
+from athena.redator.identificadores import sem_identificadores
+from athena.redator.oferta import valores_do_caso
+from athena.redator.redator import Escrever, Redacao, escrever_com, redigir
+from athena.sensor import estado
+from athena.sensor.catalogo import Catalogo
+
+logger = logging.getLogger("athena.fluxo")
+
+ASSINATURA = "[nome do analista]"
+MAX_DO_CLIENTE = 12_000
+NOME = re.compile(r"[^\W\d_]{2,}")
+NAO = re.compile(r"\bno\b", re.I)
+PORTUGUES = re.compile(
+    r"(?<![\w.'’])os?(?![\w.'’])|\b(?:(?:meu|minha|seu|sua)s?|quero|queria|gostaria|preciso|estou"
+    r"|onde|quando|n[ãa]o|cad[êe]|comprei|recebi|chegou|dinheiro|obrigad[oa]|voc[êe]s?|uma|mais"
+    r"|ainda|j[áa]|foi|(?-i:[Ee]u)|em|pel[oa]|ol[áa]|oi|boa|bom|hoje|é)\b",
+    re.I,
+)
+ESPANHOL = re.compile(
+    r"\b(?i:quiero|quisiera|necesito|d[óo]nde|cu[áa]ndo|c[óo]mo|qué|dinero|hola|más|muy|todavía|con"
+    r"|gracias|orden|usted(?:es)?|una|hoy|pero|lleg[óo]|recib(?:í|ido)|compré|estoy|buen[oa]s?)\b"
+    r"|\b(?:el|la|los|las|del|en|es|su|y)\b(?! ?[A-ZÀ-Ý']|’)|\b[Mm]is?\b|\b[a-zà-ý]\w*ñ|[¿¡]"
+)
+DOS_DOIS = re.compile(
+    r"\b(?:pedido|está|que|para|por|compra|cancel(?:ar|a|e)|devolver|reembols\w+)\b", re.I
+)
+SEM_IDIOMA = "o idioma da mensagem, que não ficou claro"
+SEM_NOME = "o nome do cliente"
+SEM_FALA = "a mensagem do cliente veio sem texto"
+SEM_RESPOSTA = "o modelo do redator não respondeu"
+NAO_PROCURADO = "Que o pedido foi procurado, encontrado ou não encontrado."
+
+
+def idioma_de(texto: str) -> Literal["en", "pt", "es"] | None:
+    limpo = sem_identificadores(limpar(texto))
+    ingles = contar_marcas(NAO.sub(" ", limpo))["EN-US"]
+    portugues, espanhol, dos_dois = (len(m.findall(limpo)) for m in (PORTUGUES, ESPANHOL, DOS_DOIS))
+    if espanhol > max(ingles, portugues):
+        return "es"
+    if portugues > max(ingles, espanhol):
+        return "pt"
+    return None if max(portugues, espanhol) + dos_dois > ingles else "en"
+
+
+def nome_de(contato: str | None) -> str | None:
+    nome = " ".join((contato or "").split())
+    return nome if NOME.search(nome) and "@" not in nome else None
+
+
+def o_que_o_cliente_escreveu(pedido: PedidoDeTexto) -> str:
+    falas = (f.texto for f in pedido.entrada.falas if f.autor == "cliente")
+    return "\n\n".join(filter(None, map(estado.limpar, falas)))[-MAX_DO_CLIENTE:]
+
+
+def objetivo_de(pedido: PedidoDeTexto, catalogo: Catalogo) -> str:
+    lida = pedido.classificacao
+    codigo = lida.motivo or lida.provavel
+    motivo = next((m for m in catalogo.motivos if m.codigo == codigo), None)
+    if motivo is None:
+        return "Responder à última mensagem do cliente."
+    sub = next((s.nome for s in motivo.submotivos if s.codigo == lida.submotivo), None)
+    assunto = f"{motivo.nome}, {sub}" if sub else motivo.nome
+    return f"Responder à última mensagem do cliente, sobre: {assunto}."
+
+
+def pedido_do_briefing(pedido: PedidoDeTexto, achado: PedidoEncontrado) -> PedidoDoBriefing:
+    ficha = pedido.pedido.ficha
+    if ficha and (ficha.plataforma, ficha.codigo) != (achado.plataforma, achado.codigo):
+        ficha = None
+    rastreios = pedido.pedido.rastreios if len(pedido.pedido.pedidos) == 1 else []
+    comprado = achado.comprado_em
+    return PedidoDoBriefing(
+        codigo=achado.codigo,
+        produto=achado.produto,
+        valor_sem_taxas_usd=(
+            ficha.valor_sem_taxas_usd if ficha and not ficha.base_incompleta else None
+        ),
+        valor_cobrado_usd=ficha.valor_cobrado_usd if ficha else None,
+        comprado_em=comprado.astimezone(NOVA_YORK).date() if comprado else None,
+        plataforma=achado.plataforma,
+        rastreio=rastreios[0].codigo_rastreio if rastreios else None,
+    )
+
+
+def montar_briefing(pedido: PedidoDeTexto, catalogo: Catalogo) -> Briefing | str:
+    entrada, escrito = pedido.entrada, o_que_o_cliente_escreveu(pedido)
+    nome = nome_de(entrada.nome)
+    if nome is None:
+        return SEM_NOME
+    if not estado.limpar(entrada.mensagem.texto) or not escrito:
+        return SEM_FALA
+    idioma = idioma_de(escrito)
+    if idioma is None:
+        return SEM_IDIOMA
+    citados = codigos_citados(entrada.falas)
+    incerto = pedido_incerto(pedido.pedido, citados)
+    certos = [] if incerto else pedido.pedido.pedidos
+    dos_certos = citados & codigos_de(certos)
+    produtos = {p.produto for p in certos if p.produto}
+    oferta = pedido.oferta if certos and not oferta_de_uma_pessoa(pedido.oferta) else None
+    return Briefing(
+        cliente=nome,
+        objetivo=objetivo_de(pedido, catalogo),
+        mensagens_do_cliente=escrito,
+        primeiro_contato=(
+            entrada.recusas_anteriores is not None
+            and not any(fala.autor == "agente" for fala in entrada.falas)
+        ),
+        assinatura=ASSINATURA,
+        idioma=idioma,
+        canal=entrada.canal,
+        produto=produtos.pop() if len(produtos) == 1 else entrada.produto,
+        pedidos=tuple(pedido_do_briefing(pedido, achado) for achado in certos),
+        pedido_a_cancelar=min(dos_certos) if len(dos_certos) == 1 else None,
+        pedido_localizado=bool(certos),
+        oferta=oferta,
+        nao_dizer=NAO_PROCURADO if incerto else None,
+    )
+
+
+def padroes_com(trechos: list[TrechoConhecimento]) -> str:
+    padroes = ARQUIVO.read_text(encoding="utf-8")
+    return "\n\n".join([padroes, *(t.texto for t in trechos if t.texto not in padroes)])
+
+
+def sem_dado(falta: str) -> Rascunho:
+    return Rascunho(sem_texto="falta_dado", falta=falta)
+
+
+def sem_resposta(pedido: PedidoDeTexto, falha: ErroModelo) -> Rascunho:
+    if pedido.entrada.tentativa < MAX_TENTATIVAS:
+        raise falha
+    logger.warning("Redator sem resposta (%s)", type(falha).__name__)
+    return sem_dado(SEM_RESPOSTA)
+
+
+def em_rascunho(redacao: Redacao, briefing: Briefing, padroes: str) -> Rascunho:
+    if redacao.falta:
+        return sem_dado(redacao.falta)
+    if redacao.texto_cliente:
+        conhecidos = valores_do_caso(briefing, padroes).conhecidos
+        return Rascunho(texto=redacao.texto_cliente, valores_conhecidos=conhecidos)
+    return Rascunho(sem_texto="reprovado", problemas=[p.detalhe for p in redacao.problemas])
+
+
+@dataclass(frozen=True)
+class Redator:
+    engine: Engine
+    catalogo: Catalogo
+    chave: str | None = field(repr=False)
+    cliente: httpx.Client | None = None
+
+    def __call__(self, pedido: PedidoDeTexto, medicao: Medicao) -> Rascunho:
+        briefing = montar_briefing(pedido, self.catalogo)
+        if isinstance(briefing, str):
+            return sem_dado(briefing)
+        try:
+            escrever = self.escrever(medicao)
+        except RedatorIndisponivel as falha:
+            logger.warning("Redator fora: %s", falha)
+            return sem_dado(str(falha))
+        padroes = padroes_com(pedido.trechos)
+        try:
+            redacao = redigir(briefing, escrever, padroes)
+        except ErroModelo as falha:
+            return sem_resposta(pedido, falha)
+        if redacao.falha:
+            return sem_resposta(pedido, redacao.falha)
+        return em_rascunho(redacao, briefing, padroes)
+
+    def sem_tempo(self, pedido: PedidoDeTexto, _: Medicao) -> Rascunho:
+        return sem_resposta(pedido, ErroTempo("o redator passou do prazo"))
+
+    def escrever(self, medicao: Medicao) -> Escrever:
+        configuracao = ler_configuracao_do_redator(self.engine)
+        chamar = escrever_com(configuracao, chave=self.chave, cliente=self.cliente)
+
+        def escrever(mensagens: list[dict[str, str]]) -> TextoDoModelo:
+            return contar(
+                medicao,
+                configuracao.modelo,
+                lambda: chamar(mensagens),
+                lambda lida: (lida.uso.custo_usd, lida.uso.modelo or configuracao.modelo),
+            )
+
+        return escrever

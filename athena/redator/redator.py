@@ -34,6 +34,7 @@ class Redacao:
     falta: str | None = field(default=None, repr=False)
     problemas: tuple[Problema, ...] = ()
     usos: tuple[Uso, ...] = ()
+    falha: ErroModelo | None = field(default=None, repr=False)
 
     @property
     def aprovada(self) -> bool:
@@ -98,7 +99,7 @@ def redigir(briefing: Briefing, escrever: Escrever, padroes: str) -> Redacao:
             if not redacao.usos:
                 raise
             perdido = Uso(None, getattr(falha, "custo_usd", None), None, None)
-            return replace(redacao, usos=(*redacao.usos, perdido))
+            return replace(redacao, usos=(*redacao.usos, perdido), falha=falha)
         redacao = avaliar(resposta, briefing, padroes, (*redacao.usos, resposta.uso))
         if redacao.aprovada or redacao.falta:
             return redacao
