@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import AfterValidator, Field, JsonValue, model_validator
 
 from athena.ferramentas.contratos import (
     Canal,
@@ -16,6 +16,7 @@ from athena.ferramentas.contratos import (
     Risco,
     TrechoConhecimento,
     em_utc,
+    so_finitos,
 )
 
 
@@ -56,6 +57,9 @@ class SaidaPedido(Modelo):
     pedidos: list[PedidoEncontrado] = []
     ficha: FichaPedido | None = None
     rastreios: list[Rastreio] = []
+    resumo: Annotated[dict[str, JsonValue] | None, AfterValidator(so_finitos)] = Field(
+        default=None, repr=False
+    )
 
     @model_validator(mode="after")
     def so_encontrado_traz_pedido(self) -> SaidaPedido:

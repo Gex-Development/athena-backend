@@ -2,6 +2,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from agno.workflow import Parallel
+from pydantic import JsonValue
 
 from athena.agentes import regras
 from athena.agentes.modelos import (
@@ -45,12 +46,15 @@ class Portas:
     teto_estourou: Callable[[int], Awaitable[bool]]
 
 
-def para_o_sensor(entrada: Entrada) -> EntradaClassificacao:
+def para_o_sensor(
+    entrada: Entrada, resumo: dict[str, JsonValue] | None = None
+) -> EntradaClassificacao:
     return EntradaClassificacao(
         conversa_id=entrada.mensagem.conversa_id,
         canal=entrada.canal,
         falas=entrada.falas,
         produto=entrada.produto,
+        resumo_pedido=resumo,
     )
 
 
@@ -107,10 +111,10 @@ class Etapas:
 
     async def risco(self, contexto: Contexto, medicao: Medicao) -> Avaliacao:
         entrada, classificacao = contexto.entrada, ler_classificacao(contexto)
-        ficha = contexto.ler(Passo.PEDIDO, SaidaPedido).ficha
-        medida = await self.portas.medir(para_o_sensor(entrada), medicao)
+        pedido = contexto.ler(Passo.PEDIDO, SaidaPedido)
+        medida = await self.portas.medir(para_o_sensor(entrada, pedido.resumo), medicao)
         na_hora = regras.mensagens_na_hora(entrada.falas, entrada.mensagem.recebida_em)
-        return regras.avaliar(classificacao, ficha, medida, na_hora)
+        return regras.avaliar(classificacao, pedido.ficha, medida, na_hora)
 
     async def conhecimento(self, contexto: Contexto, _: Medicao) -> SaidaConhecimento:
         classificacao = ler_classificacao(contexto)
