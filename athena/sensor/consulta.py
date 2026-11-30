@@ -9,6 +9,7 @@ from athena.ferramentas.contratos import Confianca
 from athena.sensor.catalogo import Catalogo
 from athena.sensor.encolher import decidir_com_corte
 from athena.sensor.faixas import Cortes, faixa
+from athena.sensor.marcas import Marca, PerguntaJev
 
 TENTATIVAS = 2
 ESPERA = 12.0
@@ -33,6 +34,21 @@ class Sensor:
         prazo = time.monotonic() + ORCAMENTO
         return Consulta(self, f"conv-{conversa_id}", estado, self.ler_cortes(), prazo)
 
+    def ler(
+        self, codigo: str, pergunta: PerguntaJev, estado: dict[str, Any], sessao: str, prazo: float
+    ) -> tuple[Marca, float | None]:
+        leitura = decidir_com_corte(
+            estado,
+            {codigo: pergunta},
+            sessao=sessao,
+            chave=self.chave,
+            cliente=self.cliente,
+            tentativas=TENTATIVAS,
+            espera=ESPERA,
+            prazo=prazo,
+        )
+        return leitura.marcas[codigo], leitura.custo_usd
+
 
 @dataclass(frozen=True)
 class Consulta:
@@ -47,17 +63,7 @@ class Consulta:
         if pergunta is None:
             raise ValueError("pergunta fora do catálogo")
         cortes = self.cortes.get(codigo, pergunta.cortes)
-        leitura = decidir_com_corte(
-            self.estado,
-            {codigo: pergunta.para_jev()},
-            sessao=self.sessao,
-            chave=self.sensor.chave,
-            cliente=self.sensor.cliente,
-            tentativas=TENTATIVAS,
-            espera=ESPERA,
-            prazo=self.prazo,
+        marca, custo = self.sensor.ler(
+            codigo, pergunta.para_jev(), self.estado, self.sessao, self.prazo
         )
-        marca = leitura.marcas[codigo]
-        return Resposta(
-            marca.resposta, faixa(marca.tipo, marca.confianca, cortes), leitura.custo_usd
-        )
+        return Resposta(marca.resposta, faixa(marca.tipo, marca.confianca, cortes), custo)

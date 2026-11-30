@@ -44,8 +44,10 @@ def test_motivo_so_vem_com_confianca_alta():
 
 def test_busca_de_pedido_exige_alguma_chave():
     assert EntradaBuscaPedido(codigo="A2KZ8KVJ").codigo == "A2KZ8KVJ"
-    with pytest.raises(ValidationError, match="informe e-mail, telefone ou código"):
+    with pytest.raises(ValidationError, match="informe e-mail, telefone, código ou as falas"):
         EntradaBuscaPedido()
+    with pytest.raises(ValidationError, match="informe e-mail"):
+        EntradaBuscaPedido(email=" ", telefone="", codigo=" ")
 
 
 def test_ficha_separa_valor_sem_taxas_do_cobrado():
@@ -82,6 +84,9 @@ def test_entradas_de_flood_classificacao_e_gravacao():
     assert EntradaFlood(mensagem=mensagem).mensagem.contato_id == 2
     assert "contato_id=2" in repr(EntradaFlood(mensagem=mensagem))
     assert EntradaGravacao(conversa_id=1, atributos={"ia_motivo": "rastreio"}).atributos
+    for ruim in (0, 2**63, True, "7", 7.0):
+        with pytest.raises(ValidationError):
+            EntradaGravacao(conversa_id=1, mensagem_id=ruim)
 
 
 FALA = {"autor": "cliente", "em_utc": "2026-11-27T12:00:00-03:00", "texto": "oi"}
@@ -137,6 +142,8 @@ COM_SEGREDO = [
     (EntradaBuscaPedido, dict.fromkeys(("email", "telefone", "codigo"), SEGREDO), "codigo"),
     (contratos.PedidoEncontrado, {"codigo": SEGREDO, "codigos_do_grupo": [SEGREDO]}, "produto"),
     (contratos.FichaPedido, {"codigo": SEGREDO}, "plataforma"),
+    (contratos.EntradaFicha, {"codigo": SEGREDO}, "plataforma"),
+    (contratos.EntradaRastreio, {"codigo": SEGREDO, "plataforma": "x"}, "codigo"),
     (contratos.Rastreio, {"codigo_rastreio": SEGREDO}, "status"),
     (contratos.EntradaConhecimento, {"pergunta": SEGREDO}, "motivo"),
     (contratos.EntradaChecagem, {"texto": SEGREDO}, "texto"),

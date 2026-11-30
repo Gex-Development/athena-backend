@@ -14,6 +14,7 @@ from pydantic import (
     GetCoreSchemaHandler,
     JsonValue,
     ValidationError,
+    computed_field,
     model_validator,
 )
 from pydantic_core import CoreSchema, PydanticCustomError, core_schema
@@ -137,56 +138,104 @@ class SaidaClassificacao(Modelo):
     falha_do_submotivo: str | None = None
 
 
+class SaidaIrritacao(Modelo):
+    irritacao: int | None = Field(ge=1, le=5)
+    confianca: Confianca
+    custo_usd: float | None
+
+
 class EntradaBuscaPedido(Modelo):
     email: str | None = None
     telefone: str | None = None
     codigo: str | None = None
+    falas: list[Fala] = []
 
     @model_validator(mode="after")
     def alguma_chave(self) -> EntradaBuscaPedido:
-        if not (self.email or self.telefone or self.codigo):
-            raise ValueError("informe e-mail, telefone ou código")
+        chaves = (self.email, self.telefone, self.codigo)
+        textos = [fala.texto for fala in self.falas]
+        if not any(texto and texto.strip() for texto in (*chaves, *textos)):
+            raise ValueError("informe e-mail, telefone, código ou as falas da conversa")
         return self
 
 
 class PedidoEncontrado(Modelo):
     codigo: str
+    codigo_incerto: bool = False
     codigos_do_grupo: list[str] = []
+    grupo: str
     plataforma: str
     produto: str | None = None
     comprado_em: datetime | None = None
-    como_achou: Literal["contato", "codigo", "ia", "corrigido"]
+    fora_da_garantia: bool = False
+    como_achou: Literal["contato", "codigo", "outra_conversa", "ia", "corrigido"]
+
+    @computed_field(repr=False)
+    @property
+    def permite_automatico(self) -> bool:
+        return self.como_achou in ("contato", "corrigido") and not self.codigo_incerto
 
 
 class SaidaBuscaPedido(Modelo):
+    status: Literal["encontrado", "ambiguo", "sem_chave", "sem_grupo_na_janela"]
     pedidos: list[PedidoEncontrado]
+    consultas: int = 0
+    custo_extracao_usd: float | None = None
+
+    @model_validator(mode="after")
+    def encontrado_so_com_pedido(self) -> SaidaBuscaPedido:
+        if (self.status == "encontrado") != bool(self.pedidos):
+            raise ValueError("encontrado exige pedido, e os outros status não têm pedido")
+        return self
 
 
 class EntradaFicha(Modelo):
     codigo: str
+    plataforma: str | None = Field(default=None, pattern=r"\S")
+
+
+Desfecho = Literal[
+    "sem_estorno", "estorno_parcial", "estorno_com_restocking", "estorno_total", "disputa"
+]
 
 
 class FichaPedido(Modelo):
     codigo: str
     plataforma: str
     valor_sem_taxas_usd: Decimal
+    base_incompleta: bool = False
     valor_cobrado_usd: Decimal
     estornado_usd: Decimal = Decimal("0")
-    desfecho: Literal[
-        "sem_estorno", "estorno_parcial", "estorno_com_restocking", "estorno_total", "disputa"
-    ]
+    desfecho: Desfecho
     garantia_ate: date | None = None
+
+
+class SaidaFicha(Modelo):
+    status: Literal["encontrada", "nao_encontrada", "ambigua"]
+    ficha: FichaPedido | None = None
+
+    @model_validator(mode="after")
+    def encontrada_so_com_ficha(self) -> SaidaFicha:
+        if (self.status == "encontrada") != bool(self.ficha):
+            raise ValueError("encontrada exige ficha, e os outros status não têm ficha")
+        return self
 
 
 class EntradaRastreio(Modelo):
     codigo: str
+    plataforma: str = Field(pattern=r"\S")
 
 
 class Rastreio(Modelo):
     codigo_rastreio: str | None = None
     transportadora: str | None = None
     status: str | None = None
-    entregue_em: datetime | None = None
+    enviado_em: AwareDatetime | None = None
+    entregue_em: AwareDatetime | None = None
+
+
+class SaidaRastreio(Modelo):
+    rastreios: list[Rastreio]
 
 
 class EntradaRisco(Modelo):
@@ -245,6 +294,7 @@ class SaidaChecagem(Modelo):
 
 class EntradaGravacao(Modelo):
     conversa_id: int
+    mensagem_id: int | None = Field(None, gt=0, lt=2**63, strict=True)
     atributos: dict[str, str | int | float | bool | None] = {}
     nota_privada: str | None = None
     etiquetas: list[str] = []

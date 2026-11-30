@@ -47,7 +47,9 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 | `ATHENA_CHATWOOT_API_TOKEN` | Acesso do usuário do agente, com papel de agente | api, worker | Quando o token existir | Backend | Perfil do usuário no Chatwoot |
 | `ATHENA_CHATWOOT_WEBHOOK_SECRET` | Confere a assinatura do webhook | api | Quando o webhook existir | Backend | Gerado pelo Chatwoot |
 | `ATHENA_CHATWOOT_CAIXAS` | Caixas que as ferramentas vão poder ler, separadas por vírgula; vazia não libera nenhuma; a leitura confere a lista, mas nenhuma ferramenta a usa ainda | reservada | Não | Backend | Dokploy |
-| `ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO` | Caixas do webhook e da escrita, que ainda não existem; vazia não libera nenhuma, e todas precisam estar em `ATHENA_CHATWOOT_CAIXAS` | reservada | Não | Backend | Dokploy |
+| `ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO` | Caixas do webhook, que ainda não existe, e do cliente de escrita, que ninguém chama ainda; vazia não libera nenhuma, e todas precisam estar em `ATHENA_CHATWOOT_CAIXAS` | reservada | Não | Backend | Dokploy |
+| `ATHENA_CHATWOOT_ESCRITA` | Liga o cliente de escrita, que ninguém chama ainda; só o dono liga | reservada | Padrão `false` | Backend | Dokploy |
+| `ATHENA_CHATWOOT_TIMES` | Time de cada célula, no formato `sac=N,retencao=N,bko=N`; vazia não libera nenhum | reservada | Não | Backend | Dokploy |
 | `ATHENA_OPENROUTER_API_KEY` | Modelos de IA, com ZDR exigido por requisição | api, worker | Sim | Backend | OpenRouter |
 | `ATHENA_INTEGRATIONS_KEY` | Cifra credenciais no banco; 32 bytes em base64 | api, worker | Sim | Backend | Gerada pelo Backend |
 | `ATHENA_PLANILHAS_CLIENT_ID` | Leitura das planilhas | api, worker | Sim | Backend | Google Cloud, cliente das planilhas |

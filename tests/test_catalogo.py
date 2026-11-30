@@ -4,6 +4,8 @@ from pydantic import ValidationError
 
 from athena.sensor.catalogo import CatalogoInvalido, Pergunta, carregar, ler_perguntas
 
+FIXA = "abdbe3c296088bf1edcb9851c866d0ef5ae5d110e365b225165ddfb985b8d26b"
+
 
 def pergunta(**mudancas) -> dict:
     return {
@@ -42,10 +44,43 @@ def test_choice_aceita_255_opcoes_com_saida_indefinido():
     assert Pergunta.model_validate(pergunta(criterios=criterios)).opcoes() == set(criterios)
 
 
-def test_score_numera_os_niveis_como_o_jev():
-    lida = Pergunta.model_validate(pergunta(tipo="score", criterios=[f"n{i}" for i in range(10)]))
+@pytest.mark.parametrize("niveis", [2, 10])
+def test_score_de_2_a_10_niveis_e_aceito_e_numerado_como_o_jev(niveis):
+    criterios = [f"n{i}" for i in range(niveis)]
+    lida = Pergunta.model_validate(pergunta(tipo="score", criterios=criterios))
 
-    assert lida.opcoes() == {str(i) for i in range(10)}
+    assert lida.opcoes() == {str(i) for i in range(niveis)}
+
+
+def assinatura(**mudancas):
+    return Pergunta.model_validate(pergunta(**mudancas)).assinatura()
+
+
+def test_assinatura_nao_muda_com_espaco_ordem_das_opcoes_bloco_cortes_meta_ou_exemplo():
+    iguais = [
+        {},
+        {"instrucao": "  Which?\n"},
+        {"criterios": {"outro": " Other", "a": "A\n"}},
+        {"bloco": "B_agente", "meta_acuracia": 0.5, "cortes": {"alto": 0.9, "baixo": 0.1}},
+        {"exemplos_fronteira": [{"texto": "t", "esperado": "a"}], "status": "certificada"},
+    ]
+    assert {assinatura(**mudancas) for mudancas in iguais} == {FIXA}
+
+
+def test_assinatura_muda_com_o_texto_as_opcoes_e_a_escala():
+    diferentes = [
+        {},
+        {"instrucao": "What?"},
+        {"criterios": {"a": "B", "outro": "Other"}},
+        {"criterios": {"b": "A", "outro": "Other"}},
+        {"criterios": {"a": "A", "c": "C", "outro": "Other"}},
+        {"criterios": {"true": "s", "false": "n", "outro": "o"}},
+        {"tipo": "noul", "criterios": {"true": "s", "false": "n"}},
+        {"tipo": "score", "criterios": ["a", "b"]},
+        {"tipo": "score", "criterios": ["b", "a"]},
+        {"tipo": "score", "criterios": ["a", "b", "c"]},
+    ]
+    assert len({assinatura(**mudancas) for mudancas in diferentes}) == len(diferentes)
 
 
 @pytest.mark.parametrize(

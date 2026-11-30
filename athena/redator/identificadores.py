@@ -73,10 +73,11 @@ class Identificadores:
         return numero in self.inteiros or any(numero in longo for longo in self.longos)
 
     def tem_cadeia(self, cadeia: str) -> bool:
-        inteira, sem_fim = digitos(cadeia), digitos(sem_curto_do_fim(cadeia))
+        cortada = sem_curto_do_fim(cadeia)
+        inteira, sem_fim = digitos(cadeia), digitos(cortada)
         return (
             self.tem_numero(inteira)
-            or all(len(g) >= MIN_NUMERO and self.tem_numero(g) for g in grupos(cadeia))
+            or all(len(g) >= MIN_NUMERO and self.tem_numero(g) for g in grupos(cortada))
             or (sem_fim != inteira and self.termina_com(sem_fim))
         )
 

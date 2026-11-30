@@ -37,6 +37,24 @@ def test_produto_e_resumo_do_pedido_entram_mascarados_e_mantem_a_data():
     }
 
 
+@pytest.mark.parametrize(
+    ("resumo", "esperado"),
+    [
+        (
+            {"[EMAIL] 3": 1, "a@x.com": 2, "b@x.com": 3},
+            {"[EMAIL] 3": 1, "[EMAIL]": 2, "[EMAIL] 4": 3},
+        ),
+        (
+            {"a@x.com": 1, "b@x.com": 2, "[EMAIL] 2": 3, "[EMAIL]": 4},
+            {"[EMAIL] 1": 1, "[EMAIL] 3": 2, "[EMAIL] 2": 3, "[EMAIL]": 4},
+        ),
+        ({1: "a", "1": "b"}, {"1 1": "a", "1": "b"}),
+    ],
+)
+def test_chave_mascarada_nunca_toma_o_lugar_de_outra(resumo, esperado):
+    assert montar([], None, "email", None, resumo)["order_summary"] == esperado
+
+
 def test_mascara_email_telefone_e_pedido():
     texto = mascarar("mail ana@exemplo.com phone +1 (555) 123-4567 order A2KZ8KVI and #301372")
 
@@ -66,6 +84,11 @@ def test_email_no_limite_do_corte_nao_vaza():
         ("Quero\n\nEm seg., 1 de set. suporte escreveu:\nantigo sem marca", "Quero"),
         ("On Mon support wrote:\n> antigo\n\nQuero", "Quero"),
         ("On Mon support wrote:\nantigo sem marca", ""),
+        (
+            "On Sept 3 I bought it. My doctor wrote: stop",
+            "On Sept 3 I bought it. My doctor wrote: stop",
+        ),
+        ("Em resumo, ele escreveu: nada", "Em resumo, ele escreveu: nada"),
         ("Oi\nOn Mon support wrote:\n> antigo\n\nQuero", "Oi\n\nQuero"),
     ],
 )

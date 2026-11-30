@@ -12,7 +12,10 @@ PEDIDO = re.compile(
     r"|#\d{5,}\b|(?i:#(?=[A-Z]*\d)[A-Z0-9]{6,16}\b)|#A[A-Z0-9]{2}Z[A-Z0-9]{4}(?!\w)"
 )
 LINHA_CITADA = re.compile(r"(?m)^\s*>.*$")
-CABECALHO = re.compile(r"(?is)(?:\A|\n)\s*(?:On|Em)\b.{0,200}?\b(?:wrote|escreveu):")
+CABECALHO = re.compile(
+    r"(?is)\A\s*(?:On|Em)\b[^\n]{0,200}?\b(?:wrote|escreveu):(?=[^\S\n]*(?:\n|\Z))"
+    r"|\n\s*(?:On|Em)\b.{0,200}?\b(?:wrote|escreveu):"
+)
 
 
 @dataclass(frozen=True)
@@ -37,10 +40,15 @@ def mascarar(texto: str) -> str:
 
 def mascarar_tudo(valor: Any) -> Any:
     if isinstance(valor, dict):
+        intactas = {chave for chave in valor if mascarar(str(chave)) == chave}
         saida: dict[str, Any] = {}
         for chave, item in valor.items():
-            nome = mascarar(str(chave))
-            saida[f"{nome} {len(saida) + 1}" if nome in saida else nome] = mascarar_tudo(item)
+            nome = livre = mascarar(str(chave))
+            numero = len(saida)
+            while chave not in intactas and (livre in saida or livre in intactas):
+                numero += 1
+                livre = f"{nome} {numero}"
+            saida[livre] = mascarar_tudo(item)
         return saida
     if isinstance(valor, list | tuple):
         return [mascarar_tudo(item) for item in valor]

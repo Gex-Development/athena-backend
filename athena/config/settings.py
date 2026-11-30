@@ -40,6 +40,15 @@ def numeros(texto: str) -> frozenset[int]:
     return frozenset(map(int, partes))
 
 
+def times(texto: str) -> dict[str, int]:
+    pares = [par.strip() for par in texto.split(",") if par.strip()]
+    achados = [re.fullmatch(r"(sac|retencao|bko)=([1-9][0-9]{0,8})", par) for par in pares]
+    por_celula = {achado[1]: int(achado[2]) for achado in achados if achado}
+    if len(por_celula) < len(pares):
+        raise ValueError("ATHENA_CHATWOOT_TIMES aceita sac=N,retencao=N,bko=N, cada um uma vez")
+    return por_celula
+
+
 Segredo = Annotated[str | None, Field(repr=False)]
 
 
@@ -79,6 +88,8 @@ class Settings(BaseSettings):
     chatwoot_webhook_secret: Segredo = None
     chatwoot_caixas: str = ""
     chatwoot_caixas_atendimento: str = ""
+    chatwoot_escrita: bool = False
+    chatwoot_times: str = ""
     openrouter_api_key: Segredo = None
     integrations_key: Segredo = None
     planilhas_client_id: str | None = None
@@ -129,6 +140,10 @@ class Settings(BaseSettings):
         return valor
 
     @property
+    def times_do_chatwoot(self) -> dict[str, int]:
+        return times(self.chatwoot_times)
+
+    @property
     def caixas_de_leitura(self) -> frozenset[int]:
         return numeros(self.chatwoot_caixas)
 
@@ -138,6 +153,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def conferir_caixas(self) -> Settings:
+        times(self.chatwoot_times)
         if not self.caixas_de_atendimento <= self.caixas_de_leitura:
             raise ValueError(
                 "ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO só aceita caixas de ATHENA_CHATWOOT_CAIXAS"

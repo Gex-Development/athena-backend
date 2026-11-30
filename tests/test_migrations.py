@@ -1,4 +1,5 @@
 import os
+import re
 import threading
 import time
 
@@ -16,6 +17,15 @@ from athena.config.settings import Settings
 URL_TESTE = os.environ.get("ATHENA_TEST_DATABASE_URL")
 
 pytestmark = pytest.mark.skipif(not URL_TESTE, reason="sem Postgres de teste")
+
+PERMITIDAS = {"links_magicos.email"}
+PESSOAL = re.compile(
+    r"(?i)(?:.*_)?(?:e_?mails?|telefones?|fones?|celular(?:es)?|whatsapp|phones?|nomes?|names?"
+    r"|sobrenomes?|cpf|cnpj|rg|ssn|documentos?|enderecos?|address|cep|zip|nascimento|ip"
+    r"|textos?|text|mensagem|mensagens|messages?|falas?|conteudos?|content|corpo|body"
+    r"|assuntos?|subject|respostas?|rascunhos?|sugestao|sugestoes|comentarios?|transcricao)"
+    r"(?:_(?!id$|hash$|sha256$).*)?"
+)
 
 
 def configuracao_alembic(url: str | None = URL_TESTE) -> Config:
@@ -70,6 +80,28 @@ def test_update_em_configuracao_atualiza_alterado_em():
     assert alterado
 
 
+def test_nenhuma_coluna_tem_nome_de_dado_pessoal_ou_de_texto_de_conversa():
+    command.upgrade(configuracao_alembic(), "head")
+    motor = create_engine(URL_TESTE)
+    colunas = {
+        f"{tabela}.{coluna['name']}"
+        for tabela in tabelas("athena")
+        for coluna in inspect(motor).get_columns(tabela, schema="athena")
+    }
+    motor.dispose()
+
+    assert len(colunas) > len(tabelas("athena"))
+    assert {c for c in colunas if PESSOAL.fullmatch(c.split(".")[1])} == PERMITIDAS
+
+
+def test_nome_de_dado_pessoal_e_reconhecido_e_identificador_nao():
+    proibidos = ["email", "e_mail", "Email_Cliente", "telefone_2", "nome_completo", "cpf", "corpo"]
+    proibidos += ["texto", "mensagem_texto", "conteudo_original", "ultima_mensagem", "rascunho"]
+    liberados = ["conversa_id", "mensagem_id", "token_hash", "texto_sha256", "contexto", "gateway"]
+
+    assert [n for n in proibidos + liberados if PESSOAL.fullmatch(n)] == proibidos
+
+
 def test_segunda_replica_espera_a_trava_das_migrations():
     command.upgrade(configuracao_alembic(), "head")
     falhas: list[BaseException] = []
@@ -88,7 +120,11 @@ def test_segunda_replica_espera_a_trava_das_migrations():
         esperando = 0
         for _ in range(50):
             esperando = dona_da_trava.execute(
-                text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
+                text(
+                    "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted "
+                    "AND database = (SELECT oid FROM pg_database "
+                    "WHERE datname = current_database())"
+                )
             ).scalar_one()
             if esperando:
                 break

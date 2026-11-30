@@ -1,0 +1,127 @@
+import hashlib
+from collections.abc import Collection, Mapping, Sequence
+from typing import Any
+
+import httpx
+
+from athena.config.settings import Settings
+from athena.ferramentas.chatwoot import travas
+from athena.ferramentas.chatwoot.modelos import DaApi, Id, Mensagem, ler, ler_lista
+from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo, Rota
+from athena.ferramentas.chatwoot.transporte import Transporte
+from athena.ferramentas.chatwoot.travas import Alvo, TravaChatwoot
+from athena.ferramentas.contratos import Celula
+
+NOTA_PRIVADA = {"message_type": "outgoing", "private": True}
+MENSAGEM_DE_SAIDA = 1
+ROTAS_ESCRITA = (
+    Rota("GET", "/conversations/{numero}"),
+    Rota("GET", "/conversations/{numero}/messages"),
+    Rota("GET", "/teams"),
+    Rota("POST", "/conversations/{numero}/custom_attributes", frozenset({"custom_attributes"})),
+    Rota("POST", "/conversations/{numero}/labels", frozenset({"labels"})),
+    Rota("POST", "/conversations/{numero}/assignments", frozenset({"team_id"})),
+    Rota("POST", "/conversations/{numero}/messages", frozenset({"content"}), NOTA_PRIVADA),
+)
+
+
+class ComId(DaApi):
+    id: Id
+
+
+def resumo_da_nota(texto: str) -> str:
+    return hashlib.sha256(texto.strip().encode(errors="surrogatepass")).hexdigest()
+
+
+def diferentes(lidos: Mapping[str, object], novos: Mapping[str, object]) -> dict[str, object]:
+    return {
+        k: v
+        for k, v in novos.items()
+        if lidos.get(k) != v or isinstance(lidos.get(k), bool) != isinstance(v, bool)
+    }
+
+
+class ClienteEscrita:
+    def __init__(self, settings: Settings, http: httpx.Client | None = None) -> None:
+        if not settings.chatwoot_escrita:
+            raise TravaChatwoot("escrita_desligada")
+        self._caixas = settings.caixas_de_atendimento
+        self._times = settings.times_do_chatwoot
+        self._transporte = Transporte(settings, ROTAS_ESCRITA, http)
+
+    def time_da(self, celula: Celula) -> int:
+        if celula not in self._times:
+            raise TravaChatwoot("celula_sem_time")
+        return self._times[celula]
+
+    def conferir_time(self, time: int, prazo: Prazo) -> None:
+        lista = {"payload": self._transporte.pedir("GET", "/teams", prazo)}
+        if time not in {achado.id for achado in ler_lista(ComId, lista)}:
+            raise TravaChatwoot("celula_sem_time")
+
+    def abrir(self, conversa: int, prazo: Prazo) -> Alvo:
+        if type(conversa) is not int:
+            raise FalhaChatwoot("rota_recusada")
+        if not self._caixas:
+            raise TravaChatwoot("caixa_fora_da_lista")
+        alvo = ler(Alvo, self._transporte.pedir("GET", f"/conversations/{conversa}", prazo))
+        if alvo.conversa != conversa:
+            raise FalhaChatwoot("resposta_invalida")
+        travas.conferir_alvo(alvo, self._transporte.conta, self._caixas)
+        return alvo
+
+    def _postar(self, alvo: Alvo, recurso: str, corpo: Mapping[str, object], prazo: Prazo) -> Any:
+        travas.conferir_alvo(alvo, self._transporte.conta, self._caixas)
+        caminho = f"/conversations/{alvo.conversa}/{recurso}"
+        return self._transporte.pedir("POST", caminho, prazo, corpo=corpo)
+
+    def gravar_atributos(self, alvo: Alvo, novos: Mapping[str, object], prazo: Prazo) -> None:
+        travas.conferir_atributos(novos)
+        corpo = {"custom_attributes": {**alvo.atributos, **novos}}
+        self._postar(alvo, "custom_attributes", corpo, prazo)
+        if diferentes(self.abrir(alvo.conversa, prazo).atributos, novos):
+            raise FalhaChatwoot("resposta_invalida")
+
+    def acrescentar_etiquetas(self, alvo: Alvo, novas: Sequence[str], prazo: Prazo) -> None:
+        travas.conferir_etiquetas(novas)
+        todas = list(dict.fromkeys([*alvo.etiquetas, *novas]))
+        self._postar(alvo, "labels", {"labels": todas}, prazo)
+        if not set(todas) <= set(self.abrir(alvo.conversa, prazo).etiquetas):
+            raise FalhaChatwoot("resposta_invalida")
+
+    def definir_time(self, alvo: Alvo, time: int, prazo: Prazo) -> None:
+        if type(time) is not int or time not in self._times.values():
+            raise TravaChatwoot("celula_sem_time")
+        self._postar(alvo, "assignments", {"team_id": time}, prazo)
+        if self.abrir(alvo.conversa, prazo).time != time:
+            raise FalhaChatwoot("resposta_invalida")
+
+    def nota_privada(self, alvo: Alvo, texto: str, prazo: Prazo) -> int:
+        travas.conferir_nota(texto)
+        corpo = {"content": texto, **NOTA_PRIVADA}
+        resposta = self._postar(alvo, "messages", corpo, prazo)
+        if not isinstance(resposta, dict) or resposta.get("private") is not True:
+            raise TravaChatwoot("mensagem_publica")
+        return ler(ComId, resposta).id
+
+    def achar_nota(
+        self, alvo: Alvo, resumo: str, mensagem: int, outras: Collection[int], prazo: Prazo
+    ) -> int | None:
+        travas.conferir_alvo(alvo, self._transporte.conta, self._caixas)
+        caminho = f"/conversations/{alvo.conversa}/messages"
+        saidas: list[Mensagem] = []
+        antes = None
+        while antes is None or antes > mensagem:
+            params = {"before": antes} if antes else None
+            dados = self._transporte.pedir("GET", caminho, prazo, params=params)
+            pagina = ler_lista(Mensagem, dados)
+            repetida = antes is not None and any(lida.id >= antes for lida in pagina)
+            if repetida or any(lida.conversa != alvo.conversa for lida in pagina):
+                raise FalhaChatwoot("resposta_invalida")
+            saidas += [m for m in pagina if m.tipo == MENSAGEM_DE_SAIDA and m.id > mensagem]
+            antes = min((lida.id for lida in pagina), default=0)
+        iguais = [m for m in saidas if resumo_da_nota(m.texto or "") == resumo]
+        livres = {m.id for m in iguais if m.privada} - {*outras}
+        if not livres and not all(m.privada for m in iguais):
+            raise TravaChatwoot("mensagem_publica")
+        return min(livres, default=None)
