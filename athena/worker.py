@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import signal
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
@@ -9,9 +9,9 @@ from functools import partial
 
 from sqlalchemy import Engine
 
-from athena.agentes.etapas import Portas
 from athena.agentes.fluxo import atender
-from athena.agentes.modelos import Entrada, EntradaRecusada
+from athena.agentes.ligacoes import Ligacoes, ligar
+from athena.agentes.modelos import Entrada, EntradaRecusada, GravacaoIncerta
 from athena.agentes.passo import Execucao, FalhaDoPasso, interrompida
 from athena.config.banco import get_engine
 from athena.config.logs import configurar_logs
@@ -46,13 +46,6 @@ POSSE_VENCIDA = "PosseVencida"
 
 class PossePerdida(Exception):
     pass
-
-
-@dataclass(frozen=True)
-class Ligacoes:
-    portas: Portas
-    carregar: Callable[[Item], Awaitable[Entrada]]
-    versao_catalogo: str
 
 
 @dataclass(frozen=True)
@@ -106,8 +99,8 @@ async def gravar_uma_vez(oficina: Oficina, item: Item, nota: EntradaGravacao) ->
         raise PossePerdida
     try:
         saida = await oficina.ligacoes.portas.gravar(nota)
-    except Exception:
-        if not interrompida():
+    except Exception as falha:
+        if not interrompida() and not isinstance(falha, GravacaoIncerta):
             await asyncio.to_thread(fechar_gravacao, oficina.engine, item, False)
         raise
     gravou = "nota_privada" in saida.gravados
@@ -121,10 +114,11 @@ async def rodar(oficina: Oficina, item: Item, execucao: Execucao, entrada: Entra
         return await atender(portas, execucao, entrada)
 
 
-def motivo_da_morte(item: Item, definitiva: bool = False) -> str:
+def motivo_da_morte(item: Item, definitiva: bool = False, erro: str | None = None) -> str:
     if definitiva:
         return "entrada_recusada"
-    return "tentativas" if item.tentativas >= MAX_TENTATIVAS else "gravacao_incerta"
+    incerta = erro == GravacaoIncerta.__name__ or item.tentativas < MAX_TENTATIVAS
+    return "gravacao_incerta" if incerta else "tentativas"
 
 
 async def devolver_item(
@@ -135,7 +129,7 @@ async def devolver_item(
         devolver, oficina.engine, item, falha.passo.value, falha.erro, definitiva=definitiva
     )
     if estado == "morta":
-        await oficina.anotar_morte(item, falha, motivo_da_morte(item, definitiva))
+        await oficina.anotar_morte(item, falha, motivo_da_morte(item, definitiva, falha.erro))
     elif estado and falha.grave is None:
         await oficina.anotar_falha(item, falha, grave=False)
 
@@ -253,7 +247,7 @@ def impedimento(settings: Settings, ligacoes: Ligacoes | None) -> str | None:
         return "nenhuma caixa em ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO"
     if not (settings.chatwoot_api_token or "").strip():
         return "falta ATHENA_CHATWOOT_API_TOKEN"
-    return None if ligacoes else "as portas do fluxo ainda não estão ligadas"
+    return None if ligacoes else "as portas do fluxo não foram ligadas"
 
 
 def pedir_parada(laco: asyncio.AbstractEventLoop, parar: asyncio.Event, *_: object) -> None:
@@ -275,11 +269,7 @@ async def servir(settings: Settings, engine: Engine, ligacoes: Ligacoes | None) 
     await trabalhar(Oficina(engine, settings.caixas_de_atendimento, ligacoes), parar)
 
 
-def sem_ligacoes(_: Settings, __: Engine) -> Ligacoes | None:
-    return None
-
-
-def main(ligar: Callable[[Settings, Engine], Ligacoes | None] = sem_ligacoes) -> None:
+def main(ligar: Callable[[Settings, Engine], Ligacoes | None] = ligar) -> None:
     settings = get_settings()
     configurar_logs(settings.log_level)
     if settings.papel != "worker":

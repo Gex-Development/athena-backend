@@ -9,12 +9,13 @@ from alembic.config import Config
 from sqlalchemy import create_engine, text
 
 from athena import worker
+from athena.agentes.ligacoes import Ligacoes
 from athena.agentes.modelos import EntradaRecusada
 from athena.eventos.medicao import gravar_medicao
 from athena.eventos.registro import TipoEvento, listar
 from athena.fila import POSSE_SEGUNDOS, enfileirar, reivindicar
 from athena.ia.openrouter import ErroModelo, ErroZDR
-from athena.worker import Ligacoes, Oficina, processar
+from athena.worker import Oficina, processar
 from tests.fluxo_falso import TEXTO, entrada, mensagem
 from tests.portas_falsas import PortasFalsas
 

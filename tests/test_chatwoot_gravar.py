@@ -196,6 +196,28 @@ def test_nota_que_saiu_publica_nao_e_repetida(falso):
     assert notas(falso) == [NOTA, NOTA]
 
 
+def publicar_e_perder(falso):
+    normal = falso.escrever
+
+    def escrever(caminho, corpo):
+        feito = normal(caminho, corpo | ({"private": False} if "private" in corpo else {}))
+        if "private" in corpo:
+            raise httpx.ReadTimeout("x")
+        return feito
+
+    falso.escrever = escrever
+
+
+def test_nota_publica_com_a_resposta_perdida_tambem_para_na_hora(falso):
+    publicar_e_perder(falso)
+
+    with pytest.raises(TravaChatwoot, match="mensagem_publica"):
+        anotar(falso, 7, NOTA)
+    with pytest.raises(TravaChatwoot, match="mensagem_publica"):
+        anotar(falso, 7, OUTRA)
+    assert notas(falso) == [NOTA]
+
+
 def test_nota_achada_nao_depende_de_outra_leitura(falso):
     perder_resposta(falso, "messages", rele=False, mensagem_id=7, nota_privada=NOTA)
     durante(falso, f"{CONVERSA}/messages", labels=["humano"])

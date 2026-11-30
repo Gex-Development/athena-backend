@@ -3,8 +3,10 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from functools import partial
 
+import httpx
 from sqlalchemy import Connection, Engine
 
+from athena.config.settings import Settings
 from athena.ferramentas.chatwoot import estado, travas
 from athena.ferramentas.chatwoot.escrita import (
     ClienteEscrita,
@@ -51,8 +53,12 @@ class Gravacao:
         try:
             return pedir()
         except FalhaChatwoot:
-            with suppress(FalhaChatwoot, TravaChatwoot):
-                conferir(self._abrir()[0])
+            try:
+                with suppress(FalhaChatwoot):
+                    conferir(self._abrir()[0])
+            except TravaChatwoot as trava:
+                if trava.motivo == "mensagem_publica":
+                    raise
             raise
 
     def atributos(self) -> None:
@@ -156,3 +162,9 @@ def chatwoot_gravar(
         if nota and mensagem:
             gravacao.nota(nota, mensagem)
     return SaidaGravacao(gravados=gravacao.gravados, preservados_do_humano=gravacao.preservados)
+
+
+def gravar_com(
+    settings: Settings, engine: Engine, entrada: EntradaGravacao, http: httpx.Client | None = None
+) -> SaidaGravacao:
+    return chatwoot_gravar(entrada, ClienteEscrita(settings, http), engine)

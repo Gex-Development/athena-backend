@@ -7,12 +7,14 @@ import pytest
 from sqlalchemy import create_engine
 
 from athena import worker
+from athena.agentes.ligacoes import ligar
 from athena.config.settings import Settings
 from athena.worker import impedimento, main, servir
 from tests.test_worker import oficina
 from tests.test_worker_laco import ate
 
 LIGACOES = oficina(None).ligacoes
+CHATWOOT = {"chatwoot_api_url": "https://chat.exemplo.com", "chatwoot_conta": 1}
 SINAIS = (signal.SIGTERM, signal.SIGINT)
 
 
@@ -120,9 +122,40 @@ def test_worker_atende_so_as_caixas_de_atendimento_com_o_que_foi_ligado(sinais, 
     motor.dispose()
 
 
-def test_sem_portas_de_producao_o_worker_fica_parado():
-    assert worker.sem_ligacoes(config(), None) is None
-    assert main.__defaults__ == (worker.sem_ligacoes,)
+@pytest.mark.parametrize(
+    ("trocas", "aviso"),
+    [
+        ({"openrouter_api_key": " "}, "ATHENA_OPENROUTER_API_KEY"),
+        ({"openrouter_api_key": "chave"}, "sem_configuracao"),
+        ({"openrouter_api_key": "chave", **CHATWOOT, "chatwoot_api_token": None}, "sem_conf"),
+    ],
+)
+def test_sem_chave_da_ia_ou_sem_chatwoot_as_portas_nao_ligam(caplog, trocas, aviso):
+    assert main.__defaults__ == (ligar,)
+    assert ligar(config(**trocas), None) is None
+    assert aviso in caplog.text
+
+
+def test_portas_ligadas_avisam_o_que_esta_desligado_e_o_main_para_limpo(
+    sinais, monkeypatch, caplog
+):
+    async def trabalhar(alvo, parar):
+        alvos.append(alvo)
+        signal.raise_signal(signal.SIGTERM)
+        await asyncio.wait_for(parar.wait(), 5)
+
+    alvos, ajustes = [], config(openrouter_api_key="chave-inventada", **CHATWOOT)
+    monkeypatch.setattr(worker, "trabalhar", trabalhar)
+    monkeypatch.setattr(worker, "get_settings", lambda: ajustes)
+    monkeypatch.setattr(worker, "get_engine", lambda: None)
+
+    main()
+
+    [alvo] = alvos
+    assert alvo.ligacoes.versao_catalogo == "v3.4"
+    assert "Lake sem ligação" in caplog.text and "Escrita no Chatwoot desligada" in caplog.text
+    assert "chave-inventada" not in caplog.text + repr(alvo)
+    assert "token-inventado" not in caplog.text + repr(alvo)
 
 
 def test_worker_nao_sobe_com_papel_de_api(monkeypatch):

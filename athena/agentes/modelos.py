@@ -135,5 +135,9 @@ class GravacaoRecusada(Exception):
     pass
 
 
+class GravacaoIncerta(Exception):
+    pass
+
+
 class EntradaRecusada(Exception):
     pass
