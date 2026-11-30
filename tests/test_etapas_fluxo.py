@@ -2,20 +2,23 @@ import asyncio
 from functools import partial
 from types import SimpleNamespace
 
+import pytest
 from agno.workflow import Workflow
 
 from athena.agentes.etapas import Etapas
-from athena.agentes.modelos import PedidoDeTexto, Rascunho, SaidaOferta
+from athena.agentes.modelos import GravacaoRecusada, PedidoDeTexto, Rascunho, SaidaOferta
 from athena.agentes.passo import Execucao
 from athena.eventos.medicao import Medicao, Passo
 from athena.ferramentas import contratos
 from tests.fluxo_falso import TEXTO, entrada, fala, mensagem
 from tests.portas_falsas import PortasFalsas
 from tests.test_passo_fluxo import Trilha
-from tests.test_regras_fluxo import ACHADO, OFERTA, avaliacao, classe
+from tests.test_regras_fluxo import ACHADO, APROVADA, OFERTA, avaliacao, classe
 from tests.test_regras_fluxo import TEXTO as RASCUNHO
 
 TRECHO = contratos.TrechoConhecimento(titulo="Frete", texto="Prazo.", fonte="padroes.md")
+GRAVADA = contratos.SaidaGravacao(gravados=["nota_privada"])
+SEM_NOTA = contratos.SaidaGravacao(gravados=["ia_motivo"])
 
 
 def classificada(lida, **campos):
@@ -32,6 +35,7 @@ class ContextoFalso:
             Passo.CONHECIMENTO: contratos.SaidaConhecimento(trechos=[TRECHO]),
             Passo.OFERTA: SaidaOferta(oferta=OFERTA),
             Passo.REDACAO: RASCUNHO,
+            Passo.CHECAGEM: APROVADA,
         }
 
     def ler(self, passo, tipo):
@@ -145,3 +149,60 @@ def test_oferta_usa_as_recusas_e_conferencia_usa_canal_oferta_e_ficha():
     for texto, aprovada in casos.items():
         contexto.saidas[Passo.REDACAO] = Rascunho(texto=texto)
         assert rodar("checagem", contexto=contexto).aprovada == aprovada
+
+
+def test_decisao_grava_uma_nota_privada_com_os_atributos_lidos():
+    falsas, contexto = PortasFalsas(), ContextoFalso()
+
+    decisao = rodar("decisao", falsas, contexto)
+
+    assert (decisao.acao, decisao.motivo) == ("sugerida", "ok")
+    [gravacao] = falsas.pedidos["gravar"]
+    assert (gravacao.conversa_id, gravacao.mensagem_id) == (77, 900)
+    assert gravacao.nota_privada.endswith("Dear customer, we can help.")
+    lida = {"ia_motivo": "arrependimento", "ia_submotivo": None, "ia_confianca": "alta"}
+    risco = {"ia_celula": "retencao", "ia_prioridade": "P3", "ia_risco": 0.12, "ia_irritacao": 2}
+    assert gravacao.atributos == lida | risco | {"ia_versao": "v3.4"}
+    assert (gravacao.etiquetas, gravacao.celula) == ([], None)
+
+
+def test_motivo_e_irritacao_que_nao_sairam_vao_vazios():
+    falsas = PortasFalsas()
+    contexto = ContextoFalso(classificacao=classe("ruido", contratos.Confianca.A_CONFIRMAR))
+    contexto.saidas[Passo.RISCO] = avaliacao().model_copy(update={"irritacao": None})
+
+    assert rodar("decisao", falsas, contexto).motivo == "sem_confianca"
+    campos = falsas.pedidos["gravar"][0].atributos
+    assert campos["ia_confianca"] == "a_confirmar"
+    vazios = {chave for chave, valor in campos.items() if valor is None}
+    assert vazios == {"ia_motivo", "ia_submotivo", "ia_irritacao"}
+
+
+def test_nota_recusada_sai_de_novo_sem_texto_nem_atributos_e_vai_para_uma_pessoa():
+    falsas = PortasFalsas(gravar=[GravacaoRecusada(), GRAVADA])
+
+    decisao = rodar("decisao", falsas)
+
+    assert (decisao.acao, decisao.motivo) == ("devolvida_humano", "nota_recusada")
+    assert ["Dear customer" in nota for nota in falsas.notas] == [True, False]
+    cortada = falsas.pedidos["gravar"][1]
+    assert (cortada.conversa_id, cortada.mensagem_id, cortada.atributos) == (77, 900, {})
+
+
+@pytest.mark.parametrize(
+    "respostas", [[SEM_NOTA], [GravacaoRecusada(), SEM_NOTA], [GravacaoRecusada()] * 2]
+)
+def test_sem_nota_gravada_nao_ha_sugestao(respostas):
+    falsas = PortasFalsas(gravar=[*respostas])
+
+    decisao = rodar("decisao", falsas)
+
+    assert (decisao.acao, decisao.motivo) == ("devolvida_humano", "sem_nota")
+    assert len(falsas.notas) == len(respostas)
+
+
+@pytest.mark.parametrize("numero", [0, -1, 2**63, "900", True])
+def test_gravacao_so_aceita_numero_de_mensagem_que_cabe_no_banco(numero):
+    assert contratos.EntradaGravacao(conversa_id=77).mensagem_id is None
+    with pytest.raises(ValueError, match="mensagem_id"):
+        contratos.EntradaGravacao(conversa_id=77, mensagem_id=numero)

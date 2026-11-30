@@ -39,8 +39,9 @@ def avaliacao(motivo="arrependimento", medida=None):
 
 
 def caso(**campos):
-    base = {"classificacao": classe(), "pedido": ACHADO, "oferta": OFERTA}
-    return regras.Caso(**base | {"rascunho": TEXTO, "checagem": APROVADA} | campos)
+    base = {"classificacao": classe(), "pedido": ACHADO, "avaliacao": avaliacao()}
+    base |= {"oferta": OFERTA, "rascunho": TEXTO, "checagem": APROVADA}
+    return regras.Caso(**base | campos)
 
 
 @pytest.mark.parametrize(
