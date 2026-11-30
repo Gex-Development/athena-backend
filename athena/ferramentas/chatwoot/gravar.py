@@ -6,7 +6,12 @@ from functools import partial
 from sqlalchemy import Connection, Engine
 
 from athena.ferramentas.chatwoot import estado, travas
-from athena.ferramentas.chatwoot.escrita import ClienteEscrita, diferentes, resumo_da_nota
+from athena.ferramentas.chatwoot.escrita import (
+    ClienteEscrita,
+    NotaIncerta,
+    diferentes,
+    resumo_da_nota,
+)
 from athena.ferramentas.chatwoot.estado import Nota, UltimaGravacao
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.chatwoot.travas import Alvo, TravaChatwoot
@@ -103,8 +108,11 @@ class Gravacao:
 
     def _achar(self, alvo: Alvo, mensagem: int, sha256: str) -> bool:
         notas = estado.ler_notas(self.conexao, alvo.conversa)
-        outras = {nota.id for chave, nota in notas.items() if chave != mensagem}
-        achada = self.cliente.achar_nota(alvo, sha256, mensagem, outras, self.prazo)
+        outras = [nota for chave, nota in notas.items() if chave != mensagem]
+        ids = {nota.id for nota in outras}
+        achada = self.cliente.achar_nota(alvo, sha256, mensagem, ids, self.prazo)
+        if achada and Nota(sha256) in outras:
+            raise NotaIncerta
         if achada:
             self._guardar(mensagem, sha256, achada)
         return achada is not None

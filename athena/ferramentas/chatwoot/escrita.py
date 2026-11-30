@@ -14,6 +14,8 @@ from athena.ferramentas.contratos import Celula
 
 NOTA_PRIVADA = {"message_type": "outgoing", "private": True}
 MENSAGEM_DE_SAIDA = 1
+MAX_PAGINAS = 10
+PRAZO_DA_BUSCA = 10.0
 ROTAS_ESCRITA = (
     Rota("GET", "/conversations/{numero}"),
     Rota("GET", "/conversations/{numero}/messages"),
@@ -27,6 +29,11 @@ ROTAS_ESCRITA = (
 
 def _nada() -> None:
     pass
+
+
+class NotaIncerta(Exception):
+    def __init__(self) -> None:
+        super().__init__("não dá para saber se a nota desta mensagem já saiu")
 
 
 class ComId(DaApi):
@@ -125,14 +132,11 @@ class ClienteEscrita:
             raise TravaChatwoot("mensagem_publica")
         return ler(ComId, resposta).id
 
-    def achar_nota(
-        self, alvo: Alvo, resumo: str, mensagem: int, outras: Collection[int], prazo: Prazo
-    ) -> int | None:
-        travas.conferir_alvo(alvo, self._transporte.conta, self._caixas)
+    def _saidas(self, alvo: Alvo, mensagem: int, prazo: Prazo) -> list[Mensagem]:
         caminho = f"/conversations/{alvo.conversa}/messages"
         saidas: list[Mensagem] = []
         antes = None
-        while antes is None or antes > mensagem:
+        for _ in range(MAX_PAGINAS):
             params = {"before": antes} if antes else None
             dados = self._transporte.pedir("GET", caminho, prazo, params=params)
             pagina = ler_lista(Mensagem, dados)
@@ -141,6 +145,21 @@ class ClienteEscrita:
                 raise FalhaChatwoot("resposta_invalida")
             saidas += [m for m in pagina if m.tipo == MENSAGEM_DE_SAIDA and m.id > mensagem]
             antes = min((lida.id for lida in pagina), default=0)
+            if antes <= mensagem:
+                return saidas
+        raise NotaIncerta
+
+    def achar_nota(
+        self, alvo: Alvo, resumo: str, mensagem: int, outras: Collection[int | None], prazo: Prazo
+    ) -> int | None:
+        travas.conferir_alvo(alvo, self._transporte.conta, self._caixas)
+        busca = Prazo(min(PRAZO_DA_BUSCA, prazo.restante()))
+        try:
+            saidas = self._saidas(alvo, mensagem, busca)
+        except FalhaChatwoot:
+            if busca.restante() > 0:
+                raise
+            raise NotaIncerta from None
         iguais = [m for m in saidas if resumo_da_nota(m.texto or "") == resumo]
         livres = {m.id for m in iguais if m.privada} - {*outras}
         if not livres and not all(m.privada for m in iguais):
