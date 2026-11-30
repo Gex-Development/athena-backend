@@ -5,6 +5,7 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 - **Obrigatória:** fora do ambiente `local`, o serviço recusa subir sem ela.
 - **`ATHENA_AMBIENTE=producao` vem antes de tudo.** A imagem Docker já sobe assim. Em `local`, que é o padrão fora dela, nenhuma outra variável é conferida, a autorização do AgentOS fica desligada e o cookie de sessão sai sem `Secure`.
 - **Dono:** quem cria o valor e responde pela troca.
+- **Cofre:** as variáveis do Dokploy, separadas por serviço. Só existe o ambiente de produção.
 
 ## Serviço e banco
 
@@ -58,15 +59,17 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 
 ## Lake
 
+O container recebe um usuário do IAM só de leitura, pelas variáveis do Dokploy: o servidor fica fora da AWS e não existe role. `AWS_PROFILE` impede o serviço de subir fora do ambiente `local`. A região é `us-east-1`, e o workgroup já impõe o bucket de saída.
+
 Reservadas: por enquanto, só o comando de saúde consulta o lake. A busca de pedidos do worker ainda não tem consulta ao lake: todo pedido sai como não consultado e o caso vai para uma pessoa.
 
 | Variável | Função | Serviço | Obrigatória | Dono | Origem |
 |---|---|---|---|---|---|
 | `AWS_REGION` | Região do lake | reservada | Padrão `us-east-1` | Dados | AWS |
-| `AWS_ACCESS_KEY_ID` | Usuário só de leitura | reservada | Quando a credencial existir | Dados | AWS IAM |
-| `AWS_SECRET_ACCESS_KEY` | Usuário só de leitura | reservada | Quando a credencial existir | Dados | AWS IAM |
-| `ATHENA_WORKGROUP` | Workgroup das consultas | reservada | Quando a credencial existir | Dados | Amazon Athena |
-| `ATHENA_OUTPUT` | Bucket dos resultados | reservada | Quando a credencial existir | Dados | S3 |
+| `AWS_ACCESS_KEY_ID` | Usuário só de leitura | reservada | Para o comando de saúde | Dados | AWS IAM |
+| `AWS_SECRET_ACCESS_KEY` | Usuário só de leitura | reservada | Para o comando de saúde | Dados | AWS IAM |
+| `ATHENA_WORKGROUP` | Workgroup das consultas | reservada | Para o comando de saúde | Dados | Amazon Athena |
+| `ATHENA_OUTPUT` | Bucket dos resultados; dispensável, o workgroup impõe a saída | reservada | Não | Dados | S3 |
 | `ATHENA_LAKE_TETO_BYTES` | Teto de bytes lidos por consulta; passou, a consulta é cancelada | reservada | Padrão 5 GiB | Backend | Código |
 | `AWS_PROFILE` | Proibida fora do ambiente local | nenhum | Não | Dados | Máquina local |
 
@@ -80,6 +83,17 @@ Reservadas: por enquanto, só o comando de saúde consulta o lake. A busca de pe
 
 O modelo do redator não é variável: fica em `athena.configuracao`, na chave `redator`, criada pela migration. Com `ligado` em `false`, a nota sai sem texto sugerido.
 
-## Fora da V2
+## Embedder da base de conhecimento
 
-`APPWRITE_*`, `VAPID_*`, `TRACK17_API_KEY`, MySQL de pedidos, Postgres do Chatwoot e modelos de IA. Os modelos são configuração do painel. O `athena-front` não usa variável de ambiente.
+O embedder não tem variável própria. Quando a base for montada, ele usa `ATHENA_OPENROUTER_API_KEY`, com ZDR exigido por requisição. O modelo é escolhido na montagem da base de conhecimento e não é variável.
+
+## O que veio da V1 e da POC
+
+- **Ficaram:** `OPENROUTER_API_KEY`, `INTEGRATIONS_KEY` e `LOG_LEVEL`, com o prefixo `ATHENA_`; `AWS_REGION`, `ATHENA_OUTPUT` e `ATHENA_WORKGROUP`, com o mesmo nome.
+- **Mudaram de nome:** `ALLOWED_EMAIL_DOMAINS` virou `ATHENA_DOMINIOS_PERMITIDOS`, e `ALLOWED_ORIGINS` virou `ATHENA_ORIGENS_PERMITIDAS`.
+- **Saíram por decisão da task:** `APPWRITE_*`, `VAPID_*`, `TRACK17_API_KEY`, as conexões do MySQL de pedidos e as do Postgres do Chatwoot, incluindo `CHATWOOT_DSN` e `GEX_ATENDIMENTO_DSN`.
+- **Saiu de produção:** `AWS_PROFILE`.
+- **Sem equivalente na V2:** `PORT`, `NODE_ENV`, `ALLOWED_EMAILS`, `OPENROUTER_BASE_URL`, `OPENROUTER_DATA_COLLECTION`, `RATE_LIMIT_PER_MIN`, `MAX_HISTORY_MESSAGES` e as `LLM_*` e `GUARD_*` opcionais. O ZDR substitui `OPENROUTER_DATA_COLLECTION`.
+- **Modelos de IA:** `AI_MODEL`, `VISION_MODEL`, `TRANSCRIBE_MODEL`, `TITLE_MODEL` e `WRITER_MODEL` não existem como variável. O modelo do redator fica em `athena.configuracao`; os da extração e da classificação ainda ficam no código.
+
+O `athena-front` não usa variável de ambiente.
