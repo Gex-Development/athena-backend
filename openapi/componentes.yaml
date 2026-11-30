@@ -194,10 +194,11 @@ components:
     Indicadores:
       type: object
       description: Provisório. Fecha na subtask "Definir Indicadores e Linhas de Base".
-      required: [periodo, totais, porDia]
+      required: [periodo, totais, porDia, porPasso, conversasMaisCaras, conferenciaDoCusto]
       properties:
         periodo:
           type: object
+          required: [de, ate]
           properties: { de: { type: string, format: date }, ate: { type: string, format: date } }
         totais: { $ref: "#/components/schemas/IndicadoresDia" }
         porDia:
@@ -205,30 +206,51 @@ components:
           items:
             allOf:
               - { $ref: "#/components/schemas/IndicadoresDia" }
-              - type: object
-                properties:
-                  dia: { type: string, format: date }
-        porMotivo:
+              - { type: object, required: [dia], properties: { dia: { type: string, format: date } } }
+        porPasso:
           type: array
+          description: Percentis só das execuções sem falha.
           items:
             type: object
+            required: [passo, execucoes, falhas, p50Ms, p95Ms]
             properties:
-              motivo: { type: string }
-              conversas: { type: integer }
-              pctSemEdicao: { type: number }
-              modo: { $ref: "#/components/schemas/Modo" }
+              { passo: { type: string }, execucoes: { type: integer }, falhas: { type: integer },
+                p50Ms: { type: [number, "null"] }, p95Ms: { type: [number, "null"] } }
+        conversasMaisCaras:
+          type: array
+          description: Até 20 conversas, da mais cara para a mais barata.
+          items:
+            type: object
+            required: [conversaId, custoIaUsd]
+            properties: { conversaId: { type: integer }, custoIaUsd: { type: number } }
+        conferenciaDoCusto:
+          type: [array, "null"]
+          description: |
+            Custo do dia contra o OpenRouter, sem filtro de canal. Nulo se ilegível. Guarda os
+            últimos 92 dias; dia que falta não foi conferido.
+          items:
+            type: object
+            required: [dia, registradoUsd, openrouterUsd, chamadasSemCusto, bate, conferidoEm]
+            properties:
+              { dia: { type: string, format: date }, chamadasSemCusto: { type: integer },
+                registradoUsd: { type: number }, openrouterUsd: { type: number },
+                bate: { type: boolean, description: "Diferença de até 5% ou US$ 0,05" },
+                conferidoEm: { type: string, format: date-time } }
 
     IndicadoresDia:
       type: object
+      required: [conversas, conversasSemCanal, barradasFlood, devolvidasHumano, falhas,
+                 pctConfiancaAlta, latenciaP95Seg, custoIaUsd, chamadasSemCusto]
       properties:
         conversas: { type: integer }
+        conversasSemCanal: { type: integer, description: Recebidas sem canal em nenhum evento }
         barradasFlood: { type: integer }
-        pctResolvidoSoIa: { type: number, description: "Meta do épico: 0,30" }
-        pctSugestaoSemEdicao: { type: number }
-        pctPedidoEncontrado: { type: number, description: "Linha de base 18–23/11: 0,519" }
-        pctConfiancaAlta: { type: number }
-        latenciaP95Seg: { type: number }
+        pctConfiancaAlta: { type: [number, "null"], description: Nulo sem classificação no período }
+        latenciaP95Seg: { type: [number, "null"], description: Da mensagem ao primeiro desfecho }
         custoIaUsd: { type: number }
+        devolvidasHumano: { type: integer }
+        falhas: { type: integer }
+        chamadasSemCusto: { type: integer, description: Chamadas de IA sem custo informado }
 
     ItemFila:
       type: object

@@ -32,8 +32,13 @@ indicadores:
     tags: [Command Center]
     summary: Indicadores do agente no período
     x-estabilidade: provisorio
+    x-implementada: true
     x-papel: admin
-    description: Provisório até a subtask "Definir Indicadores e Linhas de Base" fechar a lista.
+    description: |
+      Provisório até a subtask "Definir Indicadores e Linhas de Base" fechar a lista. Por enquanto
+      vêm só os números que a trilha de eventos mede. Dias em UTC, até 92 por consulta. Com `canal`,
+      entram só as conversas com evento daquele canal em qualquer dia; as recebidas sem canal
+      conhecido ficam em `conversasSemCanal`, contadas só sem o filtro.
     parameters:
       - { name: de, in: query, required: true, schema: { type: string, format: date } }
       - { name: ate, in: query, required: true, schema: { type: string, format: date } }

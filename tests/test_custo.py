@@ -271,17 +271,17 @@ def test_conferencia_le_e_grava_pela_conexao_que_segura_a_trava(banco, dia):
 
 
 @precisa_banco
-def test_conferencia_guarda_31_dias_e_lista_o_periodo_em_ordem(banco, dia):
+def test_conferencia_guarda_92_dias_e_lista_o_periodo_em_ordem(banco, dia):
     hoje = dia.date()
     custo.conferir_fatura(banco, CONFIG, lambda _: 0.0)
     modelo = custo.listar_conferencias(banco)[hoje]
-    antigas = {hoje - timedelta(days=n): modelo for n in range(1, 41)}
+    antigas = {hoje - timedelta(days=n): modelo for n in range(1, 101)}
     guardar = custo.Conferencias(dias=antigas)
     gravar_configuracao(banco, custo.CHAVE_FATURA, guardar, "rotina")
 
     custo.conferir_fatura(banco, CONFIG, lambda _: 0.0)
 
-    esperados = [hoje - timedelta(days=n) for n in range(30, -1, -1)]
+    esperados = [hoje - timedelta(days=n) for n in range(91, -1, -1)]
     assert list(custo.listar_conferencias(banco)) == esperados
     assert list(custo.listar_conferencias(banco, esperados[-3], esperados[-2])) == esperados[-3:-1]
 
