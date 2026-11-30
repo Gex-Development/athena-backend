@@ -1,8 +1,10 @@
 import logging
 import smtplib
+from email.message import EmailMessage
 
 import pytest
 
+from athena import correio
 from athena.api import magic_link
 from athena.config.settings import Settings
 
@@ -34,8 +36,8 @@ class SmtpSslFalso(SmtpFalso, smtplib.SMTP_SSL):
 
 @pytest.fixture
 def smtp(monkeypatch):
-    monkeypatch.setattr(magic_link.smtplib, "SMTP", SmtpFalso)
-    monkeypatch.setattr(magic_link.smtplib, "SMTP_SSL", SmtpSslFalso)
+    monkeypatch.setattr(correio.smtplib, "SMTP", SmtpFalso)
+    monkeypatch.setattr(correio.smtplib, "SMTP_SSL", SmtpSslFalso)
 
 
 def configuracao(porta: int) -> Settings:
@@ -69,7 +71,7 @@ def test_falha_no_envio_vira_log_sem_derrubar(monkeypatch, caplog):
     def recusar(*_, **__):
         raise TimeoutError("timed out")
 
-    monkeypatch.setattr(magic_link.smtplib, "SMTP_SSL", recusar)
+    monkeypatch.setattr(correio.smtplib, "SMTP_SSL", recusar)
 
     magic_link.enviar_email(configuracao(465), "ana@gexcorp.com.br", "https://link")
 
@@ -101,6 +103,36 @@ def test_falha_no_starttls_nao_faz_login(smtp, monkeypatch, caplog):
     assert "login" not in passos
     assert "enviar" not in passos
     assert "(SMTPNotSupportedError)" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("falha", "devolvido"),
+    [
+        (None, None),
+        (smtplib.SMTPAuthenticationError(535, b"senha-inventada"), "SMTPAuthenticationError"),
+        (ConnectionResetError("ana@exemplo.com"), "ConnectionResetError"),
+    ],
+)
+def test_entregar_devolve_so_o_nome_do_erro(smtp, monkeypatch, falha, devolvido):
+    def entrar(*_):
+        if falha:
+            raise falha
+
+    monkeypatch.setattr(SmtpFalso, "login", entrar)
+
+    assert correio.entregar(configuracao(587), EmailMessage()) == devolvido
+
+
+@pytest.mark.parametrize(
+    "queda", [smtplib.SMTPResponseException(421, b"tchau"), ConnectionResetError("x")]
+)
+def test_erro_so_ao_encerrar_nao_desfaz_a_mensagem_aceita(smtp, monkeypatch, queda):
+    def cair(*_):
+        raise queda
+
+    monkeypatch.setattr(SmtpFalso, "__exit__", cair)
+
+    assert correio.entregar(configuracao(587), EmailMessage()) is None
 
 
 def test_nivel_de_log_em_minusculas_ou_invalido_nao_derruba():
