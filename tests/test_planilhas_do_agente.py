@@ -7,14 +7,18 @@ from athena.config.settings import Settings
 from athena.ferramentas.planilhas import listar
 from tests.planilhas_falsas import CAMPOS, AbaFalsa, Planilhas
 
-NOMES = ["planilha_listar", "planilha_buscar", "planilha_produto", "planilha_ler"]
-ARGUMENTOS = {"planilha_buscar": {"termos": "A"}, "planilha_produto": {"produto": "A"}}
+NOMES = ["planilha_listar", "planilha_buscar", "planilha_produto", "produto_ficha", "planilha_ler"]
+ARGUMENTOS = {
+    "planilha_buscar": {"termos": "A"},
+    "planilha_produto": {"produto": "A"},
+    "produto_ficha": {"produto": "A"},
+}
 
 
 def das_planilhas(base, **campos):
     settings = Settings(database_url="postgresql://u:s@h/db", **campos)
     funcoes = funcoes_do_atendimento(settings, base.engine, planilhas=base.google.http)
-    return {f.name: f for f in funcoes if f.name.startswith("planilha_")}
+    return {f.name: f for f in funcoes if f.name in NOMES}
 
 
 @pytest.fixture
@@ -24,7 +28,7 @@ def base():
     return base
 
 
-def test_o_agente_usa_as_quatro_ferramentas_das_planilhas(base):
+def test_o_agente_usa_as_cinco_ferramentas_das_planilhas(base):
     funcoes = das_planilhas(base, **CAMPOS)
 
     saidas = {
@@ -35,6 +39,7 @@ def test_o_agente_usa_as_quatro_ferramentas_das_planilhas(base):
     assert saidas["planilha_listar"]["abas"] == 1
     assert saidas["planilha_buscar"]["total"] == 1
     assert saidas["planilha_produto"]["fulfillments"][0]["nome"] == "B"
+    assert saidas["produto_ficha"]["encontrada"] is False
     assert saidas["planilha_ler"]["rowCount"] == 1
 
 
