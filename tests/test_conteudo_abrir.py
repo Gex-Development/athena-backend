@@ -62,6 +62,9 @@ def test_abre_pdf_pelas_paginas_e_pela_busca():
         ("https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUv/edit", "do Drive não abre"),
         ("https://drive.google.com/open?id=1AbCdEfGhIjKlMnOpQrStUv", "do Drive não abre"),
         ("1AbCdEfGhIjKlMnOpQrStUvWxYz", "do Drive não abre"),
+        ("https://drive.google.com/drive/my-drive", "Não reconheci o arquivo"),
+        ("https://drive.google.com/a/gex.com/file/d/1AbCdEfGhIjKlM/view", "Não reconheci"),
+        ("https://drive.google.com/uc?export=download", "Não reconheci o arquivo"),
         ("https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUv", "é uma pasta"),
     ],
 )
@@ -149,7 +152,8 @@ def test_documento_do_drive_traz_texto_aviso_e_o_link_de_verdade():
         (DriveRecusado("O arquivo está na lixeira do Drive."), "lixeira"),
         (ErroGoogle(404, "notFound"), "Arquivo não encontrado"),
         (ErroGoogle(403, "insufficientPermissions"), "Falta a permissão"),
-        (ErroGoogle(0, "desconectada"), "não está conectada"),
+        (ErroGoogle(0, "desconectada"), "conta do Google não está conectada"),
+        (ErroGoogle(0, "ilegivel"), "conta do Google não está conectada"),
     ],
 )
 def test_falha_do_drive_volta_com_mensagem_clara(falha, mensagem):
