@@ -24,14 +24,18 @@ NOTA = f"Filtro obrigatório: {FILTRO}. {COBERTURA}"
 HORARIOS = (
     "Datas e horas em UTC. Para Brasília, use dt_transacao_utc AT TIME ZONE 'America/Sao_Paulo'."
 )
+VAZIO = (
+    "Nenhuma linha com esse filtro. Isso não prova que não existe: confira o código, o período e "
+    "se algum valor do filtro pode ser nulo."
+)
 DESCRICAO_DE_CONSULTAR = (
     "Executa UMA consulta SQL de leitura que você escreve, no dialeto do Amazon Athena (Trino): um "
     f"SELECT ou WITH só na {esquema.NOME_COMPLETO}. Obrigatório: {FILTRO}; sem ele a consulta é "
     "recusada. Filtre também cd_gateway quando souber a plataforma. Antes, confirme os nomes com "
     "banco_colunas. Agregação, agrupamento, janela e OFFSET só com o código exato do cliente ou do "
     "pedido. Colunas de custo, lucro e segredo não existem para a consulta. Devolve { columns, "
-    "rows (listas de valores em texto), rowCount, truncated }. Recusa volta com o motivo: corrija "
-    "e tente de novo."
+    "rows (listas de valores em texto), rowCount, limite, truncated }. Recusa volta com o motivo: "
+    "corrija e tente de novo."
 )
 
 
@@ -75,7 +79,8 @@ def banco_consultar(argumentos: Mapping[str, Any], lake: ExecutorAthena) -> dict
             "cd_gateway. Se repetir, avise o analista e não invente o resultado."
         ) from None
     saida = montar(consulta.colunas, lidas, consulta.limite)
-    return saida | {"horarios": HORARIOS}
+    nota = {} if lidas else {"nota": VAZIO}
+    return saida | nota | {"limite": consulta.limite, "horarios": HORARIOS}
 
 
 def montar(colunas: Sequence[str], lidas: Sequence[Linha], limite: int) -> dict[str, Any]:

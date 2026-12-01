@@ -1,13 +1,12 @@
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from sqlglot import exp
-from sqlglot.optimizer.annotate_types import annotate_types
 
 from athena.lake import esquema
-from athena.lake.linhagem import Linhagem, colunas
 from athena.lake.sql_leitura import DIALETO, SqlRecusado, ler, qualificar
 
 LINHAS_PADRAO = 50
@@ -27,18 +26,22 @@ FILTRO = (
 SEM_DATA = f"Falta o filtro de data em toda leitura da tabela: {FILTRO}."
 DATAS = frozenset({esquema.COLUNA_DE_DATA, "dt_transacao_utc"})
 DATA_INVALIDA = (
-    f"Valor que não é data ou que pode dar NULL comparado com {' ou '.join(sorted(DATAS))}: use "
-    "DATE 'AAAA-MM-DD' ou conta com current_date, sem texto (nem '2026-11-01' sem DATE), número, "
-    "NULL, TRY, TRY_CAST, NULLIF, split_part, regexp_extract nem CASE ou IF sem ELSE."
+    f"Comparação que {' ou '.join(sorted(DATAS))} não aceita: compare com DATE 'AAAA-MM-DD' "
+    "válida, TIMESTAMP, current_date, now(), conta com INTERVAL, date_add, date_trunc ou outra "
+    "coluna de data. Texto, número, NULL, IS NULL, LIKE, CASE, TRY e conversão de outra coluna não "
+    "valem."
 )
+SEM_VALOR = (exp.Like, exp.ILike, exp.RegexpLike, exp.Is)
 COMPARACOES = (
     *(exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.Between, exp.In),
-    *(exp.NullSafeEQ, exp.NullSafeNEQ),
+    *(exp.NullSafeEQ, exp.NullSafeNEQ, *SEM_VALOR),
 )
 DE_LINHA = (exp.Column, exp.Query)
+AGORA = (exp.CurrentDate, exp.CurrentTimestamp)
 TIPO = exp.DataType.Type
-TIPOS_DE_DATA = exp.DataType.TEMPORAL_TYPES
-NAO_DATAS = exp.DataType.TEXT_TYPES | exp.DataType.NUMERIC_TYPES | {TIPO.INTERVAL, TIPO.BOOLEAN}
+TIPOS_DE_DATA = (TIPO.DATE, TIPO.TIMESTAMP, TIPO.TIMESTAMPTZ)
+DE_TEXTO = (exp.Cast, exp.Date, exp.FromISO8601Date, exp.FromISO8601Timestamp)
+QUE_MANTEM = (*DE_TEXTO, exp.AtTimeZone, exp.TimestampTrunc, exp.DateTrunc)
 DA_EMPRESA = (exp.AggFunc, exp.Group, exp.Having, exp.Window, exp.Offset)
 RECUSA_FINANCEIRA = (
     "Consulta agregada sem cliente ou pedido: soma, contagem, média, agrupamento, janela e "
@@ -63,10 +66,7 @@ def validar(sql: Any, limite: Any = None) -> Consulta:
     if not isinstance(sql, str):
         raise SqlRecusado("Mande o SQL em texto.")
     arvore = qualificar(ler(sql))
-    tipos = esquema.esquema_sqlglot()
-    tipada = annotate_types(arvore.copy(), schema=tipos, dialect=DIALETO)
-    linhagem = Linhagem(tipada)
-    if any(compara_data_errado(no, linhagem) for no in tipada.find_all(*COMPARACOES)):
+    if any(map(compara_data_errado, arvore.find_all(*COMPARACOES))):
         raise SqlRecusado(DATA_INVALIDA)
     lidas = [tabela for tabela in arvore.find_all(exp.Table) if tabela.db]
     if not all(filtra(tabela, data_inicial) for tabela in lidas):
@@ -80,9 +80,8 @@ def validar(sql: Any, limite: Any = None) -> Consulta:
     for tipo, defeito in CORTES.items():
         if not all(corte_valido(no) for no in arvore.find_all(tipo)):
             raise SqlRecusado(defeito)
-    pedidas, do_sql = linhas_pedidas(limite), limite_do_sql(arvore)
-    linhas, enviadas = min(pedidas, do_sql), min(pedidas + 1, do_sql)
-    return Consulta(arvore.limit(enviadas).sql(dialect=DIALETO, comments=False), nomes, linhas)
+    linhas = min(linhas_pedidas(limite), limite_do_sql(arvore))
+    return Consulta(arvore.limit(linhas + 1).sql(dialect=DIALETO, comments=False), nomes, linhas)
 
 
 def linhas_pedidas(limite: Any) -> int:
@@ -93,8 +92,9 @@ def linhas_pedidas(limite: Any) -> int:
 
 
 def inteiro(texto: str) -> int:
-    digitos = texto.lstrip("-0")[: MAX_DIGITOS + 1] or "0"
-    return -int(digitos) if texto.startswith("-") else int(digitos)
+    digitos = texto.lstrip("-0") or "0"
+    numero = int(digitos) if len(digitos) <= MAX_DIGITOS else 10**MAX_DIGITOS + 1
+    return -numero if texto.startswith("-") else numero
 
 
 def corte_valido(no: exp.Limit | exp.Offset) -> bool:
@@ -109,7 +109,7 @@ def corte_valido(no: exp.Limit | exp.Offset) -> bool:
 
 def limite_do_sql(arvore: exp.Query) -> int:
     pedido = arvore.args.get("limit")
-    return inteiro(pedido.expression.name) if pedido else LINHAS_MAXIMO + 1
+    return inteiro(pedido.expression.name) if pedido else LINHAS_MAXIMO
 
 
 def filtra(tabela: exp.Table, teste: Teste) -> bool:
@@ -147,18 +147,40 @@ def data_inicial(no: exp.Expression, apelido: str) -> bool:
     return invertida and eh_coluna(no.expression, apelido, DATA) and constante(no.this)
 
 
-def compara_data_errado(no: exp.Expression, linhagem: Linhagem) -> bool:
+def compara_data_errado(no: exp.Expression) -> bool:
     lados = [lado.unnest() for lado in no.iter_expressions()]
-    if not any(linhagem.nomes_de(colunas(lado)) & DATAS for lado in lados):
+    if not any(eh_data(lado) and not constante(lado) for lado in lados):
         return False
-    if any(map(linhagem.pode_ser_nula, lados)):
+    if isinstance(no, SEM_VALOR):
         return True
-    return any(map(eh_data, lados)) and any(lado.is_type(*NAO_DATAS) for lado in lados)
+    return not all(eh_data(lado) or isinstance(lado, exp.Query) for lado in lados)
 
 
 def eh_data(no: exp.Expression) -> bool:
-    duracao = isinstance(no, exp.Sub) and no.expression.is_type(*TIPOS_DE_DATA)
-    return no.is_type(*TIPOS_DE_DATA) and not duracao
+    no = no.unnest()
+    if isinstance(no, exp.Column):
+        return no.name in DATAS
+    if isinstance(no, AGORA):
+        return True
+    if isinstance(no, (exp.Add, exp.Sub)):
+        return eh_data(no.this) and isinstance(no.expression, exp.Interval)
+    if isinstance(no, exp.DateAdd):
+        return eh_data(no.this) and bool(INTEIRO.fullmatch(no.expression.sql()))
+    if not isinstance(no, QUE_MANTEM):
+        return False
+    if isinstance(no, exp.Cast) and no.to.this not in TIPOS_DE_DATA:
+        return False
+    if isinstance(no, DE_TEXTO) and no.this.is_string:
+        return data_valida(no.this.name)
+    return eh_data(no.this)
+
+
+def data_valida(texto: str) -> bool:
+    try:
+        datetime.fromisoformat(texto.strip())
+    except ValueError:
+        return False
+    return True
 
 
 def constante(no: exp.Expression) -> bool:

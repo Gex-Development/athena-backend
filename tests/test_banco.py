@@ -2,11 +2,11 @@ import json
 
 import pytest
 
-from athena.ferramentas.banco import HORARIOS, ferramentas_do_banco
+from athena.ferramentas.banco import HORARIOS, VAZIO, ferramentas_do_banco
 from athena.ferramentas.registro import rodar
 from athena.lake import esquema
 from athena.lake.executor import ExecutorAthena
-from athena.lake.travas import RECUSA_FINANCEIRA, SEM_DATA
+from athena.lake.travas import DATA_INVALIDA, RECUSA_FINANCEIRA, SEM_DATA
 from tests.athena_falso import TEXTO, AthenaFalso, erro_aws, execucao, pagina
 
 TETO = 1000
@@ -61,6 +61,7 @@ def test_consulta_devolve_as_linhas_em_texto():
         "columns": ["id_transacao", "nm_produto"],
         "rows": [["A1", None], ["A2", "Produto"]],
         "rowCount": 2,
+        "limite": 50,
         "truncated": False,
         "horarios": HORARIOS,
     }
@@ -72,6 +73,7 @@ def test_consulta_sem_achado():
     saida = usar("banco_consultar", com_linhas(), sql=SQL)
 
     assert (saida["columns"], saida["rows"]) == (["id_transacao", "nm_produto"], [])
+    assert (saida["truncated"], saida["nota"]) == (False, VAZIO)
 
 
 def test_teto_de_linhas_sai_com_aviso():
@@ -79,6 +81,17 @@ def test_teto_de_linhas_sai_com_aviso():
 
     assert (saida["rowCount"], saida["truncated"]) == (2, True)
     assert "Há mais de 2 linhas" in saida["nota"]
+
+
+@pytest.mark.parametrize(("linhas", "cortou"), [(2, False), (3, True)])
+def test_limit_do_sql_que_corta_sai_com_aviso(linhas, cortou):
+    falso = com_linhas(*[("1", "x")] * linhas)
+
+    saida = usar("banco_consultar", falso, sql=f"{SQL} LIMIT 2")
+
+    assert falso.pedidos[0]["QueryString"].endswith("LIMIT 3")
+    assert (saida["limite"], saida["rowCount"], saida["truncated"]) == (2, 2, cortou)
+    assert ("Há mais de 2 linhas" in saida.get("nota", "")) == cortou
 
 
 def test_teto_de_tamanho_sai_com_aviso():
@@ -97,6 +110,7 @@ def test_teto_de_tamanho_sai_com_aviso():
         (SQL.replace("nm_produto", "vl_comissao_afiliado_usd"), "Coluna inexistente"),
         (SQL.replace("nm_produto", "token"), "Coluna inexistente"),
         (SQL.replace("fct_transacoes", "gex_db_prod_gold.x"), "Só existe gex_db_prod_silver"),
+        (f"{SQL} AND dt_dia IS NULL", DATA_INVALIDA),
         ("DROP TABLE fct_transacoes", "Mande um SELECT"),
         (None, "Mande o SQL em texto"),
     ],

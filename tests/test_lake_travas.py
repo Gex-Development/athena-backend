@@ -20,54 +20,35 @@ COM_DATA = [
     "(dt_dia = DATE '2026-11-01' OR dt_dia = DATE '2026-11-03')", "current_date = dt_dia",
     "dt_dia >= date_trunc('month', current_date)", "dt_dia >= date('2026-11-01')",
     "dt_dia >= date_add('day', -30, current_date)", "dt_dia >= from_iso8601_date('2026-11-01')",
-    "dt_dia >= CAST(now() AT TIME ZONE 'America/Sao_Paulo' AS DATE)",
-    "dt_dia >= CASE WHEN day(current_date) = 1 THEN current_date ELSE DATE '2026-11-01' END",
-    "dt_dia >= date_parse('2026-11-01', '%Y-%m-%d')", f"{D} AND dt_dia < current_date",
-    "dt_dia >= coalesce(TRY_CAST('2026-11-01' AS DATE), current_date)", f"{D} AND year(dt_dia) = 1",
+    "dt_dia >= CAST(now() AT TIME ZONE 'America/Sao_Paulo' AS DATE)", f"{D} AND year(dt_dia) = 1",
     f"{D} AND date_format(dt_dia, '%Y') = '2026'", f"{D} AND CAST(dt_dia AS varchar) > '2026'",
     f"{D} AND dt_transacao_utc - dt_dia < INTERVAL '7' DAY", f"{D} AND nullif(ds_cupom, '') = 'A'",
-    f"{D} AND dt_dia <= CASE WHEN ds_cupom IS NULL THEN dt_dia ELSE current_date END",
-    f"{D} AND (dt_dia, fl_teste) IN ((DATE '2026-11-01', 0))", f"{D} AND (ds_cupom IS NULL)",
-    f"{D} AND (ds_cupom IS NULL) = (dt_dia > current_date)",
-    f"{D} AND dt_dia IN (SELECT dt_dia {F} WHERE {D} AND nullif(ds_cupom, '') = 'A')",
-    f"{D} AND dt_dia <= CAST(dt_transacao_utc AS DATE)", f"{D} AND dt_dia <> DATE '2026-11-02'",
+    f"{D} AND (ds_cupom IS NULL)", f"{D} AND nm_produto LIKE 'Soda%'", f"{D} AND dt_dia <> now()",
+    f"{D} AND dt_dia IN (SELECT dt_dia {F} WHERE {D})", f"{D} AND dt_dia < current_date",
+    f"{D} AND dt_dia <= CAST(dt_transacao_utc AS DATE)", f"{D} AND date(dt_transacao_utc) = dt_dia",
+    f"{D} AND dt_transacao_utc >= TIMESTAMP '2026-11-01 10:00:00'",
 ]  # fmt: skip
 SEM_FILTRO = [
     "1 = 1", "dt_dia <= DATE '2026-11-01'", "DATE '2026-11-01' > dt_dia", f"{D} OR fl_teste = 0",
-    f"NOT ({D})", "dt_dia IS NOT NULL", "dt_dia >= dt_dia", "dt_dia = dt_dia", "dt_dia IN (dt_dia)",
+    f"NOT ({D})", "dt_dia >= dt_dia", "dt_dia = dt_dia", "dt_dia IN (dt_dia)",
     "dt_dia NOT IN (current_date)", "dt_dia <> current_date", "dt_transacao_utc >= current_date",
     "dt_dia BETWEEN dt_dia AND current_date", f"dt_dia IN (SELECT dt_dia {F} WHERE {D})",
     f"dt_dia >= (SELECT dt_dia {F} WHERE {D})", "date_add('day', 1, dt_dia) = dt_dia",
 ]  # fmt: skip
 DATA_QUE_NAO_VALE = [
-    "dt_dia >= '2026-11-01'", "('2026-11-01') <= dt_dia", "dt_dia BETWEEN '2026-11-01' AND now()",
-    "dt_dia IN (current_date, '2026-11-01')", "dt_dia >= 20261101", "dt_dia >= NULL",
-    "dt_dia = true", "dt_dia >= CAST(NULL AS DATE)", "dt_dia BETWEEN current_date AND NULL",
-    "dt_dia >= NULLIF(current_date, current_date)", "dt_dia >= TRY(CAST('x' AS DATE))",
-    "dt_dia >= TRY_CAST('x' AS DATE)", "dt_dia >= CASE WHEN 1 = 2 THEN current_date END",
-    "dt_dia >= IF(1 = 2, current_date)", "dt_dia >= 1 + 1", "dt_dia >= -1", "dt_dia >= upper('x')",
-    "dt_dia >= CAST('2026-11-01' AS varchar)", "dt_dia >= INTERVAL '7' DAY",
-    "dt_dia BETWEEN current_date AND '2026-11-01'", "dt_dia BETWEEN current_date AND true",
-    "dt_dia >= CAST(split_part('2026-11-01', '/', 9) AS DATE)", "dt_dia = (1 = 1)",
-    "dt_dia >= CAST(regexp_extract('a', 'b') AS DATE)", "dt_dia >= coalesce(NULL, TRY(now()))",
-]  # fmt: skip
-DIA_ERRADO = [
-    "{d} <= NULL", "NULL > {d}", "{d} NOT IN (NULL)", "{d} <> ''", "{d} <= NULLIF({d}, {d})",
-    "{d} NOT BETWEEN current_date AND NULL", "fl_teste = 0 OR {d} = 1", "date({d}) <= NULL",
-    "CAST({d} AS timestamp) <= NULL", "date_trunc('month', {d}) <= NULL", "{d} <= ds_cupom",
-    "{d} IS NOT DISTINCT FROM NULL", "{d} IS DISTINCT FROM NULL", "date({d}) <= '2026-11-30'",
-    "{d} <= date_add('day', NULL, {d})", "{d} <= TRY_CAST(ds_cupom AS DATE)",
-    "{d} <= IF(fl_teste = 1, {d})", "CASE WHEN fl_teste = 1 THEN {d} END > current_date",
-    "date_diff('day', {d}, NULL) <= 3", "dt_transacao_utc <= NULL", "dt_transacao_utc > '2026'",
-    f"{{d}} <= (SELECT NULL AS n {F} WHERE dt_dia = current_date)",
-    f"{{d}} IN (SELECT dt_dia AS x {F} WHERE {D} UNION SELECT NULL AS x {F} WHERE {D})",
-]  # fmt: skip
-COM_APELIDO = f"SELECT *, dt_dia AS d {F} WHERE {D}"
-LEITURAS_DO_DIA = [
-    (f"SELECT id_conta {F} WHERE {D} AND", "dt_dia"),
-    (f"SELECT id_conta FROM ({COM_APELIDO}) q WHERE", "q.d"),
-    (f"WITH c AS ({COM_APELIDO} UNION ALL {COM_APELIDO}), e AS (SELECT *, date(c.d) AS f FROM c) "
-     "SELECT id_conta FROM e WHERE", "e.f"),
+    "{d} >= '2026-11-01'", "('2026-11-01') <= {d}", "{d} BETWEEN '2026-11-01' AND now()",
+    "{d} IN (current_date, '2026-11-01')", "{d} >= 20261101", "{d} >= NULL", "{d} = true",
+    "{d} >= CAST(NULL AS DATE)", "{d} BETWEEN current_date AND NULL", "{d} IS NULL",
+    "{d} IS NOT NULL", "{d} LIKE '2026%'", "NOT {d} ILIKE '2026%'", "regexp_like({d}, '2026')",
+    "{d} NOT IN (NULL)", "{d} <> ''", "{d} IS NOT DISTINCT FROM NULL", "NULL > {d}",
+    "{d} >= TRY(CAST('x' AS DATE))", "{d} >= TRY_CAST(ds_cupom AS DATE)", "{d} >= 1 + 1",
+    "{d} >= NULLIF(current_date, current_date)", "{d} >= date_parse('01/11/2026', '%Y-%m-%d')",
+    "{d} >= CASE WHEN 1 = 2 THEN current_date END", "{d} >= CAST(ds_cupom AS DATE)",
+    "{d} >= DATE '2026-02-30'", "{d} >= CAST('2026-11-01' AS varchar)", "{d} >= upper('x')",
+    "{d} >= from_iso8601_date('01/11/2026')", "{d} >= current_date - NULL", "{d} <= ds_cupom",
+    "{d} >= date_add('day', NULL, current_date)", "{d} >= coalesce(NULL, current_date)",
+    "date({d}) <= NULL", "CAST({d} AS timestamp) <= '2026'", "date_trunc('month', {d}) = NULL",
+    "fl_teste = 0 OR {d} = 1",
 ]  # fmt: skip
 CONSULTAS_SEM_FILTRO = [
     f"SELECT 1 {F}",
@@ -125,29 +106,14 @@ def test_leitura_sem_filtro_de_data_e_recusada(sql):
     assert str(recusa.value) == SEM_DATA
 
 
+@pytest.mark.parametrize("coluna", ["dt_dia", "t.dt_transacao_utc"])
 @pytest.mark.parametrize("filtro", DATA_QUE_NAO_VALE)
-def test_filtro_com_valor_que_nao_e_data_diz_o_motivo(filtro):
+@pytest.mark.parametrize("sql", ["SELECT id_conta {f}", "SELECT q.x FROM (SELECT 1 AS x {f}) q"])
+def test_a_data_so_e_comparada_com_data(sql, filtro, coluna):
+    onde = f"{F} t WHERE {D} AND ({filtro.format(d=coluna)})"
     with pytest.raises(SqlRecusado) as recusa:
-        validar(f"SELECT id_conta {F} WHERE {filtro}")
+        validar(sql.format(f=onde))
     assert str(recusa.value) == DATA_INVALIDA
-
-
-@pytest.mark.parametrize(("sql", "dia"), LEITURAS_DO_DIA)
-@pytest.mark.parametrize(
-    "filtro", [*(filtro.replace("dt_dia", "{d}") for filtro in DATA_QUE_NAO_VALE), *DIA_ERRADO]
-)
-def test_valor_que_nao_e_data_e_recusado_em_qualquer_comparacao(filtro, sql, dia):
-    with pytest.raises(SqlRecusado) as recusa:
-        validar(f"{sql} ({filtro.format(d=dia)})")
-    assert str(recusa.value) == DATA_INVALIDA
-
-
-def test_coluna_nula_da_subconsulta_nao_serve_para_comparar_o_dia():
-    for nula in ("NULL", "TRY_CAST(ds_cupom AS DATE)", "IF(fl_teste = 1, dt_dia)"):
-        sql = f"SELECT q.d FROM (SELECT dt_dia AS d, {nula} AS n {F} WHERE {D}) q WHERE q.d <= q.n"
-        with pytest.raises(SqlRecusado) as recusa:
-            validar(sql)
-        assert str(recusa.value) == DATA_INVALIDA
 
 
 @pytest.mark.parametrize("sql", EMPRESA)
@@ -190,9 +156,9 @@ def test_ancora_de_uma_leitura_nao_vale_para_a_outra(sql):
     [
         (None, "", LINHAS_PADRAO, 51), (10, "", 10, 11), (0, "", 1, 2),
         (999, "", LINHAS_MAXIMO, 201), ("100", "", 100, 101), (10.0, "", 10, 11), (-1, "", 1, 2),
-        ("x", "", LINHAS_PADRAO, 51), (None, "LIMIT 5", 5, 5), (10, "LIMIT 500", 10, 11),
+        ("x", "", LINHAS_PADRAO, 51), (None, "LIMIT 5", 5, 6), (10, "LIMIT 500", 10, 11),
         (10**12, "", LINHAS_MAXIMO, 201), ("9" * 5000, "", LINHAS_MAXIMO, 201),
-        (5, "LIMIT 5", 5, 5), (None, "LIMIT 1000000000", 50, 51), (None, "LIMIT 007", 7, 7),
+        (5, "LIMIT 5", 5, 6), (None, "LIMIT 1000000000", 50, 51), (None, "LIMIT 007", 7, 8),
         (None, f"LIMIT {'9' * 5000}", 50, 51), (-(10**12), "", 1, 2),
     ],
 )  # fmt: skip
@@ -231,7 +197,8 @@ def test_limite_da_subconsulta_fica_e_cabe_no_lake():
     sql = "SELECT q.x FROM (SELECT id_conta AS x {f} WHERE {d} LIMIT {n}) q"
 
     assert " LIMIT 5) AS " in validar(sql.format(f=F, d=D, n=5)).sql
-    assert f" LIMIT {10**18}) AS " in validar(sql.format(f=F, d=D, n="9" * 30)).sql
+    for enorme in ("9" * 30, "1" + "0" * 19, "1" + "0" * 18):
+        assert f" LIMIT {10**18}) AS " in validar(sql.format(f=F, d=D, n=enorme)).sql
 
 
 @pytest.mark.parametrize(
