@@ -18,6 +18,7 @@ from athena.planilhas.google import ErroGoogle
 MAX_ALVO = 2_000
 ALVO_INVALIDO = 'Informe em "alvo" a URL completa (https://…) da página ou do PDF.'
 SEM_GOOGLE = "A conta do Google não está conectada: arquivo do Drive não abre. Avise o analista."
+LINK_DO_DRIVE = "Não reconheci o arquivo neste link do Drive. Peça o link direto do arquivo."
 ID_DO_DRIVE = re.compile(r"[A-Za-z0-9_-]{25,128}")
 ID_NA_CONSULTA = re.compile(r"[A-Za-z0-9_-]{10,128}")
 ARQUIVO_DO_DRIVE = re.compile(
@@ -93,7 +94,9 @@ def ref_do_drive(alvo: str) -> str | None:
     if achado := ARQUIVO_DO_DRIVE.match(partes.path):
         return achado[1]
     id = parse_qs(partes.query).get("id", [""])[0]
-    return id if ID_NA_CONSULTA.fullmatch(id) and POR_CONSULTA.fullmatch(partes.path) else None
+    if ID_NA_CONSULTA.fullmatch(id) and POR_CONSULTA.fullmatch(partes.path):
+        return id
+    raise ErroEntrada(LINK_DO_DRIVE)
 
 
 def inerte_em_tudo(valor: Any) -> Any:
@@ -170,7 +173,8 @@ def abrir(
         else:
             saida = ver_publico(alvo, baixar, ler, busca, paginas, inicio)
     except ErroGoogle as falha:
-        raise ErroEntrada(falha.mensagem) from None
+        sem_conta = falha.motivo in ("desconectada", "ilegivel")
+        raise ErroEntrada(SEM_GOOGLE if sem_conta else falha.mensagem) from None
     except NAO_ABRIU as falha:
         raise ErroEntrada(inerte(str(falha))) from None
     conteudo = {"conteudo": saida["conteudo"]} if "conteudo" in saida else {}
