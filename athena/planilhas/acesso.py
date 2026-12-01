@@ -7,7 +7,11 @@ from athena.config.painel import ConfiguracaoInvalida, gravar_configuracao, ler_
 from athena.config.settings import Settings
 from athena.planilhas.google import TOKEN, ErroGoogle, ler_planilha, pedir
 
-ESCOPO = "https://www.googleapis.com/auth/spreadsheets.readonly"
+ESCOPOS = (
+    "https://www.googleapis.com/auth/spreadsheets.readonly",
+    "https://www.googleapis.com/auth/drive.readonly",
+)
+ESCOPO = " ".join(ESCOPOS)
 CHAVE = "integracao.planilhas"
 ILEGIVEL = (ConfiguracaoInvalida, SegredoIlegivel)
 CHAVE_DA_SELECAO = "planilhas"
@@ -32,7 +36,8 @@ def conectar(
     dados = pedir(http, "POST", TOKEN, data=pedido)
     if not dados.get("refresh_token"):
         raise ErroGoogle(0, "sem_token")
-    if (concedidos := dados.get("scope")) is not None and ESCOPO not in str(concedidos).split():
+    concedidos = dados.get("scope")
+    if concedidos is not None and not set(ESCOPOS) <= set(str(concedidos).split()):
         raise ErroGoogle(0, "escopo")
     segredo = cifrar(settings.integrations_key, CHAVE, dados["refresh_token"])
     gravar_configuracao(engine, CHAVE, segredo, por)

@@ -46,7 +46,7 @@ class Google:
     def __init__(self):
         self.pedidos, self.faixas = [], []
         self.token = (200, {"access_token": "acesso"})
-        self.planilhas, self.abas = {}, {}
+        self.planilhas, self.abas, self.arquivos = {}, {}, {}
         self.http = httpx.Client(transport=httpx.MockTransport(self.responder))
 
     def responder(self, pedido):
@@ -54,6 +54,8 @@ class Google:
         if str(pedido.url) == TOKEN:
             return httpx.Response(self.token[0], json=self.token[1])
         assert pedido.headers["authorization"] == "Bearer acesso"
+        if pedido.url.host == "www.googleapis.com":
+            return self.drive(pedido)
         id = pedido.url.path.removeprefix("/v4/spreadsheets/")
         if id not in self.planilhas:
             return httpx.Response(404, json={"error": {"status": "NOT_FOUND"}})
@@ -64,6 +66,15 @@ class Google:
         folhas = [aba.folha(numero) for numero, aba in enumerate(abas)][::-1]
         corpo = {"properties": {"title": self.planilhas[id]}, "sheets": folhas}
         return httpx.Response(200, json=corpo)
+
+    def drive(self, pedido):
+        arquivo = self.arquivos.get(pedido.url.path.removeprefix("/drive/v3/files/"))
+        if arquivo is None:
+            return httpx.Response(404, json={"error": {"errors": [{"reason": "notFound"}]}})
+        nome, corpo = arquivo
+        if "fields" in pedido.url.params:
+            return httpx.Response(200, json={"name": nome, "mimeType": "application/pdf"})
+        return httpx.Response(200, content=corpo)
 
     def grade(self, abas, faixas):
         blocos = {}
@@ -80,7 +91,8 @@ class Planilhas:
         settings = Settings(database_url="postgresql://u:s@h/db", **CAMPOS)
         self.engine.valores[CHAVE] = cifrar(CHAVE_AES, CHAVE, "renova").model_dump()
         self.engine.valores[CHAVE_DA_SELECAO] = {"planilhas": {}}
-        self.ferramenta = criar(Acervo(settings, self.engine, self.google.http))
+        self.acervo = Acervo(settings, self.engine, self.google.http)
+        self.ferramenta = criar(self.acervo)
 
     def ligar(self, id, titulo, *abas):
         self.google.planilhas[id], self.google.abas[id] = titulo, abas

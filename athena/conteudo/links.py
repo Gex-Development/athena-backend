@@ -64,10 +64,11 @@ def cortar_fim(url: str) -> str:
 def e_checkout(texto: str) -> bool:
     try:
         url = httpx.URL(texto)
+        host = url.host
     except URL_INVALIDA:
         return False
     return url.scheme in ("http", "https") and bool(
-        SITE_DE_CHECKOUT.fullmatch(url.host) or CAMINHO_DE_CHECKOUT.search(url.path)
+        SITE_DE_CHECKOUT.fullmatch(host) or CAMINHO_DE_CHECKOUT.search(url.path)
     )
 
 

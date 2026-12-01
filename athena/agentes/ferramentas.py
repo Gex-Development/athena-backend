@@ -25,6 +25,7 @@ from athena.agentes.pedido import Fontes
 from athena.config.painel import campo_com_erro
 from athena.config.settings import Settings
 from athena.eventos.medicao import Medicao, Passo, gravar_medicao
+from athena.ferramentas import conteudo
 from athena.ferramentas.banco import ferramentas_do_banco
 from athena.ferramentas.banco_localizar import ferramenta_de_localizar
 from athena.ferramentas.calendario import calendario_eua
@@ -33,7 +34,6 @@ from athena.ferramentas.chatwoot.registro import ferramentas_chatwoot
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.classificar import classificar_conversa
 from athena.ferramentas.conhecimento import buscar_conhecimento
-from athena.ferramentas.conteudo import CONTEUDO_ABRIR
 from athena.ferramentas.contratos import (
     Canal,
     Classificacao,
@@ -54,8 +54,8 @@ from athena.ferramentas.ficha import (
     montar_ficha,
 )
 from athena.ferramentas.pedidos import lake_buscar_pedido
-from athena.ferramentas.planilhas import buscar, ler, listar, produto
-from athena.ferramentas.planilhas.acervo import Acervo
+from athena.ferramentas.planilhas import buscar, ficha, ler, listar, produto
+from athena.ferramentas.planilhas.acervo import Acervo, acervo_de
 from athena.ferramentas.rastreio import lake_rastreio
 from athena.ferramentas.registro import ErroEntrada, Ferramenta, funcao_do_agno
 from athena.ferramentas.regras import CELULA_POR_MOTIVO, checar_resposta
@@ -63,7 +63,6 @@ from athena.ferramentas.sinais import medir_irritacao
 from athena.identificacao.janela import NOVA_YORK, normalizar_codigo
 from athena.identificacao.pedidos import FontePedidos
 from athena.lake.executor import ExecutorAthena
-from athena.planilhas.google import get_http
 from athena.sensor.consulta import Sensor
 
 SEM_LAKE = "O lake ainda não está conectado. Avise o analista e não invente o pedido."
@@ -194,6 +193,7 @@ class Caixa:
     fontes: Fontes
     sensor: Sensor = field(repr=False)
     leitor: ClienteLeitura | None = field(default=None, repr=False)
+    acervo: Acervo | None = field(default=None, repr=False)
 
     def pedidos(self) -> FontePedidos:
         if self.fontes.pedidos is None:
@@ -355,7 +355,7 @@ class Caixa:
                 DoTexto,
                 self.checagem,
             ),
-            CONTEUDO_ABRIR,
+            conteudo.ferramenta(self.acervo.no_drive if self.acervo else None),
             ferramenta(
                 "calendario_eua",
                 "Calendário dos EUA para prazos de envio, calculado em código (use SEMPRE para "
@@ -369,13 +369,8 @@ class Caixa:
         ]
 
 
-def das_planilhas(
-    settings: Settings, engine: Engine, http: httpx.Client | None
-) -> list[Ferramenta]:
-    if not settings.planilhas_configuradas:
-        return []
-    acervo = Acervo(settings, engine, http or get_http())
-    return [modulo.ferramenta(acervo) for modulo in (listar, buscar, produto, ler)]
+def das_planilhas(acervo: Acervo) -> list[Ferramenta]:
+    return [modulo.ferramenta(acervo) for modulo in (listar, buscar, produto, ficha, ler)]
 
 
 def funcoes_do_atendimento(
@@ -392,7 +387,8 @@ def funcoes_do_atendimento(
     except FalhaChatwoot:
         leitor = None
     sensor = criar_sensor(engine, (settings.openrouter_api_key or "").strip() or None, ia)
-    caixa = Caixa(engine, fontes or Fontes(), sensor, leitor)
+    acervo = acervo_de(settings, engine, planilhas)
+    caixa = Caixa(engine, fontes or Fontes(), sensor, leitor, acervo)
     banco = [*ferramentas_do_banco(lake), ferramenta_de_localizar(lake)] if lake else []
-    prontas = [*caixa.ferramentas(), *banco, *das_planilhas(settings, engine, planilhas)]
+    prontas = [*caixa.ferramentas(), *banco, *(das_planilhas(acervo) if acervo else ())]
     return [funcao_do_agno(pronta) for pronta in prontas]

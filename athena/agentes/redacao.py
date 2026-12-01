@@ -1,5 +1,7 @@
 import logging
 import re
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -20,6 +22,7 @@ from athena.identificacao.janela import NOVA_YORK
 from athena.redator.briefing import Briefing, PedidoDoBriefing
 from athena.redator.conferencias import contar_marcas
 from athena.redator.configuracao import RedatorIndisponivel, ler_configuracao_do_redator
+from athena.redator.fatos import cortar
 from athena.redator.identificadores import sem_identificadores
 from athena.redator.oferta import valores_do_caso
 from athena.redator.redator import Escrever, Redacao, escrever_com, redigir
@@ -30,6 +33,7 @@ logger = logging.getLogger("athena.fluxo")
 
 ASSINATURA = "[nome do analista]"
 MAX_DO_CLIENTE = 12_000
+PRAZO_DA_FICHA = 13.0
 NOME = re.compile(r"[^\W\d_]{2,}")
 NAO = re.compile(r"\bno\b", re.I)
 PORTUGUES = re.compile(
@@ -140,6 +144,14 @@ def montar_briefing(pedido: PedidoDeTexto, catalogo: Catalogo) -> Briefing | str
     )
 
 
+def no_prazo[T](usar: Callable[[], T], segundos: float) -> T:
+    fio = ThreadPoolExecutor(1)
+    try:
+        return fio.submit(usar).result(segundos)
+    finally:
+        fio.shutdown(wait=False)
+
+
 def padroes_com(trechos: list[TrechoConhecimento]) -> str:
     padroes = ARQUIVO.read_text(encoding="utf-8")
     return "\n\n".join([padroes, *(t.texto for t in trechos if t.texto not in padroes)])
@@ -171,6 +183,18 @@ class Redator:
     catalogo: Catalogo
     chave: str | None = field(repr=False)
     cliente: httpx.Client | None = None
+    ficha: Callable[[str], str] | None = field(default=None, repr=False)
+
+    def com_ficha(self, briefing: Briefing) -> Briefing:
+        buscar, produto = self.ficha, briefing.produto
+        if buscar is None or produto is None:
+            return briefing
+        try:
+            texto = no_prazo(lambda: buscar(produto), PRAZO_DA_FICHA)
+        except Exception as falha:
+            logger.warning("Ficha do produto fora (%s)", type(falha).__name__)
+            return briefing
+        return briefing.model_copy(update={"ficha_do_produto": cortar(texto) or None})
 
     def __call__(self, pedido: PedidoDeTexto, medicao: Medicao) -> Rascunho:
         briefing = montar_briefing(pedido, self.catalogo)
@@ -181,6 +205,7 @@ class Redator:
         except RedatorIndisponivel as falha:
             logger.warning("Redator fora: %s", falha)
             return sem_dado(str(falha))
+        briefing = self.com_ficha(briefing)
         padroes = padroes_com(pedido.trechos)
         try:
             redacao = redigir(briefing, escrever, padroes)

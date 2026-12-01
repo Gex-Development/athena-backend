@@ -9,7 +9,8 @@ from athena.config.settings import Settings
 from athena.ferramentas.externo import dobrar, inerte
 from athena.ferramentas.registro import ErroEntrada
 from athena.planilhas.acesso import ler_selecao, token_de_acesso
-from athena.planilhas.google import ErroGoogle
+from athena.planilhas.drive import Arquivo, Drive
+from athena.planilhas.google import ErroGoogle, get_http
 from athena.planilhas.grade import Aba, Folha, Leitor
 
 MAX_NOME = 80
@@ -97,6 +98,10 @@ class Acervo:
     def leitor(self) -> Leitor:
         return Leitor(self.http, token_de_acesso(self.settings, self.engine, self.http))
 
+    def no_drive(self, id: str) -> Arquivo:
+        token = token_de_acesso(self.settings, self.engine, self.http)
+        return Drive(self.http, token).abrir(id, ler_selecao(self.engine))
+
     def ler(self, planilha: str = "", aba: str = "") -> list[Lida]:
         ligadas = self.ligadas()
         ids = [escolher_planilha(ligadas, planilha)] if planilha else list(ligadas)
@@ -122,3 +127,9 @@ def ler_uma(leitor: Leitor, id: str, nome: str, aba: str) -> Lida:
         return Lida(nome, leitor.abas(id, folhas_chamadas(folhas, aba) if aba else folhas))
     except ErroGoogle as falha:
         return Lida(nome, [], falha.mensagem)
+
+
+def acervo_de(settings: Settings, engine: Engine, http: httpx.Client | None) -> Acervo | None:
+    if not settings.planilhas_configuradas:
+        return None
+    return Acervo(settings, engine, http or get_http())
