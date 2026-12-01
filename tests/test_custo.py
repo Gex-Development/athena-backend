@@ -1,4 +1,5 @@
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -6,7 +7,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
 
 from athena.config.painel import ConfiguracaoInvalida, gravar_configuracao
 from athena.config.settings import Settings
@@ -36,11 +37,11 @@ def gastar(engine, *valores, contato=12):
 
 
 @precisa_banco
-def test_chave_com_espaco_ou_quebra_de_linha_no_fim_vai_limpa_para_a_consulta(engine):
+def test_chave_com_espaco_ou_quebra_de_linha_no_fim_vai_limpa_para_a_consulta(banco):
     vistas = []
     for chave in (f" {CHAVE}\n", " ", None):
         config = SimpleNamespace(openrouter_api_key=chave)
-        custo.conferir_fatura(engine, config, lambda lida: vistas.append(lida) or 0.0)
+        custo.conferir_fatura(banco, config, lambda lida: vistas.append(lida) or 0.0)
 
     assert vistas == [CHAVE, None, None]
 
@@ -139,7 +140,9 @@ def banco(engine):
     limpar = text("DELETE FROM athena.configuracao WHERE chave = :c")
     with engine.begin() as conexao:
         conexao.execute(limpar, {"c": custo.CHAVE_FATURA})
-    return engine
+    yield engine
+    with engine.begin() as conexao:
+        conexao.execute(limpar, {"c": custo.CHAVE_FATURA})
 
 
 @precisa_banco
@@ -162,8 +165,9 @@ def banco(engine):
     ],
 )
 def test_conferencia_compara_o_dia_com_tolerancia(banco, dia, gasto, cobrado, bate):
-    gastar(banco, gasto)
-    gastar(banco, None, contato=None)
+    gastar(banco, gasto / 2)
+    for custo_usd in (gasto / 2, None):
+        registrar(banco, None, TipoEvento.FALHOU, dados={"custoUsd": custo_usd})
     chaves = []
 
     custo.conferir_fatura(banco, CONFIG, lambda chave: chaves.append(chave) or cobrado)
@@ -216,6 +220,43 @@ def test_consulta_que_atravessa_a_meia_noite_nao_muda_nada(banco, dia, monkeypat
 
 
 @precisa_banco
+def test_consulta_que_demora_nao_troca_a_mais_nova_de_outra_replica(banco, dia):
+    def demorar(_):
+        custo.conferir_fatura(banco, CONFIG, lambda _: 0.02)
+        return 9.0
+
+    custo.conferir_fatura(banco, CONFIG, demorar)
+
+    assert custo.listar_conferencias(banco)[dia.date()].openrouterUsd == 0.02
+
+
+@precisa_banco
+def test_gravacao_espera_a_vez_e_guarda_o_que_outra_replica_gravou(banco, dia):
+    ontem = dia.date() - timedelta(days=1)
+    custo.conferir_fatura(banco, CONFIG, lambda _: 0.0)
+    da_outra = custo.Conferencias(dias={ontem: custo.listar_conferencias(banco)[dia.date()]})
+    with ThreadPoolExecutor() as fios:
+        with banco.begin() as dona:
+            dona.execute(custo.TRAVAR, {"trava": custo.CHAVE_FATURA})
+            espera = fios.submit(custo.conferir_fatura, banco, CONFIG, lambda _: 0.0)
+            with pytest.raises(TimeoutError):
+                espera.result(0.5)
+            gravar_configuracao(banco, custo.CHAVE_FATURA, da_outra, "rotina")
+        espera.result(5)
+
+    assert list(custo.listar_conferencias(banco)) == [ontem, dia.date()]
+
+
+@precisa_banco
+def test_conferencia_le_e_grava_pela_conexao_que_segura_a_trava(banco, dia):
+    sozinha = create_engine(banco.url, pool_size=1, max_overflow=0, pool_timeout=1)
+    custo.conferir_fatura(sozinha, CONFIG, lambda _: 0.0)
+    sozinha.dispose()
+
+    assert list(custo.listar_conferencias(banco)) == [dia.date()]
+
+
+@precisa_banco
 def test_conferencia_guarda_31_dias_e_lista_o_periodo_em_ordem(banco, dia):
     hoje = dia.date()
     custo.conferir_fatura(banco, CONFIG, lambda _: 0.0)
@@ -242,17 +283,6 @@ def test_conferencia_ilegivel_no_banco_vira_erro_e_nao_e_trocada(banco):
     for _ in range(2):
         with pytest.raises(ConfiguracaoInvalida):
             custo.conferir_fatura(banco, CONFIG, lambda _: 0.0)
-
-
-@precisa_banco
-def test_conferencia_conta_passo_que_falhou_e_evento_sem_conversa(banco, dia):
-    for custo_usd in (0.3, None):
-        registrar(banco, None, TipoEvento.FALHOU, dados={"custoUsd": custo_usd})
-
-    custo.conferir_fatura(banco, CONFIG, lambda _: 0.3)
-
-    conferida = custo.listar_conferencias(banco)[dia.date()]
-    assert (conferida.registradoUsd, conferida.chamadasSemCusto) == (0.3, 1)
 
 
 def consultar(resposta):
