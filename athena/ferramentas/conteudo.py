@@ -22,9 +22,9 @@ LINK_DO_DRIVE = "Não reconheci o arquivo neste link do Drive. Peça o link dire
 ID_DO_DRIVE = re.compile(r"[A-Za-z0-9_-]{25,128}")
 ID_NA_CONSULTA = re.compile(r"[A-Za-z0-9_-]{10,128}")
 ARQUIVO_DO_DRIVE = re.compile(
-    r"/(?:document|spreadsheets|presentation|file)(?:/u/\d+)?/d/([A-Za-z0-9_-]{10,128})"
+    r"(?:/a/[^/]+)?/(?:document|spreadsheets|presentation|file)(?:/u/\d+)?/d/([A-Za-z0-9_-]{10,128})"
 )
-PASTA_DO_DRIVE = re.compile(r"/drive(?:/u/\d+)?/folders/")
+PASTA_DO_DRIVE = re.compile(r"(?:/a/[^/]+)?/drive(?:/u/\d+)?/folders/")
 POR_CONSULTA = re.compile(r"/?(?:open|uc|file|a/[^/]+/open)?/?")
 PUBLICADO = re.compile(r"/forms/|/d/e/")
 NAO_ABRIU = (EnderecoRecusado, BuscaFalhou, LeituraFalhou, DriveRecusado)
