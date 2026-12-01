@@ -4,8 +4,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from sqlglot import exp
+from sqlglot.optimizer.annotate_types import annotate_types
 
 from athena.lake import esquema
+from athena.lake.linhagem import Linhagem, colunas
 from athena.lake.sql_leitura import DIALETO, SqlRecusado, ler, qualificar
 
 LINHAS_PADRAO = 50
@@ -23,6 +25,20 @@ FILTRO = (
     "sem DATE, não vale) no WHERE de cada leitura da tabela, ligado por AND"
 )
 SEM_DATA = f"Falta o filtro de data em toda leitura da tabela: {FILTRO}."
+DATAS = frozenset({esquema.COLUNA_DE_DATA, "dt_transacao_utc"})
+DATA_INVALIDA = (
+    f"Valor que não é data ou que pode dar NULL comparado com {' ou '.join(sorted(DATAS))}: use "
+    "DATE 'AAAA-MM-DD' ou conta com current_date, sem texto (nem '2026-11-01' sem DATE), número, "
+    "NULL, TRY, TRY_CAST, NULLIF, split_part, regexp_extract nem CASE ou IF sem ELSE."
+)
+COMPARACOES = (
+    *(exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.Between, exp.In),
+    *(exp.NullSafeEQ, exp.NullSafeNEQ),
+)
+DE_LINHA = (exp.Column, exp.Query)
+TIPO = exp.DataType.Type
+TIPOS_DE_DATA = exp.DataType.TEMPORAL_TYPES
+NAO_DATAS = exp.DataType.TEXT_TYPES | exp.DataType.NUMERIC_TYPES | {TIPO.INTERVAL, TIPO.BOOLEAN}
 DA_EMPRESA = (exp.AggFunc, exp.Group, exp.Having, exp.Window, exp.Offset)
 RECUSA_FINANCEIRA = (
     "Consulta agregada sem cliente ou pedido: soma, contagem, média, agrupamento, janela e "
@@ -47,21 +63,26 @@ def validar(sql: Any, limite: Any = None) -> Consulta:
     if not isinstance(sql, str):
         raise SqlRecusado("Mande o SQL em texto.")
     arvore = qualificar(ler(sql))
+    tipos = esquema.esquema_sqlglot()
+    tipada = annotate_types(arvore.copy(), schema=tipos, dialect=DIALETO)
+    linhagem = Linhagem(tipada)
+    if any(compara_data_errado(no, linhagem) for no in tipada.find_all(*COMPARACOES)):
+        raise SqlRecusado(DATA_INVALIDA)
     lidas = [tabela for tabela in arvore.find_all(exp.Table) if tabela.db]
     if not all(filtra(tabela, data_inicial) for tabela in lidas):
         raise SqlRecusado(SEM_DATA)
     ancorada = all(filtra(tabela, codigo_exato) for tabela in lidas)
     if not ancorada and arvore.find(*DA_EMPRESA):
         raise SqlRecusado(RECUSA_FINANCEIRA)
-    colunas = arvore.named_selects
-    if len(set(colunas)) < len(colunas):
+    nomes = arvore.named_selects
+    if len(set(nomes)) < len(nomes):
         raise SqlRecusado("Há colunas com o mesmo nome no SELECT: dê apelidos diferentes.")
     for tipo, defeito in CORTES.items():
         if not all(corte_valido(no) for no in arvore.find_all(tipo)):
             raise SqlRecusado(defeito)
     pedidas, do_sql = linhas_pedidas(limite), limite_do_sql(arvore)
     linhas, enviadas = min(pedidas, do_sql), min(pedidas + 1, do_sql)
-    return Consulta(arvore.limit(enviadas).sql(dialect=DIALETO, comments=False), colunas, linhas)
+    return Consulta(arvore.limit(enviadas).sql(dialect=DIALETO, comments=False), nomes, linhas)
 
 
 def linhas_pedidas(limite: Any) -> int:
@@ -126,9 +147,22 @@ def data_inicial(no: exp.Expression, apelido: str) -> bool:
     return invertida and eh_coluna(no.expression, apelido, DATA) and constante(no.this)
 
 
+def compara_data_errado(no: exp.Expression, linhagem: Linhagem) -> bool:
+    lados = [lado.unnest() for lado in no.iter_expressions()]
+    if not any(linhagem.nomes_de(colunas(lado)) & DATAS for lado in lados):
+        return False
+    if any(map(linhagem.pode_ser_nula, lados)):
+        return True
+    return any(map(eh_data, lados)) and any(lado.is_type(*NAO_DATAS) for lado in lados)
+
+
+def eh_data(no: exp.Expression) -> bool:
+    duracao = isinstance(no, exp.Sub) and no.expression.is_type(*TIPOS_DE_DATA)
+    return no.is_type(*TIPOS_DE_DATA) and not duracao
+
+
 def constante(no: exp.Expression) -> bool:
-    invalidos = (exp.Column, exp.Query, exp.Null, exp.Boolean)
-    return not isinstance(no.unnest(), exp.Literal) and not no.find(*invalidos)
+    return not no.find(*DE_LINHA)
 
 
 def codigo_exato(no: exp.Expression, apelido: str) -> bool:

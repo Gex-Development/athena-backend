@@ -2,7 +2,14 @@ import pytest
 
 from athena.lake import esquema
 from athena.lake.sql_leitura import SqlRecusado
-from athena.lake.travas import LINHAS_MAXIMO, LINHAS_PADRAO, RECUSA_FINANCEIRA, SEM_DATA, validar
+from athena.lake.travas import (
+    DATA_INVALIDA,
+    LINHAS_MAXIMO,
+    LINHAS_PADRAO,
+    RECUSA_FINANCEIRA,
+    SEM_DATA,
+    validar,
+)
 
 F, D = "FROM fct_transacoes", "dt_dia >= DATE '2026-11-01'"
 A = f"{D} AND id_cliente = 'abc'"
@@ -11,16 +18,56 @@ COM_DATA = [
     "dt_dia BETWEEN DATE '2026-11-01' AND current_date", "dt_dia > now() - INTERVAL '7' DAY",
     "dt_dia IN (DATE '2026-11-01', DATE '2026-11-02')", f"fl_teste = 0 AND ({D} AND 1 = 1)",
     "(dt_dia = DATE '2026-11-01' OR dt_dia = DATE '2026-11-03')", "current_date = dt_dia",
+    "dt_dia >= date_trunc('month', current_date)", "dt_dia >= date('2026-11-01')",
+    "dt_dia >= date_add('day', -30, current_date)", "dt_dia >= from_iso8601_date('2026-11-01')",
+    "dt_dia >= CAST(now() AT TIME ZONE 'America/Sao_Paulo' AS DATE)",
+    "dt_dia >= CASE WHEN day(current_date) = 1 THEN current_date ELSE DATE '2026-11-01' END",
+    "dt_dia >= date_parse('2026-11-01', '%Y-%m-%d')", f"{D} AND dt_dia < current_date",
+    "dt_dia >= coalesce(TRY_CAST('2026-11-01' AS DATE), current_date)", f"{D} AND year(dt_dia) = 1",
+    f"{D} AND date_format(dt_dia, '%Y') = '2026'", f"{D} AND CAST(dt_dia AS varchar) > '2026'",
+    f"{D} AND dt_transacao_utc - dt_dia < INTERVAL '7' DAY", f"{D} AND nullif(ds_cupom, '') = 'A'",
+    f"{D} AND dt_dia <= CASE WHEN ds_cupom IS NULL THEN dt_dia ELSE current_date END",
+    f"{D} AND (dt_dia, fl_teste) IN ((DATE '2026-11-01', 0))", f"{D} AND (ds_cupom IS NULL)",
+    f"{D} AND (ds_cupom IS NULL) = (dt_dia > current_date)",
+    f"{D} AND dt_dia IN (SELECT dt_dia {F} WHERE {D} AND nullif(ds_cupom, '') = 'A')",
+    f"{D} AND dt_dia <= CAST(dt_transacao_utc AS DATE)", f"{D} AND dt_dia <> DATE '2026-11-02'",
 ]  # fmt: skip
 SEM_FILTRO = [
     "1 = 1", "dt_dia <= DATE '2026-11-01'", "DATE '2026-11-01' > dt_dia", f"{D} OR fl_teste = 0",
     f"NOT ({D})", "dt_dia IS NOT NULL", "dt_dia >= dt_dia", "dt_dia = dt_dia", "dt_dia IN (dt_dia)",
     "dt_dia NOT IN (current_date)", "dt_dia <> current_date", "dt_transacao_utc >= current_date",
+    "dt_dia BETWEEN dt_dia AND current_date", f"dt_dia IN (SELECT dt_dia {F} WHERE {D})",
+    f"dt_dia >= (SELECT dt_dia {F} WHERE {D})", "date_add('day', 1, dt_dia) = dt_dia",
+]  # fmt: skip
+DATA_QUE_NAO_VALE = [
     "dt_dia >= '2026-11-01'", "('2026-11-01') <= dt_dia", "dt_dia BETWEEN '2026-11-01' AND now()",
     "dt_dia IN (current_date, '2026-11-01')", "dt_dia >= 20261101", "dt_dia >= NULL",
     "dt_dia = true", "dt_dia >= CAST(NULL AS DATE)", "dt_dia BETWEEN current_date AND NULL",
-    "dt_dia BETWEEN dt_dia AND current_date", f"dt_dia IN (SELECT dt_dia {F} WHERE {D})",
-    f"dt_dia >= (SELECT dt_dia {F} WHERE {D})", "date_add('day', 1, dt_dia) = dt_dia",
+    "dt_dia >= NULLIF(current_date, current_date)", "dt_dia >= TRY(CAST('x' AS DATE))",
+    "dt_dia >= TRY_CAST('x' AS DATE)", "dt_dia >= CASE WHEN 1 = 2 THEN current_date END",
+    "dt_dia >= IF(1 = 2, current_date)", "dt_dia >= 1 + 1", "dt_dia >= -1", "dt_dia >= upper('x')",
+    "dt_dia >= CAST('2026-11-01' AS varchar)", "dt_dia >= INTERVAL '7' DAY",
+    "dt_dia BETWEEN current_date AND '2026-11-01'", "dt_dia BETWEEN current_date AND true",
+    "dt_dia >= CAST(split_part('2026-11-01', '/', 9) AS DATE)", "dt_dia = (1 = 1)",
+    "dt_dia >= CAST(regexp_extract('a', 'b') AS DATE)", "dt_dia >= coalesce(NULL, TRY(now()))",
+]  # fmt: skip
+DIA_ERRADO = [
+    "{d} <= NULL", "NULL > {d}", "{d} NOT IN (NULL)", "{d} <> ''", "{d} <= NULLIF({d}, {d})",
+    "{d} NOT BETWEEN current_date AND NULL", "fl_teste = 0 OR {d} = 1", "date({d}) <= NULL",
+    "CAST({d} AS timestamp) <= NULL", "date_trunc('month', {d}) <= NULL", "{d} <= ds_cupom",
+    "{d} IS NOT DISTINCT FROM NULL", "{d} IS DISTINCT FROM NULL", "date({d}) <= '2026-11-30'",
+    "{d} <= date_add('day', NULL, {d})", "{d} <= TRY_CAST(ds_cupom AS DATE)",
+    "{d} <= IF(fl_teste = 1, {d})", "CASE WHEN fl_teste = 1 THEN {d} END > current_date",
+    "date_diff('day', {d}, NULL) <= 3", "dt_transacao_utc <= NULL", "dt_transacao_utc > '2026'",
+    f"{{d}} <= (SELECT NULL AS n {F} WHERE dt_dia = current_date)",
+    f"{{d}} IN (SELECT dt_dia AS x {F} WHERE {D} UNION SELECT NULL AS x {F} WHERE {D})",
+]  # fmt: skip
+COM_APELIDO = f"SELECT *, dt_dia AS d {F} WHERE {D}"
+LEITURAS_DO_DIA = [
+    (f"SELECT id_conta {F} WHERE {D} AND", "dt_dia"),
+    (f"SELECT id_conta FROM ({COM_APELIDO}) q WHERE", "q.d"),
+    (f"WITH c AS ({COM_APELIDO} UNION ALL {COM_APELIDO}), e AS (SELECT *, date(c.d) AS f FROM c) "
+     "SELECT id_conta FROM e WHERE", "e.f"),
 ]  # fmt: skip
 CONSULTAS_SEM_FILTRO = [
     f"SELECT 1 {F}",
@@ -76,6 +123,31 @@ def test_leitura_sem_filtro_de_data_e_recusada(sql):
     with pytest.raises(SqlRecusado) as recusa:
         validar(sql)
     assert str(recusa.value) == SEM_DATA
+
+
+@pytest.mark.parametrize("filtro", DATA_QUE_NAO_VALE)
+def test_filtro_com_valor_que_nao_e_data_diz_o_motivo(filtro):
+    with pytest.raises(SqlRecusado) as recusa:
+        validar(f"SELECT id_conta {F} WHERE {filtro}")
+    assert str(recusa.value) == DATA_INVALIDA
+
+
+@pytest.mark.parametrize(("sql", "dia"), LEITURAS_DO_DIA)
+@pytest.mark.parametrize(
+    "filtro", [*(filtro.replace("dt_dia", "{d}") for filtro in DATA_QUE_NAO_VALE), *DIA_ERRADO]
+)
+def test_valor_que_nao_e_data_e_recusado_em_qualquer_comparacao(filtro, sql, dia):
+    with pytest.raises(SqlRecusado) as recusa:
+        validar(f"{sql} ({filtro.format(d=dia)})")
+    assert str(recusa.value) == DATA_INVALIDA
+
+
+def test_coluna_nula_da_subconsulta_nao_serve_para_comparar_o_dia():
+    for nula in ("NULL", "TRY_CAST(ds_cupom AS DATE)", "IF(fl_teste = 1, dt_dia)"):
+        sql = f"SELECT q.d FROM (SELECT dt_dia AS d, {nula} AS n {F} WHERE {D}) q WHERE q.d <= q.n"
+        with pytest.raises(SqlRecusado) as recusa:
+            validar(sql)
+        assert str(recusa.value) == DATA_INVALIDA
 
 
 @pytest.mark.parametrize("sql", EMPRESA)
