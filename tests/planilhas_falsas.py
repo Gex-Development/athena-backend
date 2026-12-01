@@ -1,9 +1,16 @@
 import base64
+import json
 import re
 
 import httpx
 
+from athena.config.cifra import cifrar
+from athena.config.settings import Settings
+from athena.ferramentas.planilhas.acervo import Acervo
+from athena.ferramentas.registro import rodar
+from athena.planilhas.acesso import CHAVE, CHAVE_DA_SELECAO
 from athena.planilhas.google import TOKEN
+from tests.configuracao_falsa import EngineFalsa
 
 CHAVE_AES = base64.b64encode(b"k" * 32).decode()
 CAMPOS = {
@@ -65,3 +72,19 @@ class Google:
             numero = [aba.titulo for aba in abas].index(titulo.replace("''", "'"))
             blocos.setdefault(numero, []).append(abas[numero].bloco(int(de), int(ate)))
         return {"sheets": [{"properties": {"sheetId": n}, "data": d} for n, d in blocos.items()]}
+
+
+class Planilhas:
+    def __init__(self, criar):
+        self.google, self.engine = Google(), EngineFalsa()
+        settings = Settings(database_url="postgresql://u:s@h/db", **CAMPOS)
+        self.engine.valores[CHAVE] = cifrar(CHAVE_AES, CHAVE, "renova").model_dump()
+        self.engine.valores[CHAVE_DA_SELECAO] = {"planilhas": {}}
+        self.ferramenta = criar(Acervo(settings, self.engine, self.google.http))
+
+    def ligar(self, id, titulo, *abas):
+        self.google.planilhas[id], self.google.abas[id] = titulo, abas
+        self.engine.valores[CHAVE_DA_SELECAO]["planilhas"][id] = titulo
+
+    def usar(self, **argumentos):
+        return json.loads(rodar(self.ferramenta, argumentos))
