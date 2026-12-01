@@ -7,15 +7,18 @@ import httpx
 from fastapi import APIRouter, Cookie, Depends, Query
 from fastapi.responses import RedirectResponse
 from sqlalchemy import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
 from athena.api.auth import GOOGLE_AUTH, Usuario, erro, exigir_admin
 from athena.config.banco import get_engine
+from athena.config.painel import ConfiguracaoInvalida
 from athena.config.settings import Settings, get_settings
 from athena.planilhas.acesso import ESCOPO, conectar
 from athena.planilhas.google import ErroGoogle, get_http
 
 PREFIXO = "/v1/integracoes/planilhas"
 COOKIE_STATE = "athena_planilhas_state"
+FALHA_AO_GRAVAR = (ConfiguracaoInvalida, SQLAlchemyError)
 
 logger = logging.getLogger("athena.planilhas")
 router = APIRouter(prefix=PREFIXO)
@@ -83,6 +86,9 @@ def callback(
     except ErroGoogle as falha:
         logger.warning("A autorização das planilhas falhou: %s", falha)
         resultado = {"planilhas": "erro", "motivo": falha.motivo}
+    except FALHA_AO_GRAVAR as falha:
+        logger.error("A autorização das planilhas não foi gravada (%s)", type(falha).__name__)
+        resultado = {"planilhas": "erro", "motivo": "gravacao"}
     destino = f"{settings.url_publica.rstrip('/')}/?{urlencode(resultado)}"
     resposta = RedirectResponse(destino, status_code=302)
     resposta.delete_cookie(COOKIE_STATE, path=PREFIXO)

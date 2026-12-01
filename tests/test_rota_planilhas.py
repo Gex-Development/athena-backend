@@ -2,11 +2,13 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 
 from athena.api import auth
 from athena.api.app import app
 from athena.config import settings as modulo_settings
 from athena.config.banco import get_engine
+from athena.config.painel import ConfiguracaoInvalida
 from athena.planilhas.acesso import CHAVE, ESCOPO
 from athena.planilhas.google import get_http
 from tests.configuracao_falsa import EngineFalsa
@@ -99,6 +101,22 @@ def test_autorizacao_que_falha_diz_o_motivo_e_mantem_a_anterior(
 
     assert destino == f"{SITE}/?planilhas=erro&motivo={motivo}"
     assert engine.valores == {CHAVE: "anterior"}
+
+
+@pytest.mark.parametrize("falha", [ConfiguracaoInvalida("x"), OperationalError("x", {}, None)])
+def test_falha_ao_gravar_volta_com_o_motivo_e_apaga_o_cookie(
+    cliente, google, engine, monkeypatch, falha
+):
+    def cair():
+        raise falha
+
+    google.token = (200, TOKENS)
+    monkeypatch.setattr(engine, "begin", cair)
+
+    resposta = voltar(cliente)
+
+    assert resposta.headers["location"] == f"{SITE}/?planilhas=erro&motivo=gravacao"
+    assert 'athena_planilhas_state=""' in resposta.headers["set-cookie"]
 
 
 def test_state_diferente_do_cookie_e_recusado(cliente, google):

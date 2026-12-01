@@ -30,8 +30,9 @@ planilhasCallback:
         description: |
           Autorizada: vai para `/?planilhas=ok`. Falhou: vai para
           `/?planilhas=erro&motivo=<código>` e mantém a autorização anterior. O código é o do
-          Google (como `access_denied` ou `invalid_client`), ou `sem_codigo`, `sem_token` e
-          `escopo` quando falta parte da autorização.
+          Google (como `access_denied` ou `invalid_client`), `sem_codigo`, `sem_token` ou `escopo`
+          quando falta parte da autorização, `network`, `bad_response` ou `too_large` quando o
+          Google não responde direito, `gravacao` quando o banco recusa, ou `error` nos demais.
       "400": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
