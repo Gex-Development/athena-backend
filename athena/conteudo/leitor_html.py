@@ -197,7 +197,6 @@ class LeitorHTML(HTMLParser):
             if tag == self.pulado:
                 self.fechar_pulado()
             return
-        self.descer(tag)
         if tag == "a":
             self.fechar_ancora()
         elif tag == "button":
@@ -210,11 +209,12 @@ class LeitorHTML(HTMLParser):
                 self.fechar_formulario()
         elif tag == "head":
             self.partes = []
-        self.fechar_clicaveis([c for c in self.clicaveis if not c.profundidade])
+        self.descer(tag)
 
     def descer(self, tag: str) -> None:
         for captura in [c for c in (*self.escondidos, *self.clicaveis) if c.tag == tag]:
             captura.profundidade -= 1
+        self.fechar_clicaveis([c for c in self.clicaveis if not c.profundidade])
         self.escondidos = [c for c in self.escondidos if c.profundidade]
 
     def fechar_clicaveis(self, fechados: list[Captura]) -> None:
@@ -263,17 +263,18 @@ class LeitorHTML(HTMLParser):
             self.set_cdata_mode(tag)
         else:
             self.descer(tag)
-            self.fechar_clicaveis([c for c in self.clicaveis if not c.profundidade])
 
     def abrir(self, tag: str, atributos: Atributos) -> None:
         rotulo = primeiro(atributos, "aria-label", "title")
         clique = destino_do_clique(atributos)
         if tag == "a":
             self.fechar_ancora()
-            if "href" in atributos:
+            href = atributos.get("href", "")
+            destino = clique if clique and not url_absoluta(href, self.base) else href
+            if "href" in atributos or clique:
                 classe = bool(PARECE_BOTAO.search(atributos.get("class", "")[:500]))
-                botao = classe or atributos.get("role") == "button"
-                self.ancora = Captura(atributos["href"], rotulo, botao=botao)
+                botao = classe or atributos.get("role") == "button" or destino != href
+                self.ancora = Captura(destino, rotulo, botao=botao)
         elif tag == "button":
             self.fechar_botao()
             envia = atributos.get("type", "submit").lower() == "submit"
