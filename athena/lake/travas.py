@@ -97,7 +97,8 @@ def eh_coluna(no: exp.Expression, apelido: str, nomes: frozenset[str]) -> bool:
 
 def data_inicial(no: exp.Expression, apelido: str) -> bool:
     if isinstance(no, exp.Between):
-        return eh_coluna(no.this, apelido, DATA) and constante(no.args["low"])
+        pontas = (no.args["low"], no.args["high"])
+        return eh_coluna(no.this, apelido, DATA) and all(map(constante, pontas))
     if isinstance(no, exp.In):
         dias = no.expressions
         return eh_coluna(no.this, apelido, DATA) and bool(dias) and all(map(constante, dias))
