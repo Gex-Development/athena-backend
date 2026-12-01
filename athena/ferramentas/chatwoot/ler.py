@@ -31,7 +31,7 @@ def ler_conversa(
     mostradas = que_cabem(reversed(itens), MAX_TRANSCRICAO)[::-1]
     notas = []
     if not pagina.completa:
-        notas.append(f"Mostrando as {len(itens)} mensagens mais recentes; pode haver outras.")
+        notas.append(f"Mostrando as {len(mostradas)} mensagens mais recentes; pode haver outras.")
     if fora := len(itens) - len(mostradas):
         notas.append(f"As {fora} mensagens mais antigas deste trecho ficaram de fora por tamanho.")
     caixa = leitor.nome_da_caixa(conversa.caixa, prazo)
