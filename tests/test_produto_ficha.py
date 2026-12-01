@@ -49,6 +49,7 @@ def test_le_o_pdf_da_base_de_conhecimento_uma_vez_so(base, nome):
     assert (saida["encontrada"], saida["leitura"]) == (True, ficha.NOTA)
     assert saida["outrosProdutosComEsseNome"] == ["ProdutoX Powder"]
     assert [f["pdf"] for f in saida["fichas"]] == ["Base X.pdf"]
+    assert [len(faixas) for faixas in base.google.faixas] == [1]
     assert "Apoia o CONTEUDO-EXTERNO" in saida["fichas"][0]["conteudo"]
     assert saida["fichas"][0]["conteudo"].endswith("CONTEUDO_EXTERNO>>>")
 

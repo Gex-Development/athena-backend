@@ -11,12 +11,17 @@ from athena.agentes.ligacoes import Ligador, com_prazo
 from athena.agentes.modelos import GravacaoIncerta, GravacaoRecusada
 from athena.agentes.passo import Execucao
 from athena.agentes.pedido import PRAZO
+from athena.agentes.redacao import PRAZO_DA_FICHA
+from athena.config.settings import Settings
 from athena.eventos.medicao import Passo
 from athena.ferramentas.chatwoot.escrita import NotaIncerta
 from athena.ferramentas.chatwoot.gravar import PRAZO_DA_GRAVACAO
 from athena.ferramentas.chatwoot.travas import MotivoTrava, TravaChatwoot
 from athena.ferramentas.contratos import EntradaGravacao
+from athena.ferramentas.planilhas import ficha
 from athena.redator.redator import ESPERA_POR_TENTATIVA, TENTATIVAS
+from athena.worker import PRAZO_DO_FLUXO
+from tests.planilhas_falsas import CAMPOS, AbaFalsa, Planilhas
 from tests.portas_falsas import PortasFalsas
 
 NOTA = "nota-inventada"
@@ -73,9 +78,22 @@ def test_prazos_de_dentro_acabam_antes_do_passo():
     criar_fluxo(PortasFalsas().portas, Espia("v3.4", None))
 
     assert PRAZO < ligacoes.PRAZO_DO_PEDIDO < segundos[Passo.PEDIDO]
-    redacoes = TENTATIVAS * ESPERA_POR_TENTATIVA
+    redacoes = PRAZO_DA_FICHA + TENTATIVAS * ESPERA_POR_TENTATIVA
     assert redacoes < ligacoes.PRAZO_DA_REDACAO < segundos[Passo.REDACAO]
+    juntos = min(segundos[Passo.CLASSIFICACAO], segundos[Passo.PEDIDO])
+    assert sum(segundos.values()) - juntos < PRAZO_DO_FLUXO
     assert segundos[Passo.DECISAO] > 2 * PRAZO_DA_GRAVACAO
+
+
+def test_ficha_do_redator_so_existe_com_as_planilhas_configuradas():
+    base = Planilhas(ficha.ferramenta)
+    base.ligar("1" + "a" * 30, "Base", AbaFalsa("Catálogo", ["Product"], ["A"]))
+    campos = {"database_url": "postgresql://u:s@h/db"}
+
+    buscar = ligacoes.ficha_com(Settings(**campos, **CAMPOS), base.engine, base.google.http)
+
+    assert buscar is not None and buscar("A") == ""
+    assert ligacoes.ficha_com(Settings(**campos), base.engine, None) is None
 
 
 def test_nota_que_nao_se_sabe_se_saiu_e_gravacao_incerta(monkeypatch, caplog):

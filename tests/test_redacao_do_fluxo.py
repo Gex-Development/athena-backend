@@ -1,12 +1,13 @@
 import json
 import logging
+import time
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import httpx
 import pytest
 
-from athena.agentes import regras
+from athena.agentes import redacao, regras
 from athena.agentes.modelos import PedidoDeTexto, SaidaPedido
 from athena.agentes.redacao import (
     ASSINATURA,
@@ -20,8 +21,10 @@ from athena.agentes.redacao import (
 from athena.conhecimento.padroes import ARQUIVO
 from athena.eventos.medicao import Medicao, Passo
 from athena.ferramentas.contratos import Canal, Oferta, Rastreio, TrechoConhecimento
+from athena.ferramentas.registro import ErroEntrada
 from athena.fila import MAX_TENTATIVAS
 from athena.ia.openrouter import ErroModelo, ErroTempo
+from athena.redator.fatos import MAX_FICHA
 from athena.redator.oferta import valores_do_caso
 from tests.fluxo_falso import entrada, fala, mensagem
 from tests.jev_falso import CATALOGO
@@ -78,11 +81,11 @@ class Modelo:
         return httpx.Response(200, json=corpo)
 
 
-def redigir(*respostas, configuracao=CONFIGURACAO, **campos):
+def redigir(*respostas, configuracao=CONFIGURACAO, ficha=None, **campos):
     modelo = Modelo(*respostas)
     http = httpx.Client(transport=httpx.MockTransport(modelo.responder))
     medicao = Medicao(passo=Passo.REDACAO, versao_catalogo="v3.4", conversa_id=77)
-    redator = Redator(engine_com(configuracao), CATALOGO, "chave", http)
+    redator = Redator(engine_com(configuracao), CATALOGO, "chave", http, ficha)
     return redator(caso(**campos), medicao), modelo, medicao
 
 
@@ -289,3 +292,46 @@ def test_redator_que_passa_do_prazo_volta_a_fila_e_na_ultima_tentativa_vira_nota
     saida = redator.sem_tempo(caso(entrada=conversa(tentativa=MAX_TENTATIVAS)), medicao)
 
     assert (saida.sem_texto, saida.falta) == ("falta_dado", SEM_RESPOSTA)
+
+
+def test_a_ficha_oficial_do_produto_vai_ao_redator():
+    pedidos = []
+
+    def buscar(produto):
+        pedidos.append(produto)
+        return "[Ficha oficial: Vita]\nApoia a energia."
+
+    _, modelo, _ = redigir(CERTA, ficha=buscar)
+
+    assert pedidos == ["Vita"]
+    assert "Apoia a energia." in json.dumps(modelo.corpos[0], ensure_ascii=False)
+
+
+def demorar(_):
+    time.sleep(0.4)
+    return "tarde"
+
+
+def cair(_):
+    raise ErroEntrada("segredo")
+
+
+@pytest.mark.parametrize("buscar", [lambda _: "", cair, demorar])
+def test_sem_ficha_o_redator_escreve_sem_descrever_o_produto(buscar, monkeypatch, caplog):
+    monkeypatch.setattr(redacao, "PRAZO_DA_FICHA", 0.05)
+
+    saida, modelo, _ = redigir(CERTA, ficha=buscar)
+
+    assert saida.texto
+    corpo = json.dumps(modelo.corpos[0], ensure_ascii=False)
+    assert "não tem ficha oficial" in corpo and "tarde" not in corpo
+    assert "segredo" not in caplog.text
+
+
+def test_a_conferencia_so_aceita_o_trecho_da_ficha_que_o_modelo_recebeu():
+    longa = "Apoia a energia. " * 900 + "Use por 180 days."
+    redator = Redator(engine_com(CONFIGURACAO), CATALOGO, "chave", ficha=lambda _: longa)
+
+    ficha = redator.com_ficha(briefing()).ficha_do_produto
+
+    assert len(ficha) <= MAX_FICHA and "180" not in ficha

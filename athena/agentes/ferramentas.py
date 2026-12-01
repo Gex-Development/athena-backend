@@ -55,7 +55,7 @@ from athena.ferramentas.ficha import (
 )
 from athena.ferramentas.pedidos import lake_buscar_pedido
 from athena.ferramentas.planilhas import buscar, ficha, ler, listar, produto
-from athena.ferramentas.planilhas.acervo import Acervo
+from athena.ferramentas.planilhas.acervo import Acervo, acervo_de
 from athena.ferramentas.rastreio import lake_rastreio
 from athena.ferramentas.registro import ErroEntrada, Ferramenta, funcao_do_agno
 from athena.ferramentas.regras import CELULA_POR_MOTIVO, checar_resposta
@@ -63,7 +63,6 @@ from athena.ferramentas.sinais import medir_irritacao
 from athena.identificacao.janela import NOVA_YORK, normalizar_codigo
 from athena.identificacao.pedidos import FontePedidos
 from athena.lake.executor import ExecutorAthena
-from athena.planilhas.google import get_http
 from athena.sensor.consulta import Sensor
 
 SEM_LAKE = "O lake ainda não está conectado. Avise o analista e não invente o pedido."
@@ -368,12 +367,6 @@ class Caixa:
             ),
             *(ferramentas_chatwoot(self.leitor) if self.leitor else ()),
         ]
-
-
-def acervo_de(settings: Settings, engine: Engine, http: httpx.Client | None) -> Acervo | None:
-    if not settings.planilhas_configuradas:
-        return None
-    return Acervo(settings, engine, http or get_http())
 
 
 def das_planilhas(acervo: Acervo) -> list[Ferramenta]:

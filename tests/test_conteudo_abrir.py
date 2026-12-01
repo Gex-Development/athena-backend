@@ -63,7 +63,7 @@ def test_abre_pdf_pelas_paginas_e_pela_busca():
         ("https://drive.google.com/open?id=1AbCdEfGhIjKlMnOpQrStUv", "do Drive não abre"),
         ("1AbCdEfGhIjKlMnOpQrStUvWxYz", "do Drive não abre"),
         ("https://drive.google.com/drive/my-drive", "Não reconheci o arquivo"),
-        ("https://drive.google.com/a/gex.com/file/d/1AbCdEfGhIjKlM/view", "Não reconheci"),
+        ("https://drive.google.com/a/gex.com/drive/folders/1AbCdEfGhIjKlM", "é uma pasta"),
         ("https://drive.google.com/uc?export=download", "Não reconheci o arquivo"),
         ("https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUv", "é uma pasta"),
     ],
@@ -111,6 +111,7 @@ ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz"
         ID,
         f"https://drive.google.com/file/d/{ID}/view?usp=drive_link",
         f"https://docs.google.com/document/u/0/d/{ID}/edit",
+        f"https://drive.google.com/a/gex.com/file/d/{ID}/view",
         f"https://drive.google.com/uc?export=download&id={ID}",
     ],
 )
