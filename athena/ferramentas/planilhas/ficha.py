@@ -120,10 +120,14 @@ def fichas_do_produto(acervo: Acervo, produto: str, quantas: int = MAX_PDFS) -> 
     links, outros = links_das_fichas(linhas, produto)
     if not links:
         links, outros = links_das_fichas(linhas, sem_quantidade(produto))
-    fichas = [ler_ficha(acervo, *link) for link in links[:quantas]]
+    fichas: list[Saida] = []
+    for link in links[:MAX_PDFS]:
+        fichas.append(ler_ficha(acervo, *link))
+        if sum("conteudo" in ficha for ficha in fichas) == quantas:
+            break
     achou = any("conteudo" in ficha for ficha in fichas)
     parcial = not abas or any(x.erro for x in lidas) or any(aba.tem_mais for aba in abas)
-    sem_ler = len(links) > quantas or any("erro" in ficha for ficha in fichas)
+    sem_ler = len(links) > len(fichas) or any("erro" in ficha for ficha in fichas)
     leitura = NOTA if achou else INCOMPLETA if parcial or sem_ler else FALTA
     leitura += PARCIAL if achou and (parcial or sem_ler) else ""
     saida = {"produto": inerte(produto), "encontrada": achou, "leitura": leitura}
