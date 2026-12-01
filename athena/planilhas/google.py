@@ -13,9 +13,11 @@ TETO = 12 * 1024 * 1024
 MOTIVO = re.compile(r"[A-Za-z_]{1,60}")
 RECUSAS_DO_CLIENTE = ("invalid_client", "unauthorized_client", "deleted_client")
 COTA = ("rateLimitExceeded", "userRateLimitExceeded", "RATE_LIMIT_EXCEEDED", "RESOURCE_EXHAUSTED")
+SEM_ESCOPO = ("insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT")
 API_DESLIGADA = ("accessNotConfigured", "SERVICE_DISABLED")
 NAO_NATIVA = ("failedPrecondition", "FAILED_PRECONDITION")
 LIMITE_DO_GOOGLE = "O Google limitou as leituras (cota por minuto). Tente de novo em um minuto."
+SEM_PERMISSAO = "Falta a permissão de ler planilhas ou o Drive. Reconecte e permita as duas."
 POR_MOTIVO = {
     "desconectada": "A integração Planilhas não está conectada agora.",
     "ilegivel": "A autorização guardada não abre com a chave atual. Reconecte.",
@@ -26,17 +28,19 @@ POR_MOTIVO = {
     ),
     "too_large": "Esta parte tem texto demais. Peça para dividir a aba ou encurtar as células.",
     "sem_token": "O Google não mandou a autorização permanente. Reconecte.",
-    "escopo": "A permissão de ler planilhas não foi concedida. Reconecte e permita.",
+    "escopo": SEM_PERMISSAO,
     "bad_response": "O Google respondeu fora do formato esperado. Tente de novo.",
     **dict.fromkeys(
         RECUSAS_DO_CLIENTE,
         "O Google recusou o Client ID ou o Client Secret (o cliente OAuth foi apagado ou o segredo "
         "foi trocado no Google Cloud). Corrija a credencial e reconecte.",
     ),
+    **dict.fromkeys(SEM_ESCOPO, SEM_PERMISSAO),
     **dict.fromkeys(COTA, LIMITE_DO_GOOGLE),
     **dict.fromkeys(
         API_DESLIGADA,
-        "A API do Google Sheets não está ativada no Google Cloud. Ative-a e tente de novo.",
+        "A API do Google Sheets ou do Drive não está ativada no Google Cloud. Ative-a e tente de "
+        "novo.",
     ),
     **dict.fromkeys(
         NAO_NATIVA,
@@ -80,24 +84,43 @@ def motivo_do_corpo(dados: Any) -> str:
     return str(motivos[0] if motivos else erro.get("status"))
 
 
-def pedir(http: httpx.Client, metodo: str, url: str, **pedido: Any) -> dict[str, Any]:
+def receber(
+    http: httpx.Client, metodo: str, url: str, teto: int, **pedido: Any
+) -> tuple[int, bytes]:
     corpo = bytearray()
     try:
-        with http.stream(metodo, url, timeout=PRAZO, **pedido) as resposta:
+        with http.stream(metodo, url, **{"timeout": PRAZO} | pedido) as resposta:
             for pedaco in resposta.iter_bytes():
                 corpo += pedaco
-                if len(corpo) > TETO:
+                if len(corpo) > teto:
                     raise ErroGoogle(0, "too_large")
-        dados = json.loads(corpo)
     except httpx.HTTPError:
         raise ErroGoogle(0, "network") from None
+    return resposta.status_code, bytes(corpo)
+
+
+def do_json(corpo: bytes) -> Any:
+    try:
+        return json.loads(corpo)
     except ValueError:
-        dados = None
-    if resposta.status_code != 200:
-        raise ErroGoogle(resposta.status_code, motivo_do_corpo(dados))
+        return None
+
+
+def pedir(http: httpx.Client, metodo: str, url: str, **pedido: Any) -> dict[str, Any]:
+    status, corpo = receber(http, metodo, url, TETO, **pedido)
+    dados = do_json(corpo)
+    if status != 200:
+        raise ErroGoogle(status, motivo_do_corpo(dados))
     if not isinstance(dados, dict):
         raise ErroGoogle(0, "bad_response")
     return dados
+
+
+def baixar(http: httpx.Client, url: str, teto: int, **pedido: Any) -> bytes:
+    status, corpo = receber(http, "GET", url, teto, **pedido)
+    if status != 200:
+        raise ErroGoogle(status, motivo_do_corpo(do_json(corpo)))
+    return corpo
 
 
 def ler_planilha(
