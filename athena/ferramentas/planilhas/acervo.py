@@ -9,6 +9,7 @@ from athena.config.settings import Settings
 from athena.ferramentas.externo import dobrar, inerte
 from athena.ferramentas.registro import ErroEntrada
 from athena.planilhas.acesso import ler_selecao, token_de_acesso
+from athena.planilhas.drive import Arquivo, Drive
 from athena.planilhas.google import ErroGoogle
 from athena.planilhas.grade import Aba, Folha, Leitor
 
@@ -96,6 +97,10 @@ class Acervo:
 
     def leitor(self) -> Leitor:
         return Leitor(self.http, token_de_acesso(self.settings, self.engine, self.http))
+
+    def no_drive(self, id: str) -> Arquivo:
+        token = token_de_acesso(self.settings, self.engine, self.http)
+        return Drive(self.http, token).abrir(id, ler_selecao(self.engine))
 
     def ler(self, planilha: str = "", aba: str = "") -> list[Lida]:
         ligadas = self.ligadas()
