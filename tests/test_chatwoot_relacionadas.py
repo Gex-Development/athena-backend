@@ -67,6 +67,20 @@ def test_so_quarenta_sao_lidas_e_lista_cheia_avisa_que_pode_haver_mais():
     assert saida["notas"][0].startswith("Pode haver outras conversas")
     assert "as outras 17 entram só na contagem" in saida["notas"][1]
     assert "Não cite as datas" in saida["leitura"]
+    assert "Este cliente tem pelo menos 58 conversas" in saida["leitura"]
+
+
+@pytest.mark.parametrize(
+    ("proprio", "outro"),
+    [("987654321", "+5521987654321"), ("+5521987654321", "987654321")],
+)
+def test_telefone_sem_ddd_nao_junta_outra_pessoa(proprio, outro):
+    campos = {"email": None}
+    meta = {"sender": contato(5, phone_number=proprio, **campos)}
+    falso = montar([conversa(702, meta=meta), do_contato(703, 6)])
+    falso.contatos = [contato(6, phone_number=outro, **campos)]
+
+    assert ler(falso)["conversas_do_cliente"]["total"] == 1
 
 
 def test_o_que_passa_do_tamanho_entra_so_na_contagem():
@@ -88,6 +102,7 @@ def test_falha_ao_ler_uma_das_outras_nao_perde_as_demais_nem_a_contagem():
     assert (outras(saida), saida["conversas_do_cliente"]["abertas"]) == ([700], 3)
     assert "de 1 outras do cliente; as outras 1 entram só na contagem." in saida["notas"][0]
     assert "Este cliente tem 3 conversas" in saida["leitura"]
+    assert "JUNTANDO esta e as 1 outras que vieram" in saida["leitura"]
 
 
 def test_falha_ao_achar_as_outras_vira_nota():

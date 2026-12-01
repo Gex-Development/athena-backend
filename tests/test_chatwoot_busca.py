@@ -84,7 +84,7 @@ def test_limite_de_conversas_padrao_dez_e_no_maximo_vinte():
 
     saida = buscar(falso, email=CLIENTE)
     assert numeros(saida) == list(range(25, 15, -1))
-    assert saida["nota"] == "Mostrando 10 de 25 conversas (limite até 20)."
+    assert saida["nota"] == "Mostrando 10 de 25 conversas; o máximo é 20."
     assert len(numeros(buscar(falso, email=CLIENTE, limite=99))) == 20
 
 

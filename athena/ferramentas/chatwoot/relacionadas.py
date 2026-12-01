@@ -15,6 +15,7 @@ from athena.ferramentas.chatwoot.mensagens import mensagem_saida, que_cabem
 from athena.ferramentas.chatwoot.modelos import Conversa
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 
+COM_DDD = 10
 MAXIMO_LIDAS = 40
 MENSAGENS_DE_CADA = 15
 MAX_MENSAGEM = 600
@@ -28,8 +29,16 @@ def _conversas_do_cliente(
     if (proprio := conversa.contato) is None:
         return Pagina((conversa,), True)
     telefone, email = digitos(proprio.telefone), (proprio.email or "").strip().lower()
-    achados = contatos_do_cliente(leitor, telefone if len(telefone) >= 8 else "", email, prazo)
-    contatos = {contato.id: contato for contato in (proprio, *achados.itens)}
+    if len(telefone) < COM_DDD:
+        telefone = ""
+    achados = contatos_do_cliente(leitor, telefone, email, prazo)
+    mesmos = [
+        contato
+        for contato in achados.itens
+        if len(digitos(contato.telefone)) >= COM_DDD
+        or (email and email == (contato.email or "").strip().lower())
+    ]
+    contatos = {contato.id: contato for contato in (proprio, *mesmos)}
     paginas = conversas_de(leitor, contatos.values(), prazo)
     todas = recentes_primeiro([*(c for pagina in paginas for c in pagina.itens), conversa])
     return Pagina(tuple(todas), achados.completa and all(pagina.completa for pagina in paginas))
@@ -63,7 +72,7 @@ def _contar(conversas: Pagina[Conversa]) -> dict[str, Any]:
     return contagem
 
 
-def _instrucao(contagem: Mapping[str, Any]) -> str:
+def _instrucao(contagem: Mapping[str, Any], lidas: int, completa: bool) -> str:
     total, abertas = contagem["total"], contagem["abertas"]
     outros = [f"{contagem[nome]} {nome}" for nome in ("pendentes", "adiadas") if contagem[nome]]
     extras = f" (e {' e '.join(outros)})" if outros else ""
@@ -71,9 +80,11 @@ def _instrucao(contagem: Mapping[str, Any]) -> str:
     if dia := contagem.get("abertas_todas_do_mesmo_dia"):
         quando = "de hoje" if dia == "hoje" else f"do dia {dia}"
         fim = f"Diga também que as {abertas} abertas são todas {quando}."
+    quantas = total if completa else f"pelo menos {total}"
+    quais = "todas elas" if lidas == total - 1 else f"esta e as {lidas} outras que vieram"
     return (
-        f"Este cliente tem {total} conversas no Chatwoot (esta e mais {total - 1}). Resuma o "
-        "contexto JUNTANDO todas elas (o que ele pediu em cada uma, o que já foi respondido ou "
+        f"Este cliente tem {quantas} conversas no Chatwoot (esta e mais {total - 1}). Resuma o "
+        f"contexto JUNTANDO {quais} (o que ele pediu em cada uma, o que já foi respondido ou "
         f'prometido), e comece dizendo: "Este resumo traz o contexto das {total} conversas que '
         f'encontrei deste cliente: {contagem["resolvidas"]} resolvidas e {abertas} abertas"'
         f"{extras}. {fim}"
@@ -92,5 +103,7 @@ def ler_do_cliente(
             f"Mensagens lidas: desta conversa e de {len(lidas)} outras do cliente; "
             f"as outras {sobram} entram só na contagem."
         )
-    saida = {"conversas_do_cliente": contagem, "outras_conversas_do_cliente": lidas}
-    return saida | ({"leitura": _instrucao(contagem)} if contagem["total"] > 1 else {}), notas
+    saida: dict[str, Any] = {"conversas_do_cliente": contagem, "outras_conversas_do_cliente": lidas}
+    if contagem["total"] > 1:
+        saida["leitura"] = _instrucao(contagem, len(lidas), todas.completa)
+    return saida, notas

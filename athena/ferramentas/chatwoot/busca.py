@@ -104,7 +104,7 @@ def buscar_conversas(
     mostradas = achadas[: limite(argumentos.get("limite"), 10, 20)]
     notas = [] if mostradas else [SEM_CONVERSA]
     if len(achadas) > len(mostradas):
-        notas.append(f"Mostrando {len(mostradas)} de {len(achadas)} conversas (limite até 20).")
+        notas.append(f"Mostrando {len(mostradas)} de {len(achadas)} conversas; o máximo é 20.")
     if not completa:
         notas.append(HA_MAIS)
     nota = {"nota": " ".join(notas)} if notas else {}
