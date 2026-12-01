@@ -22,6 +22,10 @@ E_PASTA = (
     "Isso é uma pasta do Drive, não um arquivo. Informe o link (ou o ID) do arquivo que está "
     "dentro dela."
 )
+PASSOU = (
+    f"passa do limite e não foi aberto (PDF: {MAX_PDF // MB} MB; texto e exportação: "
+    f"{MAX_TEXTO // MB} MB)."
+)
 SO_O_TEXTO = (
     "Documento grande (muitas imagens): a Athena leu só o texto dele; os links do documento podem "
     "não aparecer."
@@ -54,57 +58,53 @@ class Drive:
         self.http = http
         self.cabecalhos = {"Authorization": f"Bearer {token}"}
 
-    def corpo(self, caminho: str, teto: int, **parametros: str) -> bytes:
+    def corpo(self, id: str, teto: int, exportar: str = "") -> bytes:
+        parametros = {"mimeType": exportar} if exportar else {"alt": "media"}
         parametros["supportsAllDrives"] = "true"
-        url = ARQUIVOS + caminho
+        url = f"{ARQUIVOS}{id}{'/export' if exportar else ''}"
         pedido = {"params": parametros, "headers": self.cabecalhos, "timeout": PRAZO}
-        return de_novo(lambda: baixar(self.http, url, teto, **pedido))
+        return de_novo(lambda: baixar(self.http, "GET", url, teto, **pedido))
 
     def dados(self, id: str) -> dict[str, Any]:
         parametros = {"fields": CAMPOS, "supportsAllDrives": "true"}
         pedido = {"params": parametros, "headers": self.cabecalhos}
         return de_novo(lambda: pedir(self.http, "GET", ARQUIVOS + id, **pedido))
 
-    def exportar(self, id: str, mime: str, teto: int) -> bytes:
-        return self.corpo(f"{id}/export", teto, mimeType=mime)
-
     def documento(self, id: str) -> tuple[bytes, str, str]:
         try:
-            return self.exportar(id, HTML, MAX_EXPORTADO), HTML, ""
+            return self.corpo(id, MAX_EXPORTADO, HTML), HTML, ""
         except ErroGoogle as falha:
             if falha.motivo not in GRANDE_DEMAIS:
                 raise
-        return self.exportar(id, TEXTO_SIMPLES, MAX_TEXTO), TEXTO_SIMPLES, SO_O_TEXTO
+        return self.corpo(id, MAX_TEXTO, TEXTO_SIMPLES), TEXTO_SIMPLES, SO_O_TEXTO
 
     def abrir(self, id: str, ligadas: Container[str]) -> Arquivo:
         dados = self.dados(id)
         nome, mime = str(dados.get("name") or "")[:MAX_NOME], str(dados.get("mimeType") or "")
         if motivo := recusa(id, nome, mime, dados, ligadas):
             raise DriveRecusado(motivo)
+        try:
+            return self.ler(id, nome, mime)
+        except ErroGoogle as falha:
+            if falha.motivo not in GRANDE_DEMAIS:
+                raise
+        raise DriveRecusado(f'O arquivo "{nome}" {PASSOU}')
+
+    def ler(self, id: str, nome: str, mime: str) -> Arquivo:
         endereco, aviso = f"https://drive.google.com/file/d/{id}/view", ""
         if mime == PDF:
-            return Arquivo(nome, "pdf", Baixado(endereco, "pdf", self.arquivo(id, nome, MAX_PDF)))
+            return Arquivo(nome, "pdf", Baixado(endereco, "pdf", self.corpo(id, MAX_PDF)))
         if mime == DOCUMENTO:
             tipo, endereco = "documento", f"https://docs.google.com/document/d/{id}/"
             corpo, mime, aviso = self.documento(id)
         elif mime == APRESENTACAO:
             tipo, mime = "apresentacao", TEXTO_SIMPLES
-            corpo = self.exportar(id, TEXTO_SIMPLES, MAX_TEXTO)
+            corpo = self.corpo(id, MAX_TEXTO, TEXTO_SIMPLES)
         else:
-            lido: Tipo = "html" if mime == HTML else "texto"
-            corpo = self.arquivo(id, nome, MAX_TEXTO)
-            return Arquivo(nome, "texto", Baixado(endereco, lido, corpo, mime))
-        lido = "html" if mime == HTML else "texto"
-        return Arquivo(nome, tipo, Baixado(endereco, lido, corpo, f"{mime}; charset=utf-8"), aviso)
-
-    def arquivo(self, id: str, nome: str, teto: int) -> bytes:
-        try:
-            return self.corpo(id, teto, alt="media")
-        except ErroGoogle as falha:
-            if falha.motivo != "too_large":
-                raise
-            limite = f"passa do limite de {teto // MB} MB e não foi aberto"
-            raise DriveRecusado(f'O arquivo "{nome}" {limite}.') from None
+            tipo, corpo = "texto", self.corpo(id, MAX_TEXTO)
+        lido: Tipo = "html" if mime == HTML else "texto"
+        charset = "" if tipo == "texto" else "; charset=utf-8"
+        return Arquivo(nome, tipo, Baixado(endereco, lido, corpo, mime + charset), aviso)
 
 
 def recusa(id: str, nome: str, mime: str, dados: dict[str, Any], ligadas: Container[str]) -> str:

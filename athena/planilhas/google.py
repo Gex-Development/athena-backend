@@ -39,8 +39,7 @@ POR_MOTIVO = {
     **dict.fromkeys(COTA, LIMITE_DO_GOOGLE),
     **dict.fromkeys(
         API_DESLIGADA,
-        "A API do Google Sheets ou do Drive não está ativada no Google Cloud. Ative-a e tente de "
-        "novo.",
+        "A API do Google (Sheets ou Drive) não está ativada no Google Cloud. Ative-a.",
     ),
     **dict.fromkeys(
         NAO_NATIVA,
@@ -84,9 +83,14 @@ def motivo_do_corpo(dados: Any) -> str:
     return str(motivos[0] if motivos else erro.get("status"))
 
 
-def receber(
-    http: httpx.Client, metodo: str, url: str, teto: int, **pedido: Any
-) -> tuple[int, bytes]:
+def do_json(corpo: bytes | bytearray) -> Any:
+    try:
+        return json.loads(corpo)
+    except ValueError:
+        return None
+
+
+def baixar(http: httpx.Client, metodo: str, url: str, teto: int, **pedido: Any) -> bytes:
     corpo = bytearray()
     try:
         with http.stream(metodo, url, **{"timeout": PRAZO} | pedido) as resposta:
@@ -96,31 +100,16 @@ def receber(
                     raise ErroGoogle(0, "too_large")
     except httpx.HTTPError:
         raise ErroGoogle(0, "network") from None
-    return resposta.status_code, bytes(corpo)
-
-
-def do_json(corpo: bytes) -> Any:
-    try:
-        return json.loads(corpo)
-    except ValueError:
-        return None
+    if resposta.status_code != 200:
+        raise ErroGoogle(resposta.status_code, motivo_do_corpo(do_json(corpo)))
+    return bytes(corpo)
 
 
 def pedir(http: httpx.Client, metodo: str, url: str, **pedido: Any) -> dict[str, Any]:
-    status, corpo = receber(http, metodo, url, TETO, **pedido)
-    dados = do_json(corpo)
-    if status != 200:
-        raise ErroGoogle(status, motivo_do_corpo(dados))
+    dados = do_json(baixar(http, metodo, url, TETO, **pedido))
     if not isinstance(dados, dict):
         raise ErroGoogle(0, "bad_response")
     return dados
-
-
-def baixar(http: httpx.Client, url: str, teto: int, **pedido: Any) -> bytes:
-    status, corpo = receber(http, "GET", url, teto, **pedido)
-    if status != 200:
-        raise ErroGoogle(status, motivo_do_corpo(do_json(corpo)))
-    return corpo
 
 
 def ler_planilha(

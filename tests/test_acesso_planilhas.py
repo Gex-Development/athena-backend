@@ -6,7 +6,7 @@ import pytest
 from athena.config.cifra import SegredoCifrado, decifrar
 from athena.config.settings import Settings
 from athena.planilhas import google as modulo
-from athena.planilhas.acesso import CHAVE, ESCOPO, conectar, token_de_acesso
+from athena.planilhas.acesso import CHAVE, ESCOPO, ESCOPOS, conectar, token_de_acesso
 from athena.planilhas.google import TOKEN, ErroGoogle, pedir
 from tests.configuracao_falsa import EngineFalsa
 from tests.planilhas_falsas import CAMPOS, CHAVE_AES, Google
@@ -50,6 +50,8 @@ def test_conectar_guarda_so_o_refresh_token_cifrado(google):
         ((400, {"error": "invalid_grant"}), "invalid_grant"),
         ((200, TOKENS | {"refresh_token": None}), "sem_token"),
         ((200, TOKENS | {"scope": "openid"}), "escopo"),
+        ((200, TOKENS | {"scope": ESCOPOS[0]}), "escopo"),
+        ((200, TOKENS | {"scope": ESCOPOS[1]}), "escopo"),
     ],
 )
 def test_conectar_que_falha_mantem_a_autorizacao_anterior(google, resposta, motivo):
