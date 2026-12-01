@@ -156,3 +156,14 @@ def test_o_redator_le_so_a_primeira_ficha(base):
     saida = fichas_do_produto(base.acervo, "ProdutoX", quantas=1)
     assert [f["pdf"] for f in saida["fichas"]] == ["Base X.pdf"]
     assert saida["leitura"].endswith(ficha.PARCIAL)
+
+
+def test_primeira_ficha_que_nao_abre_nao_esconde_a_segunda(base):
+    base.ligar(OUTRA, "Outra", AbaFalsa("Catálogo", COLUNAS, ["ProdutoX (RR)", "", link(PDF_B)]))
+    base.google.arquivos[PDF_B] = base.google.arquivos[PDF_A]
+    base.google.arquivos[PDF_A] = ("Imagem.pdf", montar_pdf([[]]))
+
+    saida = fichas_do_produto(base.acervo, "ProdutoX", quantas=1)
+
+    assert ["conteudo" in lida for lida in saida["fichas"]] == [False, True]
+    assert texto_da_ficha(saida).startswith("[Ficha oficial: ProdutoX (RR)")
