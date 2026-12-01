@@ -10,6 +10,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    RootModel,
     StringConstraints,
     ValidationError,
 )
@@ -24,10 +25,15 @@ from athena.agentes.pedido import Fontes
 from athena.config.painel import campo_com_erro
 from athena.config.settings import Settings
 from athena.eventos.medicao import Medicao, Passo, gravar_medicao
+from athena.ferramentas.banco import ferramentas_do_banco
+from athena.ferramentas.banco_localizar import ferramenta_de_localizar
+from athena.ferramentas.calendario import calendario_eua
 from athena.ferramentas.chatwoot.leitura import ClienteLeitura
+from athena.ferramentas.chatwoot.registro import ferramentas_chatwoot
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.classificar import classificar_conversa
 from athena.ferramentas.conhecimento import buscar_conhecimento
+from athena.ferramentas.conteudo import CONTEUDO_ABRIR
 from athena.ferramentas.contratos import (
     Canal,
     Classificacao,
@@ -48,12 +54,16 @@ from athena.ferramentas.ficha import (
     montar_ficha,
 )
 from athena.ferramentas.pedidos import lake_buscar_pedido
+from athena.ferramentas.planilhas import buscar, ler, listar, produto
+from athena.ferramentas.planilhas.acervo import Acervo
 from athena.ferramentas.rastreio import lake_rastreio
 from athena.ferramentas.registro import ErroEntrada, Ferramenta, funcao_do_agno
 from athena.ferramentas.regras import CELULA_POR_MOTIVO, checar_resposta
 from athena.ferramentas.sinais import medir_irritacao
 from athena.identificacao.janela import NOVA_YORK, normalizar_codigo
 from athena.identificacao.pedidos import FontePedidos
+from athena.lake.executor import ExecutorAthena
+from athena.planilhas.google import get_http
 from athena.sensor.consulta import Sensor
 
 SEM_LAKE = "O lake ainda não está conectado. Avise o analista e não invente o pedido."
@@ -125,6 +135,28 @@ class DoTexto(Argumentos):
     texto: str = Field(min_length=1, description="Texto que iria ao cliente.")
     canal: Canal
     oferta: DaOferta | None = Field(default=None, description="A oferta que o texto cita.")
+
+
+class DoCalendario(Argumentos):
+    data_inicio: str | None = Field(
+        default=None,
+        description="Data de partida no formato AAAA-MM-DD (aprovação ou compra do pedido, ou "
+        "último evento).",
+    )
+    dias_uteis: int | None = Field(
+        default=None,
+        description="Prazo em dias úteis, de 1 a 60 (o informado pela transportadora), para "
+        "calcular a data-limite.",
+    )
+    transportadora: str | None = Field(
+        default=None,
+        description="Nome da transportadora (USPS fecha em todos os feriados federais; as "
+        "demais, nos 6 grandes).",
+    )
+
+
+def calendario(entrada: DoCalendario) -> BaseModel:
+    return RootModel[dict[str, Any]](calendario_eua(**entrada.model_dump()))
 
 
 def sem_referencia(valor: Any, definicoes: Mapping[str, Any]) -> Any:
@@ -323,7 +355,27 @@ class Caixa:
                 DoTexto,
                 self.checagem,
             ),
+            CONTEUDO_ABRIR,
+            ferramenta(
+                "calendario_eua",
+                "Calendário dos EUA para prazos de envio, calculado em código (use SEMPRE para "
+                "qualquer conta de data): hoje nos EUA, feriados federais perto de hoje e quem "
+                "fecha em cada um, dias úteis desde uma data e a data-limite de um prazo em dias "
+                "úteis para a transportadora.",
+                DoCalendario,
+                calendario,
+            ),
+            *(ferramentas_chatwoot(self.leitor) if self.leitor else ()),
         ]
+
+
+def das_planilhas(
+    settings: Settings, engine: Engine, http: httpx.Client | None
+) -> list[Ferramenta]:
+    if not settings.planilhas_configuradas:
+        return []
+    acervo = Acervo(settings, engine, http or get_http())
+    return [modulo.ferramenta(acervo) for modulo in (listar, buscar, produto, ler)]
 
 
 def funcoes_do_atendimento(
@@ -332,6 +384,8 @@ def funcoes_do_atendimento(
     fontes: Fontes | None = None,
     ia: httpx.Client | None = None,
     chatwoot: httpx.Client | None = None,
+    lake: ExecutorAthena | None = None,
+    planilhas: httpx.Client | None = None,
 ) -> list[Function]:
     try:
         leitor = ClienteLeitura(settings, chatwoot) if settings.caixas_de_leitura else None
@@ -339,4 +393,6 @@ def funcoes_do_atendimento(
         leitor = None
     sensor = criar_sensor(engine, (settings.openrouter_api_key or "").strip() or None, ia)
     caixa = Caixa(engine, fontes or Fontes(), sensor, leitor)
-    return [funcao_do_agno(pronta) for pronta in caixa.ferramentas()]
+    banco = [*ferramentas_do_banco(lake), ferramenta_de_localizar(lake)] if lake else []
+    prontas = [*caixa.ferramentas(), *banco, *das_planilhas(settings, engine, planilhas)]
+    return [funcao_do_agno(pronta) for pronta in prontas]

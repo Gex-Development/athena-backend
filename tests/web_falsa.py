@@ -17,6 +17,7 @@ class WebFalsa:
 
     def pagina(self, url, *pedacos, status=200, ips=(IP_PUBLICO,), cabecalhos=None):
         self.dns.setdefault(httpx.URL(url).host, list(ips))
+        cabecalhos = {"content-type": "text/html", **(cabecalhos or {})}
         self.sites[url] = httpx.Response(status, headers=cabecalhos, content=fluxo(pedacos))
 
     async def resolver(self, host):

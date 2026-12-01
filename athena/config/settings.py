@@ -163,6 +163,11 @@ class Settings(BaseSettings):
         return self
 
     @property
+    def planilhas_configuradas(self) -> bool:
+        cliente = self.planilhas_client_id and self.planilhas_client_secret
+        return bool(cliente and self.integrations_key)
+
+    @property
     def dominios(self) -> set[str]:
         return {d.strip().lower() for d in self.dominios_permitidos.split(",") if d.strip()}
 

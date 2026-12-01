@@ -1,6 +1,6 @@
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -38,6 +38,11 @@ NOMES = [
     "buscar_conhecimento",
     "definir_oferta",
     "checar_resposta",
+    "conteudo_abrir",
+    "calendario_eua",
+    "chatwoot_buscar_conversas",
+    "chatwoot_ler_conversa",
+    "chatwoot_contato",
 ]
 EM_BRANCO = {"codigo": "AAAA1111", "plataforma": " "}
 OFERTA = {"codigo": "AAAA1111", "motivo": "arrependimento", "recusas_anteriores": 0}
@@ -87,10 +92,15 @@ def test_o_agente_recebe_as_mesmas_ferramentas_do_fluxo_e_nenhuma_escreve():
 
 
 @pytest.mark.parametrize(
-    "campos", [{"openrouter_api_key": None}, {"chatwoot_caixas": "", "chatwoot_api_token": None}]
+    ("campos", "nomes"),
+    [
+        ({"openrouter_api_key": None}, NOMES[2:]),
+        ({"chatwoot_caixas": ""}, NOMES[2:-3]),
+        ({"chatwoot_api_token": None}, NOMES[2:-3]),
+    ],
 )
-def test_sem_chave_ou_sem_caixa_as_ferramentas_de_conversa_ficam_de_fora(campos):
-    assert list(funcoes(chatwoot_caixas_atendimento="", **campos)) == NOMES[2:]
+def test_sem_chave_ou_sem_caixa_as_ferramentas_de_conversa_ficam_de_fora(campos, nomes):
+    assert list(funcoes(chatwoot_caixas_atendimento="", **campos)) == nomes
 
 
 def test_classificar_e_medir_leem_a_conversa_e_gravam_o_custo_do_chat(medidas):
@@ -217,6 +227,19 @@ def test_checagem_so_aceita_o_valor_da_oferta_recalculada():
     assert usar("checar_resposta", **certa)["aprovada"]
     assert not usar("checar_resposta", **certa | {"texto": "We can refund US$ 40.00."})["aprovada"]
     assert not usar("checar_resposta", texto="It costs US$ 4.50.", canal="sms")["aprovada"]
+
+
+def test_calendario_calcula_o_prazo_e_recusa_data_errada():
+    ontem = (datetime.now(UTC) - timedelta(days=2)).strftime("%Y-%m-%d")
+    saida = usar("calendario_eua", data_inicio=ontem, dias_uteis=5, transportadora="USPS")
+
+    assert saida["prazo"]["dias_uteis"] == 5 and not saida["prazo"]["ja_venceu"]
+    assert "hoje_eua" in usar("calendario_eua")
+    parametros = funcoes()["calendario_eua"].parameters
+    assert list(parametros["properties"]) == ["data_inicio", "dias_uteis", "transportadora"]
+    assert parametros["required"] == []
+    assert "AAAA-MM-DD" in usar("calendario_eua", data_inicio="ontem")["erro"]
+    assert usar("calendario_eua", dias_uteis="x")["erro"] == "Dados inválidos: dias_uteis."
 
 
 def test_conhecimento_vem_dos_padroes():

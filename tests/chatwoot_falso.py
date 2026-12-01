@@ -44,7 +44,7 @@ def contato(numero, *caixas, **campos):
 class Chatwoot:
     def __init__(self, conversas):
         self.conversas = {c["id"]: c for c in conversas}
-        self.fixas, self.mensagens, self.pedidos = {}, {}, []
+        self.fixas, self.mensagens, self.pedidos, self.contatos = {}, {}, [], []
         self.http = httpx.Client(transport=httpx.MockTransport(self.responder))
 
     def caminhos(self):
@@ -82,6 +82,15 @@ class Chatwoot:
         match caminho.strip("/").split("/"):
             case ["teams"]:
                 return [{"id": 3}, {"id": 4}]
+            case ["inboxes"]:
+                return {"payload": [{"id": 62, "name": "Caixa de Teste"}]}
+            case ["contacts", "search"]:
+                termo, inicio = params["q"].lower(), 15 * (int(params["page"]) - 1)
+                achados = [c for c in self.contatos if termo in str(c).lower()]
+                return {"payload": achados[inicio : inicio + 15]}
+            case ["contacts", numero, "conversations"]:
+                todas = self.conversas.values()
+                return {"payload": [c for c in todas if c["meta"]["sender"]["id"] == int(numero)]}
             case [_, numero, "messages"]:
                 antes = int(params.get("before", 10**9))
                 todas = [m for m in self.mensagens.get(int(numero), []) if m["id"] < antes]
