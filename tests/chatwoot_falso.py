@@ -82,6 +82,8 @@ class Chatwoot:
         match caminho.strip("/").split("/"):
             case ["teams"]:
                 return [{"id": 3}, {"id": 4}]
+            case ["inboxes"]:
+                return {"payload": [{"id": 62, "name": "Caixa de Teste"}]}
             case [_, numero, "messages"]:
                 antes = int(params.get("before", 10**9))
                 todas = [m for m in self.mensagens.get(int(numero), []) if m["id"] < antes]
