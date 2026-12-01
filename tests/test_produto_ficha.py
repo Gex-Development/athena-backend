@@ -123,3 +123,22 @@ def test_leitura_parcial_nao_vira_ficha_inexistente(base, sem):
 
 def test_numero_com_ponto_nao_casa_com_numero_junto():
     assert ficha.junto("Mel 1.5") != ficha.junto("Mel 15") == ficha.junto("Mel15")
+
+
+@pytest.mark.parametrize(
+    "pedido",
+    [
+        "ProdutoX - 2 Bottles",
+        "ProdutoX - 6 Bottles - BEST OFFER!",
+        "Produto X - 6 Bottles (Upgrade)",
+        "ProdutoX 3x Bottles",
+    ],
+)
+def test_nome_do_pedido_com_quantidade_acha_a_ficha(base, pedido):
+    saida = base.usar(produto=pedido)
+    assert [f["pdf"] for f in saida["fichas"]] == ["Base X.pdf"]
+
+
+@pytest.mark.parametrize("pedido", ["ProdutoX Powder - 2 Bottles", "2 Bottles"])
+def test_quantidade_tirada_nao_troca_de_produto(base, pedido):
+    assert "Base X.pdf" not in [f.get("pdf") for f in base.usar(produto=pedido)["fichas"]]

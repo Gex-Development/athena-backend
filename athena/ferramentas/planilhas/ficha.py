@@ -3,6 +3,7 @@ from collections.abc import Iterable, Mapping
 from contextlib import suppress
 from typing import Any
 
+from athena.conteudo.links import QUANTIDADE
 from athena.ferramentas.conteudo import abrir, ref_do_drive
 from athena.ferramentas.externo import dobrar, inerte
 from athena.ferramentas.planilhas.acervo import MAX_NOME, Acervo, Saida, texto
@@ -20,6 +21,7 @@ from athena.planilhas.google import ErroGoogle
 ABAS_DO_CATALOGO = "catalog"
 MAX_PDFS = 3
 MAX_CARACTERES = 24_000
+DEPOIS_DO_NOME = re.compile(r"\s[-–|]\s")
 COLUNA_DA_BASE = re.compile(r"base\s*de\s*conhecimento")
 CORTADA = (
     "A ficha é maior do que coube aqui: não conclua que algo não está nela. Leia o resto com "
@@ -62,6 +64,11 @@ Link = tuple[str, str]
 
 def junto(nome: str) -> str:
     return re.sub(r"(?<=\d) (?=\d)", "-", nome_base(nome)).replace(" ", "")
+
+
+def sem_quantidade(produto: str) -> str:
+    nome = DEPOIS_DO_NOME.split(QUANTIDADE.split(produto)[0])[0].strip(" -–|")
+    return nome or produto
 
 
 def links_das_fichas(achadas: Iterable[Saida], produto: str) -> tuple[list[Link], list[str]]:
@@ -109,9 +116,10 @@ def fichas_do_produto(acervo: Acervo, produto: str) -> Saida:
         raise ErroEntrada(falha.mensagem) from None
     todas = [aba for lida in lidas for aba in lida.abas]
     abas = [aba for aba in todas if plataforma_da_aba(aba.folha.titulo) == CATALOGO]
-    links, outros = links_das_fichas(
-        (linha_mostrada(aba, linha) for aba in abas for linha in aba.dados), produto
-    )
+    linhas = [linha_mostrada(aba, linha) for aba in abas for linha in aba.dados]
+    links, outros = links_das_fichas(linhas, produto)
+    if not links:
+        links, _ = links_das_fichas(linhas, sem_quantidade(produto))
     fichas = [ler_ficha(acervo, *link) for link in links[:MAX_PDFS]]
     achou = any("conteudo" in ficha for ficha in fichas)
     parcial = not abas or any(x.erro for x in lidas) or any(aba.tem_mais for aba in abas)
