@@ -3,6 +3,7 @@ from collections.abc import Iterable, Mapping
 from contextlib import suppress
 from typing import Any
 
+from athena.conteudo.links import QUANTIDADE
 from athena.ferramentas.conteudo import abrir, ref_do_drive
 from athena.ferramentas.externo import dobrar, inerte
 from athena.ferramentas.planilhas.acervo import MAX_NOME, Acervo, Saida, texto
@@ -64,6 +65,12 @@ def junto(nome: str) -> str:
     return re.sub(r"(?<=\d) (?=\d)", "-", nome_base(nome)).replace(" ", "")
 
 
+def sem_quantidade(produto: str) -> str:
+    achadas = list(QUANTIDADE.finditer(produto))
+    nome = produto[: achadas[-1].start()].strip(" -–|") if achadas else ""
+    return nome or produto
+
+
 def links_das_fichas(achadas: Iterable[Saida], produto: str) -> tuple[list[Link], list[str]]:
     procurado, links, outros = junto(produto), {}, []
     for achada in achadas:
@@ -99,7 +106,7 @@ def ler_ficha(acervo: Acervo, produto: str, url: str) -> Saida:
     return ficha | {"pdf": nome} | aviso | {"conteudo": aberto["conteudo"][:MAX_CARACTERES]}
 
 
-def fichas_do_produto(acervo: Acervo, produto: str) -> Saida:
+def fichas_do_produto(acervo: Acervo, produto: str, quantas: int = MAX_PDFS) -> Saida:
     produto = " ".join(produto.split())[:MAX_NOME]
     if not junto(produto):
         raise ErroEntrada("Informe o nome do produto.")
@@ -109,13 +116,14 @@ def fichas_do_produto(acervo: Acervo, produto: str) -> Saida:
         raise ErroEntrada(falha.mensagem) from None
     todas = [aba for lida in lidas for aba in lida.abas]
     abas = [aba for aba in todas if plataforma_da_aba(aba.folha.titulo) == CATALOGO]
-    links, outros = links_das_fichas(
-        (linha_mostrada(aba, linha) for aba in abas for linha in aba.dados), produto
-    )
-    fichas = [ler_ficha(acervo, *link) for link in links[:MAX_PDFS]]
+    linhas = [linha_mostrada(aba, linha) for aba in abas for linha in aba.dados]
+    links, outros = links_das_fichas(linhas, produto)
+    if not links:
+        links, outros = links_das_fichas(linhas, sem_quantidade(produto))
+    fichas = [ler_ficha(acervo, *link) for link in links[:quantas]]
     achou = any("conteudo" in ficha for ficha in fichas)
     parcial = not abas or any(x.erro for x in lidas) or any(aba.tem_mais for aba in abas)
-    sem_ler = len(links) > MAX_PDFS or any("erro" in ficha for ficha in fichas)
+    sem_ler = len(links) > quantas or any("erro" in ficha for ficha in fichas)
     leitura = NOTA if achou else INCOMPLETA if parcial or sem_ler else FALTA
     leitura += PARCIAL if achou and (parcial or sem_ler) else ""
     saida = {"produto": inerte(produto), "encontrada": achou, "leitura": leitura}

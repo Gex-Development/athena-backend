@@ -113,6 +113,7 @@ ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz"
         f"https://docs.google.com/document/u/0/d/{ID}/edit",
         f"https://drive.google.com/a/gex.com/file/d/{ID}/view",
         f"https://drive.google.com/uc?export=download&id={ID}",
+        f"https://drive.google.com/a/gex.com/uc?export=download&id={ID}",
     ],
 )
 def test_pdf_do_drive_abre_pelo_link_ou_pelo_id(alvo):
