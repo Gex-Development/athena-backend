@@ -60,7 +60,7 @@ def criar_fluxo(portas: Portas, execucao: Execucao) -> Workflow:
         Etapa(Passo.RISCO, 30, Avaliacao, e.risco, resumo_risco),
         Etapa(Passo.CONHECIMENTO, 10, SaidaConhecimento, e.conhecimento, resumo_conhecimento),
         Etapa(Passo.OFERTA, 5, SaidaOferta, e.oferta, resumo_oferta),
-        Etapa(Passo.REDACAO, 100, Rascunho, e.redacao, resumo_redacao),
+        Etapa(Passo.REDACAO, 114, Rascunho, e.redacao, resumo_redacao),
         Etapa(Passo.CHECAGEM, 5, SaidaChecagem, e.checagem, resumo_checagem),
         Etapa(Passo.DECISAO, 70, Decisao, e.decisao, resumo_decisao),
     ]

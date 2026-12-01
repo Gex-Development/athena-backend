@@ -17,6 +17,7 @@ from athena.ferramentas.planilhas.produto import (
 from athena.ferramentas.registro import ErroEntrada, Ferramenta
 from athena.planilhas.google import ErroGoogle
 
+ABAS_DO_CATALOGO = "catalog"
 MAX_PDFS = 3
 MAX_CARACTERES = 24_000
 COLUNA_DA_BASE = re.compile(r"base\s*de\s*conhecimento")
@@ -103,7 +104,7 @@ def fichas_do_produto(acervo: Acervo, produto: str) -> Saida:
     if not junto(produto):
         raise ErroEntrada("Informe o nome do produto.")
     try:
-        lidas = acervo.ler()
+        lidas = acervo.ler(aba=ABAS_DO_CATALOGO)
     except ErroGoogle as falha:
         raise ErroEntrada(falha.mensagem) from None
     todas = [aba for lida in lidas for aba in lida.abas]

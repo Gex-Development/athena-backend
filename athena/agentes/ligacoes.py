@@ -28,6 +28,8 @@ from athena.ferramentas.contratos import (
     SaidaClassificacao,
     SaidaGravacao,
 )
+from athena.ferramentas.planilhas.acervo import acervo_de
+from athena.ferramentas.planilhas.ficha import fichas_do_produto, texto_da_ficha
 from athena.ferramentas.sinais import medir_irritacao
 from athena.fila import Item
 from athena.sensor import catalogo
@@ -37,7 +39,7 @@ from athena.sensor.cortes import certificados
 logger = logging.getLogger("athena.worker")
 
 PRAZO_DO_PEDIDO = 38.0
-PRAZO_DA_REDACAO = 97.0
+PRAZO_DA_REDACAO = 111.0
 DO_CONTEUDO = {"atributo_desconhecido", "atributo_invalido", "dado_pessoal", "nota_invalida"}
 
 
@@ -108,12 +110,22 @@ def criar_sensor(engine: Engine, chave: str | None, cliente: httpx.Client | None
     return Sensor(lido, lambda: certificados(engine, lido.perguntas), chave, cliente)
 
 
+def ficha_com(
+    settings: Settings, engine: Engine, http: httpx.Client | None
+) -> Callable[[str], str] | None:
+    acervo = acervo_de(settings, engine, http)
+    if acervo is None:
+        return None
+    return lambda produto: texto_da_ficha(fichas_do_produto(acervo, produto))
+
+
 def ligar(
     settings: Settings,
     engine: Engine,
     fontes: Fontes | None = None,
     ia: httpx.Client | None = None,
     chatwoot: httpx.Client | None = None,
+    planilhas: httpx.Client | None = None,
 ) -> Ligacoes | None:
     chave = (settings.openrouter_api_key or "").strip()
     if not chave:
@@ -132,7 +144,7 @@ def ligar(
     sensor = criar_sensor(engine, chave, ia)
     ligador = Ligador(settings, engine, sensor, chatwoot)
     buscador = Buscador(fontes, sensor, chave, ia)
-    redator = Redator(engine, sensor.catalogo, chave, ia)
+    redator = Redator(engine, sensor.catalogo, chave, ia, ficha_com(settings, engine, planilhas))
     portas = Portas(
         classificar=em_fio(ligador.classificar),
         buscar_pedido=com_prazo(buscador, PRAZO_DO_PEDIDO, buscador.sem_tempo),
