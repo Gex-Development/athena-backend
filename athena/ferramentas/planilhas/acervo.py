@@ -49,6 +49,10 @@ def escolher_planilha(ligadas: Mapping[str, str], pedida: str) -> str:
     nomes = "; ".join(ligadas.values())
     if pedida in ligadas:
         return pedida
+    if not pedida:
+        if len(ligadas) == 1:
+            return next(iter(ligadas))
+        raise ErroEntrada(f'Informe "planilha". Planilhas ligadas: {nomes}.')
     procurada = dobrar(pedida)
     titulos = {id: dobrar(nome).strip() for id, nome in ligadas.items()}
     achadas = [id for id, titulo in titulos.items() if titulo == procurada] or [
@@ -66,6 +70,16 @@ def folhas_chamadas(folhas: Sequence[Folha], pedida: str) -> list[Folha]:
     procurada = dobrar(pedida)
     iguais = [folha for folha in folhas if dobrar(folha.titulo).strip() == procurada]
     return iguais or [folha for folha in folhas if procurada in dobrar(folha.titulo)]
+
+
+def escolher_aba(folhas: Sequence[Folha], pedida: str) -> Folha:
+    achadas = folhas_chamadas(folhas, pedida) if pedida else folhas
+    if len(achadas) == 1:
+        return achadas[0]
+    motivo = "Mais de uma aba combina com" if achadas else "Não há aba chamada"
+    inicio = f'{motivo} "{pedida[:MAX_NOME]}".' if pedida else 'Informe "aba".'
+    titulos = "; ".join(folha.titulo for folha in folhas) or "nenhuma"
+    raise ErroEntrada(f"{inicio} Abas da planilha: {titulos}.")
 
 
 @dataclass(frozen=True)
@@ -91,6 +105,15 @@ class Acervo:
         if all(lida.erro for lida in lidas):
             raise ErroEntrada(lidas[0].erro)
         return lidas
+
+    def ler_aba(self, planilha: str, aba: str, de: int, ate: int) -> tuple[str, Aba]:
+        ligadas = self.ligadas()
+        id = escolher_planilha(ligadas, planilha)
+        leitor = self.leitor()
+        folha = escolher_aba(leitor.folhas(id), aba)
+        if folha.limite < ate and de <= folha.linhas and folha.limite < folha.linhas:
+            return ligadas[id], leitor.janela(id, folha, de)
+        return ligadas[id], leitor.abas(id, [folha])[0]
 
 
 def ler_uma(leitor: Leitor, id: str, nome: str, aba: str) -> Lida:
