@@ -25,9 +25,10 @@ HORARIOS = (
     "Datas e horas em UTC. Para Brasília, use dt_transacao_utc AT TIME ZONE 'America/Sao_Paulo'."
 )
 VAZIO = (
-    "Nenhuma linha com esse filtro. Isso não prova que não existe: confira o código, o período e "
-    "se algum valor do filtro pode ser nulo."
+    "Nenhum resultado com esse filtro. Isso não prova que não existe: confira o código, o período, "
+    "o OFFSET e se algum valor do filtro pode ser nulo."
 )
+CORTE_INTERNO = "Há LIMIT ou OFFSET dentro da consulta: o resultado pode ser só uma parte."
 DESCRICAO_DE_CONSULTAR = (
     "Executa UMA consulta SQL de leitura que você escreve, no dialeto do Amazon Athena (Trino): um "
     f"SELECT ou WITH só na {esquema.NOME_COMPLETO}. Obrigatório: {FILTRO}; sem ele a consulta é "
@@ -79,8 +80,11 @@ def banco_consultar(argumentos: Mapping[str, Any], lake: ExecutorAthena) -> dict
             "cd_gateway. Se repetir, avise o analista e não invente o resultado."
         ) from None
     saida = montar(consulta.colunas, lidas, consulta.limite)
-    nota = {} if lidas else {"nota": VAZIO}
-    return saida | nota | {"limite": consulta.limite, "horarios": HORARIOS}
+    vazia = all(valor in (None, "0") for lida in lidas for valor in lida.values())
+    extras = [CORTE_INTERNO] * consulta.corte_interno + [VAZIO] * vazia
+    if notas := [*filter(None, [saida.get("nota")]), *extras]:
+        saida["nota"] = " ".join(notas)
+    return saida | {"limite": consulta.limite, "horarios": HORARIOS}
 
 
 def montar(colunas: Sequence[str], lidas: Sequence[Linha], limite: int) -> dict[str, Any]:
@@ -97,7 +101,7 @@ def montar(colunas: Sequence[str], lidas: Sequence[Linha], limite: int) -> dict[
             break
         linhas.append(linha)
     if len(lidas) > limite:
-        notas.insert(0, f"Há mais de {limite} linhas: vieram só as primeiras. Refine a busca.")
+        notas.insert(0, f"Há mais linhas do que o limite de {limite}: vieram só as primeiras.")
     return {
         "columns": list(colunas),
         "rows": linhas,

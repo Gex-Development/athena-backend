@@ -27,6 +27,12 @@ COM_DATA = [
     f"{D} AND dt_dia IN (SELECT dt_dia {F} WHERE {D})", f"{D} AND dt_dia < current_date",
     f"{D} AND dt_dia <= CAST(dt_transacao_utc AS DATE)", f"{D} AND date(dt_transacao_utc) = dt_dia",
     f"{D} AND dt_transacao_utc >= TIMESTAMP '2026-11-01 10:00:00'",
+    "dt_dia >= CAST(at_timezone(now(), 'America/Sao_Paulo') AS DATE)",
+    f"{D} AND dt_transacao_utc >= with_timezone(TIMESTAMP '2026-11-01 00:00:00', 'UTC')",
+    "dt_dia BETWEEN date_trunc('month', current_date) AND last_day_of_month(current_date)",
+    f"{D} AND dt_transacao_utc >= from_iso8601_timestamp('2026-11-01T00:00:00')",
+    f"{D} AND dt_dia IS DISTINCT FROM current_date", "dt_dia >= current_date - INTERVAL '1' WEEK",
+    f"{D} AND dt_dia <= DATE '2026-11-01' + INTERVAL '7' DAY",
 ]  # fmt: skip
 SEM_FILTRO = [
     "1 = 1", "dt_dia <= DATE '2026-11-01'", "DATE '2026-11-01' > dt_dia", f"{D} OR fl_teste = 0",
@@ -48,7 +54,12 @@ DATA_QUE_NAO_VALE = [
     "{d} >= from_iso8601_date('01/11/2026')", "{d} >= current_date - NULL", "{d} <= ds_cupom",
     "{d} >= date_add('day', NULL, current_date)", "{d} >= coalesce(NULL, current_date)",
     "date({d}) <= NULL", "CAST({d} AS timestamp) <= '2026'", "date_trunc('month', {d}) = NULL",
-    "fl_teste = 0 OR {d} = 1",
+    "fl_teste = 0 OR {d} = 1", "{d} >= TRY_CAST('2026-11-01' AS DATE)", "{d} >= DATE '20261101'",
+    "{d} >= DATE '2026-W44-1'", "{d} >= now() AT TIME ZONE NULL", "{d} >= date()",
+    "{d} >= date_trunc(NULL, current_date)", "{d} >= date_add(NULL, 1, current_date)",
+    "({d}, cd_gateway) IN ((NULL, 'x'))", "at_timezone({d}, 'UTC') IS NULL",
+    "{d} >= now() AT TIME ZONE ds_cupom", "{d} >= DATE '2026-11-01 00:00:00'",
+    "{d} IS DISTINCT FROM NULL", "{d} >= at_timezone(now(), NULL)",
 ]  # fmt: skip
 CONSULTAS_SEM_FILTRO = [
     f"SELECT 1 {F}",
@@ -160,6 +171,7 @@ def test_ancora_de_uma_leitura_nao_vale_para_a_outra(sql):
         (10**12, "", LINHAS_MAXIMO, 201), ("9" * 5000, "", LINHAS_MAXIMO, 201),
         (5, "LIMIT 5", 5, 6), (None, "LIMIT 1000000000", 50, 51), (None, "LIMIT 007", 7, 8),
         (None, f"LIMIT {'9' * 5000}", 50, 51), (-(10**12), "", 1, 2),
+        (1e16, "", LINHAS_MAXIMO, 201), (10**4000, "", LINHAS_MAXIMO, 201),
     ],
 )  # fmt: skip
 def test_teto_de_linhas(limite, no_sql, linhas, enviado):
@@ -173,24 +185,33 @@ def test_teto_de_linhas_vale_para_o_union():
     assert validar(f"SELECT 1 {F} WHERE {D} UNION SELECT 1 {F} WHERE {D}").sql.endswith("LIMIT 51")
 
 
-@pytest.mark.parametrize(
-    ("corte", "defeito"),
-    [
-        *((f"LIMIT {n}", "Use LIMIT") for n in ("0", "-1", "00", "1 + 1", "'5'", "NULL", "1.5")),
-        *((f"OFFSET {n} LIMIT 5", "Use OFFSET") for n in ("-1", "1 + 1", "'1'")),
-    ],
-)
+@pytest.mark.parametrize(("corte", "defeito"), [
+    *((f"LIMIT {n}", "Use LIMIT") for n in ("0", "-1", "00", "1 + 1", "'5'", "NULL", "1.5")),
+    *((f"OFFSET {n} LIMIT 5", "Use OFFSET") for n in ("-1", "1 + 1", "'1'")),
+])  # fmt: skip
 def test_corte_invalido_e_recusado_em_toda_a_consulta(corte, defeito):
     consulta = f"SELECT id_conta AS x {F} WHERE {A} {corte}"
     for sql in (
-        consulta,
-        f"SELECT q.x FROM ({consulta}) q",
-        f"WITH c AS ({consulta}) SELECT x FROM c",
+        *(consulta, f"SELECT q.x FROM ({consulta}) q", f"WITH c AS ({consulta}) SELECT x FROM c"),
         f"SELECT id_conta {F} WHERE {A} AND id_conta IN ({consulta})",
         f"({consulta}) UNION ALL (SELECT 1 AS x {F} WHERE {A})",
     ):
         with pytest.raises(SqlRecusado, match=defeito):
             validar(sql)
+
+
+def test_data_calculada_na_consulta_pode_ser_comparada():
+    validar(f"WITH c AS (SELECT max(dt_dia) AS u {F} WHERE {A}) SELECT t.id_conta {F} t JOIN c "
+            f"ON t.dt_dia = c.u WHERE t.{A.replace('AND ', 'AND t.')}")  # fmt: skip
+
+
+@pytest.mark.parametrize(("sql", "interno"), [
+    (f"SELECT id_conta {F} WHERE {A} LIMIT 5 OFFSET 0", False),
+    (f"SELECT q.x FROM (SELECT id_conta AS x {F} WHERE {A} LIMIT 5) q", True),
+    (f"SELECT id_conta {F} WHERE {D} LIMIT (5)", False),
+])  # fmt: skip
+def test_corte_de_dentro_e_marcado(sql, interno):
+    assert validar(sql).corte_interno is interno
 
 
 def test_limite_da_subconsulta_fica_e_cabe_no_lake():

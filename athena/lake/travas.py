@@ -28,8 +28,8 @@ DATAS = frozenset({esquema.COLUNA_DE_DATA, "dt_transacao_utc"})
 DATA_INVALIDA = (
     f"Comparação que {' ou '.join(sorted(DATAS))} não aceita: compare com DATE 'AAAA-MM-DD' "
     "válida, TIMESTAMP, current_date, now(), conta com INTERVAL, date_add, date_trunc ou outra "
-    "coluna de data. Texto, número, NULL, IS NULL, LIKE, CASE, TRY e conversão de outra coluna não "
-    "valem."
+    "coluna de data. Texto, número, NULL, IS NULL, LIKE, CASE, TRY_CAST, lista entre parênteses e "
+    "conversão de outra coluna não valem; para linha sem par no JOIN, use id_transacao IS NULL."
 )
 SEM_VALOR = (exp.Like, exp.ILike, exp.RegexpLike, exp.Is)
 COMPARACOES = (
@@ -41,7 +41,10 @@ AGORA = (exp.CurrentDate, exp.CurrentTimestamp)
 TIPO = exp.DataType.Type
 TIPOS_DE_DATA = (TIPO.DATE, TIPO.TIMESTAMP, TIPO.TIMESTAMPTZ)
 DE_TEXTO = (exp.Cast, exp.Date, exp.FromISO8601Date, exp.FromISO8601Timestamp)
-QUE_MANTEM = (*DE_TEXTO, exp.AtTimeZone, exp.TimestampTrunc, exp.DateTrunc)
+QUE_MANTEM = (*DE_TEXTO, exp.AtTimeZone, exp.TimestampTrunc, exp.DateTrunc, exp.LastDay)
+FUSOS = ("at_timezone", "with_timezone")
+DIA = r"\d{4}-\d{2}-\d{2}"
+MOMENTO = re.compile(rf"{DIA}(?:[T ]\d{{2}}:\d{{2}}(?::\d{{2}}(?:\.\d{{1,6}})?)?)?", re.ASCII)
 DA_EMPRESA = (exp.AggFunc, exp.Group, exp.Having, exp.Window, exp.Offset)
 RECUSA_FINANCEIRA = (
     "Consulta agregada sem cliente ou pedido: soma, contagem, média, agrupamento, janela e "
@@ -60,6 +63,7 @@ class Consulta:
     sql: str = field(repr=False)
     colunas: list[str]
     limite: int
+    corte_interno: bool = False
 
 
 def validar(sql: Any, limite: Any = None) -> Consulta:
@@ -81,10 +85,14 @@ def validar(sql: Any, limite: Any = None) -> Consulta:
         if not all(corte_valido(no) for no in arvore.find_all(tipo)):
             raise SqlRecusado(defeito)
     linhas = min(linhas_pedidas(limite), limite_do_sql(arvore))
-    return Consulta(arvore.limit(linhas + 1).sql(dialect=DIALETO, comments=False), nomes, linhas)
+    interno = any(corte.parent is not arvore for corte in arvore.find_all(*CORTES))
+    enviado = arvore.limit(linhas + 1).sql(dialect=DIALETO, comments=False)
+    return Consulta(enviado, nomes, linhas, interno)
 
 
 def linhas_pedidas(limite: Any) -> int:
+    if isinstance(limite, (int, float)) and abs(limite) > LINHAS_MAXIMO:
+        return LINHAS_MAXIMO if limite > 0 else 1
     texto = str(limite).strip().removesuffix(".0")
     if not INTEIRO.fullmatch(texto):
         return LINHAS_PADRAO
@@ -98,7 +106,7 @@ def inteiro(texto: str) -> int:
 
 
 def corte_valido(no: exp.Limit | exp.Offset) -> bool:
-    valor = no.expression
+    valor = no.expression.unnest()
     if not isinstance(valor, exp.Literal) or valor.is_string or not INTEIRO.fullmatch(valor.name):
         return False
     numero = inteiro(valor.name)
@@ -109,7 +117,7 @@ def corte_valido(no: exp.Limit | exp.Offset) -> bool:
 
 def limite_do_sql(arvore: exp.Query) -> int:
     pedido = arvore.args.get("limit")
-    return inteiro(pedido.expression.name) if pedido else LINHAS_MAXIMO
+    return inteiro(pedido.expression.unnest().name) if pedido else LINHAS_MAXIMO
 
 
 def filtra(tabela: exp.Table, teste: Teste) -> bool:
@@ -149,35 +157,62 @@ def data_inicial(no: exp.Expression, apelido: str) -> bool:
 
 def compara_data_errado(no: exp.Expression) -> bool:
     lados = [lado.unnest() for lado in no.iter_expressions()]
-    if not any(eh_data(lado) and not constante(lado) for lado in lados):
-        return False
-    if isinstance(no, SEM_VALOR):
+    if any(isinstance(lado, exp.Tuple) and any(map(da_tabela, lado.expressions)) for lado in lados):
         return True
-    return not all(eh_data(lado) or isinstance(lado, exp.Query) for lado in lados)
+    if not any(map(da_tabela, lados)):
+        return False
+    return isinstance(no, SEM_VALOR) or not all(map(serve_de_data, lados))
 
 
-def eh_data(no: exp.Expression) -> bool:
-    no = no.unnest()
+def da_tabela(no: exp.Expression) -> bool:
+    return eh_data(no) and any(coluna.name in DATAS for coluna in no.find_all(exp.Column))
+
+
+def serve_de_data(no: exp.Expression) -> bool:
+    return eh_data(no) or isinstance(no, exp.Query)
+
+
+def eh_data(no: exp.Expression | None) -> bool:
+    no = no.unnest() if no else exp.Null()
     if isinstance(no, exp.Column):
-        return no.name in DATAS
+        return no.name in DATAS or no.name not in esquema.COLUNAS
     if isinstance(no, AGORA):
         return True
     if isinstance(no, (exp.Add, exp.Sub)):
         return eh_data(no.this) and isinstance(no.expression, exp.Interval)
     if isinstance(no, exp.DateAdd):
-        return eh_data(no.this) and bool(INTEIRO.fullmatch(no.expression.sql()))
-    if not isinstance(no, QUE_MANTEM):
+        inteira = INTEIRO.fullmatch(no.expression.sql())
+        return bool(inteira) and tem_unidade(no) and eh_data(no.this)
+    if isinstance(no, exp.Anonymous):
+        valor, fuso = [*no.expressions, None, None][:2]
+        return no.name.lower() in FUSOS and eh_texto(fuso) and eh_data(valor)
+    if not isinstance(no, QUE_MANTEM) or isinstance(no, exp.TryCast):
         return False
     if isinstance(no, exp.Cast) and no.to.this not in TIPOS_DE_DATA:
         return False
-    if isinstance(no, DE_TEXTO) and no.this.is_string:
-        return data_valida(no.this.name)
+    if isinstance(no, exp.AtTimeZone) and not eh_texto(no.args.get("zone")):
+        return False
+    if isinstance(no, (exp.TimestampTrunc, exp.DateTrunc)) and not tem_unidade(no):
+        return False
+    if isinstance(no, DE_TEXTO) and eh_texto(no.this):
+        so_dia = isinstance(no, (exp.Date, exp.FromISO8601Date)) or no.is_type(TIPO.DATE)
+        return data_valida(no.this.name, so_dia)
     return eh_data(no.this)
 
 
-def data_valida(texto: str) -> bool:
+def eh_texto(no: exp.Expression | None) -> bool:
+    return isinstance(no, exp.Literal) and no.is_string
+
+
+def tem_unidade(no: exp.Expression) -> bool:
+    return isinstance(no.args.get("unit"), exp.Var)
+
+
+def data_valida(texto: str, so_dia: bool) -> bool:
+    if not MOMENTO.fullmatch(texto) or (so_dia and len(texto) > 10):
+        return False
     try:
-        datetime.fromisoformat(texto.strip())
+        datetime.fromisoformat(texto)
     except ValueError:
         return False
     return True

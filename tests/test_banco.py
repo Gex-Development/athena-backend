@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from athena.ferramentas.banco import HORARIOS, VAZIO, ferramentas_do_banco
+from athena.ferramentas.banco import CORTE_INTERNO, HORARIOS, VAZIO, ferramentas_do_banco
 from athena.ferramentas.registro import rodar
 from athena.lake import esquema
 from athena.lake.executor import ExecutorAthena
@@ -76,11 +76,23 @@ def test_consulta_sem_achado():
     assert (saida["truncated"], saida["nota"]) == (False, VAZIO)
 
 
+@pytest.mark.parametrize("lida", ["0", None])
+def test_contagem_zerada_tambem_leva_a_nota(lida):
+    saida = usar("banco_consultar", com_linhas((lida, lida)), sql=SQL)
+    assert (saida["rowCount"], saida["nota"]) == (1, VAZIO)
+
+
+def test_limit_de_dentro_sai_com_aviso():
+    sql = f"WITH c AS ({SQL} LIMIT 5) SELECT id_transacao, nm_produto FROM c"
+    saida = usar("banco_consultar", com_linhas(("1", "x")), sql=sql)
+    assert (saida["nota"], saida["truncated"]) == (CORTE_INTERNO, False)
+
+
 def test_teto_de_linhas_sai_com_aviso():
     saida = usar("banco_consultar", com_linhas(*[("1", "x")] * 3), sql=SQL, limite=2)
 
     assert (saida["rowCount"], saida["truncated"]) == (2, True)
-    assert "Há mais de 2 linhas" in saida["nota"]
+    assert "o limite de 2:" in saida["nota"]
 
 
 @pytest.mark.parametrize(("linhas", "cortou"), [(2, False), (3, True)])
@@ -91,7 +103,7 @@ def test_limit_do_sql_que_corta_sai_com_aviso(linhas, cortou):
 
     assert falso.pedidos[0]["QueryString"].endswith("LIMIT 3")
     assert (saida["limite"], saida["rowCount"], saida["truncated"]) == (2, 2, cortou)
-    assert ("Há mais de 2 linhas" in saida.get("nota", "")) == cortou
+    assert ("o limite de 2:" in saida.get("nota", "")) == cortou
 
 
 def test_teto_de_tamanho_sai_com_aviso():
