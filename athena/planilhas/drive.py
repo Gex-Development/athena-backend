@@ -16,7 +16,7 @@ PDF, HTML, TEXTO_SIMPLES = "application/pdf", "text/html", "text/plain"
 TEXTOS = (HTML, TEXTO_SIMPLES, "text/markdown", "text/csv")
 MAX_EXPORTADO = 12 * MB
 MAX_NOME = 200
-PRAZO, PAUSA = 30.0, 0.5
+PRAZO, PAUSA = 45.0, 0.5
 GRANDE_DEMAIS = ("too_large", "exportSizeLimitExceeded")
 E_PASTA = (
     "Isso é uma pasta do Drive, não um arquivo. Informe o link (ou o ID) do arquivo que está "

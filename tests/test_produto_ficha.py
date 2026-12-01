@@ -139,6 +139,20 @@ def test_nome_do_pedido_com_quantidade_acha_a_ficha(base, pedido):
     assert [f["pdf"] for f in saida["fichas"]] == ["Base X.pdf"]
 
 
-@pytest.mark.parametrize("pedido", ["ProdutoX Powder - 2 Bottles", "2 Bottles"])
+@pytest.mark.parametrize(
+    "pedido", ["ProdutoX Powder - 2 Bottles", "ProdutoX - Vanilla - 6 Bottles", "2 Bottles"]
+)
 def test_quantidade_tirada_nao_troca_de_produto(base, pedido):
     assert "Base X.pdf" not in [f.get("pdf") for f in base.usar(produto=pedido)["fichas"]]
+
+
+def test_nome_com_quantidade_ainda_mostra_os_parecidos(base):
+    saida = base.usar(produto="Produto - 2 Bottles")
+    assert saida["outrosProdutosComEsseNome"] == ["ProdutoX (Lab)", "ProdutoX", "ProdutoX Powder"]
+
+
+def test_o_redator_le_so_a_primeira_ficha(base):
+    base.ligar(OUTRA, "Outra", AbaFalsa("Catálogo", COLUNAS, ["ProdutoX (RR)", "", link(PDF_B)]))
+    saida = fichas_do_produto(base.acervo, "ProdutoX", quantas=1)
+    assert [f["pdf"] for f in saida["fichas"]] == ["Base X.pdf"]
+    assert saida["leitura"].endswith(ficha.PARCIAL)

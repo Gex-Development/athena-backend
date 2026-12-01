@@ -21,7 +21,6 @@ from athena.planilhas.google import ErroGoogle
 ABAS_DO_CATALOGO = "catalog"
 MAX_PDFS = 3
 MAX_CARACTERES = 24_000
-DEPOIS_DO_NOME = re.compile(r"\s[-–|]\s")
 COLUNA_DA_BASE = re.compile(r"base\s*de\s*conhecimento")
 CORTADA = (
     "A ficha é maior do que coube aqui: não conclua que algo não está nela. Leia o resto com "
@@ -67,7 +66,8 @@ def junto(nome: str) -> str:
 
 
 def sem_quantidade(produto: str) -> str:
-    nome = DEPOIS_DO_NOME.split(QUANTIDADE.split(produto)[0])[0].strip(" -–|")
+    achadas = list(QUANTIDADE.finditer(produto))
+    nome = produto[: achadas[-1].start()].strip(" -–|") if achadas else ""
     return nome or produto
 
 
@@ -106,7 +106,7 @@ def ler_ficha(acervo: Acervo, produto: str, url: str) -> Saida:
     return ficha | {"pdf": nome} | aviso | {"conteudo": aberto["conteudo"][:MAX_CARACTERES]}
 
 
-def fichas_do_produto(acervo: Acervo, produto: str) -> Saida:
+def fichas_do_produto(acervo: Acervo, produto: str, quantas: int = MAX_PDFS) -> Saida:
     produto = " ".join(produto.split())[:MAX_NOME]
     if not junto(produto):
         raise ErroEntrada("Informe o nome do produto.")
@@ -119,11 +119,11 @@ def fichas_do_produto(acervo: Acervo, produto: str) -> Saida:
     linhas = [linha_mostrada(aba, linha) for aba in abas for linha in aba.dados]
     links, outros = links_das_fichas(linhas, produto)
     if not links:
-        links, _ = links_das_fichas(linhas, sem_quantidade(produto))
-    fichas = [ler_ficha(acervo, *link) for link in links[:MAX_PDFS]]
+        links, outros = links_das_fichas(linhas, sem_quantidade(produto))
+    fichas = [ler_ficha(acervo, *link) for link in links[:quantas]]
     achou = any("conteudo" in ficha for ficha in fichas)
     parcial = not abas or any(x.erro for x in lidas) or any(aba.tem_mais for aba in abas)
-    sem_ler = len(links) > MAX_PDFS or any("erro" in ficha for ficha in fichas)
+    sem_ler = len(links) > quantas or any("erro" in ficha for ficha in fichas)
     leitura = NOTA if achou else INCOMPLETA if parcial or sem_ler else FALTA
     leitura += PARCIAL if achou and (parcial or sem_ler) else ""
     saida = {"produto": inerte(produto), "encontrada": achou, "leitura": leitura}
