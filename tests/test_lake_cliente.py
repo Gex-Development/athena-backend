@@ -25,10 +25,12 @@ def rodar(cliente):
     return ExecutorAthena(cliente, "grupo", 1000).executar(SQL, [TEXTO])
 
 
-def cliente_que_recebe(*respostas):
+def cliente_que_recebe(*respostas, pedidos=None):
     cliente, fila = cliente_athena(configuracao()), list(respostas)
 
     def responder(request, **_):
+        if pedidos is not None:
+            pedidos.append(request.headers["X-Amz-Target"])
         status, corpo = fila.pop(0)
         bruto = io.BytesIO()
         bruto.stream = lambda **_: iter([json.dumps(corpo).encode()])
@@ -70,6 +72,25 @@ def test_erro_no_meio_da_espera_cancela_a_consulta():
 def test_resposta_fora_do_formato_vira_falha(corpo):
     with pytest.raises(FalhaLake):
         rodar(cliente_que_recebe((200, corpo), (200, {}), (200, {})))
+
+
+def test_pagina_de_resultados_fora_do_formato_vira_falha():
+    pronta = {"QueryExecution": execucao("SUCCEEDED")}
+    respostas = [(200, {"QueryExecutionId": "1"}), (200, pronta), (200, {"ResultSet": []})]
+    pedidos = []
+
+    with pytest.raises(FalhaLake, match="TypeError|AttributeError|KeyError"):
+        rodar(cliente_que_recebe(*respostas, pedidos=pedidos))
+    assert pedidos[-1] == b"AmazonAthena.GetQueryResults"
+
+
+@pytest.mark.parametrize("status", [500, 503])
+def test_consulta_que_falha_nao_e_enviada_de_novo(status):
+    pedidos = []
+
+    with pytest.raises(FalhaLake):
+        rodar(cliente_que_recebe(*[(status, {})] * 5, pedidos=pedidos))
+    assert pedidos == [b"AmazonAthena.StartQueryExecution"]
 
 
 def test_cliente_real_nao_poe_sql_parametro_nem_texto_da_aws_no_log(caplog):
@@ -115,4 +136,4 @@ def test_com_credencial_usa_as_configuracoes(monkeypatch):
     assert opcoes.items() >= chaves.items()
     rede = opcoes["config"]
     assert (rede.connect_timeout, rede.read_timeout) == (2, 5)
-    assert rede.retries == {"total_max_attempts": 1}
+    assert rede.retries == {"mode": "standard", "total_max_attempts": 1}

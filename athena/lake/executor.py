@@ -23,6 +23,7 @@ MAX_POR_PAGINA = 1000
 MAX_PARAMETRO = 1024
 FINAIS = {"SUCCEEDED", "FAILED", "CANCELLED"}
 FALHAS_AWS = (BotoCoreError, ClientError)
+SEM_REPETIR = {"mode": "standard", "total_max_attempts": 1}
 RESPOSTA_ILEGIVEL = (AttributeError, KeyError, TypeError, ValueError, ResponseParserError)
 LEU_DEMAIS = "a consulta passou do teto de bytes"
 
@@ -52,7 +53,7 @@ def cliente_athena(settings: Settings) -> Any:
         region_name=settings.aws_region,
         aws_access_key_id=settings.aws_access_key_id,
         aws_secret_access_key=settings.aws_secret_access_key,
-        config=Config(connect_timeout=2, read_timeout=5, retries={"total_max_attempts": 1}),
+        config=Config(connect_timeout=2, read_timeout=5, retries=SEM_REPETIR),
     )
 
 
