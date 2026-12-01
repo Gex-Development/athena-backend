@@ -12,6 +12,10 @@ CAMPOS = {
 }
 
 
+def celula(texto="", link=None, **extra):
+    return {"formattedValue": texto} | ({"hyperlink": link} if link else {}) | extra
+
+
 class Google:
     def __init__(self):
         self.pedidos = []
