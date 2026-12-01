@@ -54,6 +54,8 @@ from athena.ferramentas.ficha import (
     montar_ficha,
 )
 from athena.ferramentas.pedidos import lake_buscar_pedido
+from athena.ferramentas.planilhas import buscar, ler, listar, produto
+from athena.ferramentas.planilhas.acervo import Acervo
 from athena.ferramentas.rastreio import lake_rastreio
 from athena.ferramentas.registro import ErroEntrada, Ferramenta, funcao_do_agno
 from athena.ferramentas.regras import CELULA_POR_MOTIVO, checar_resposta
@@ -61,6 +63,7 @@ from athena.ferramentas.sinais import medir_irritacao
 from athena.identificacao.janela import NOVA_YORK, normalizar_codigo
 from athena.identificacao.pedidos import FontePedidos
 from athena.lake.executor import ExecutorAthena
+from athena.planilhas.google import get_http
 from athena.sensor.consulta import Sensor
 
 SEM_LAKE = "O lake ainda não está conectado. Avise o analista e não invente o pedido."
@@ -366,6 +369,15 @@ class Caixa:
         ]
 
 
+def das_planilhas(
+    settings: Settings, engine: Engine, http: httpx.Client | None
+) -> list[Ferramenta]:
+    if not settings.planilhas_configuradas:
+        return []
+    acervo = Acervo(settings, engine, http or get_http())
+    return [modulo.ferramenta(acervo) for modulo in (listar, buscar, produto, ler)]
+
+
 def funcoes_do_atendimento(
     settings: Settings,
     engine: Engine,
@@ -373,6 +385,7 @@ def funcoes_do_atendimento(
     ia: httpx.Client | None = None,
     chatwoot: httpx.Client | None = None,
     lake: ExecutorAthena | None = None,
+    planilhas: httpx.Client | None = None,
 ) -> list[Function]:
     try:
         leitor = ClienteLeitura(settings, chatwoot) if settings.caixas_de_leitura else None
@@ -381,4 +394,5 @@ def funcoes_do_atendimento(
     sensor = criar_sensor(engine, (settings.openrouter_api_key or "").strip() or None, ia)
     caixa = Caixa(engine, fontes or Fontes(), sensor, leitor)
     banco = [*ferramentas_do_banco(lake), ferramenta_de_localizar(lake)] if lake else []
-    return [funcao_do_agno(pronta) for pronta in [*caixa.ferramentas(), *banco]]
+    prontas = [*caixa.ferramentas(), *banco, *das_planilhas(settings, engine, planilhas)]
+    return [funcao_do_agno(pronta) for pronta in prontas]
