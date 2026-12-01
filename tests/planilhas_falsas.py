@@ -1,4 +1,5 @@
 import base64
+import re
 
 import httpx
 
@@ -10,17 +11,35 @@ CAMPOS = {
     "planilhas_client_id": "cliente-inventado",
     "planilhas_client_secret": "segredo-inventado",
 }
+FAIXA = re.compile(r"'(.+)'!A(\d+):[A-Z]+(\d+)")
 
 
 def celula(texto="", link=None, **extra):
     return {"formattedValue": texto} | ({"hyperlink": link} if link else {}) | extra
 
 
+class AbaFalsa:
+    def __init__(self, titulo, *linhas, total=1000, colunas=26, tipo="GRID"):
+        self.titulo, self.linhas, self.total = titulo, linhas, total
+        self.colunas, self.tipo = colunas, tipo
+
+    def bloco(self, de, ate):
+        linhas = self.linhas[de - 1 : ate]
+        valores = [[celula(v) if isinstance(v, str) else v for v in linha] for linha in linhas]
+        bloco = {"rowData": [{"values": v} if v else {} for v in valores]}
+        return bloco | ({"startRow": de - 1} if de > 1 else {})
+
+    def folha(self, numero):
+        grade = {"rowCount": self.total, "columnCount": self.colunas}
+        campos = {"sheetId": numero, "title": self.titulo, "index": numero, "gridProperties": grade}
+        return {"properties": campos | {"sheetType": self.tipo}}
+
+
 class Google:
     def __init__(self):
-        self.pedidos = []
+        self.pedidos, self.faixas = [], []
         self.token = (200, {"access_token": "acesso"})
-        self.planilhas = {}
+        self.planilhas, self.abas = {}, {}
         self.http = httpx.Client(transport=httpx.MockTransport(self.responder))
 
     def responder(self, pedido):
@@ -31,4 +50,18 @@ class Google:
         id = pedido.url.path.removeprefix("/v4/spreadsheets/")
         if id not in self.planilhas:
             return httpx.Response(404, json={"error": {"status": "NOT_FOUND"}})
-        return httpx.Response(200, json={"properties": {"title": self.planilhas[id]}})
+        abas, faixas = self.abas.get(id, []), pedido.url.params.get_list("ranges")
+        if faixas:
+            self.faixas.append(faixas)
+            return httpx.Response(200, json=self.grade(abas, faixas))
+        folhas = [aba.folha(numero) for numero, aba in enumerate(abas)][::-1]
+        corpo = {"properties": {"title": self.planilhas[id]}, "sheets": folhas}
+        return httpx.Response(200, json=corpo)
+
+    def grade(self, abas, faixas):
+        blocos = {}
+        for faixa in faixas:
+            titulo, de, ate = FAIXA.fullmatch(faixa).groups()
+            numero = [aba.titulo for aba in abas].index(titulo.replace("''", "'"))
+            blocos.setdefault(numero, []).append(abas[numero].bloco(int(de), int(ate)))
+        return {"sheets": [{"properties": {"sheetId": n}, "data": d} for n, d in blocos.items()]}
