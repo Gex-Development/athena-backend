@@ -1,8 +1,9 @@
 import re
 from collections.abc import Iterable, Mapping
-from typing import Any, NamedTuple
+from contextlib import suppress
+from typing import Any
 
-from athena.ferramentas.conteudo import PASTA_DO_DRIVE, abrir
+from athena.ferramentas.conteudo import abrir, ref_do_drive
 from athena.ferramentas.externo import dobrar, inerte
 from athena.ferramentas.planilhas.acervo import MAX_NOME, Acervo, Saida, texto
 from athena.ferramentas.planilhas.linhas import linha_mostrada
@@ -15,7 +16,6 @@ from athena.ferramentas.planilhas.produto import (
 )
 from athena.ferramentas.registro import ErroEntrada, Ferramenta
 from athena.planilhas.google import ErroGoogle
-from athena.planilhas.grade import Aba
 
 MAX_PDFS = 3
 MAX_CARACTERES = 24_000
@@ -35,6 +35,7 @@ FALTA = (
     "Este produto não tem ficha oficial (PDF da base de conhecimento) disponível. Não descreva o "
     "que ele é, faz ou contém: diga ao analista que não há ficha oficial para o produto."
 )
+PARCIAL = " Há outra ficha ou linha que não foi lida: não conclua que algo não existe."
 INCOMPLETA = (
     "A ficha oficial não pôde ser lida agora. Não descreva o produto e não diga que ela não "
     "existe: avise o analista."
@@ -45,8 +46,7 @@ DESCRICAO = (
     "a ÚNICA fonte permitida para dizer o que o produto é, para que serve, formato, ingredientes, "
     "modo de uso, benefícios e público, numa análise, num resumo ou num texto ao cliente. "
     "OBRIGATÓRIA antes de descrever qualquer produto. Sem ficha (encontrada: false), não descreva "
-    "o produto: diga ao analista que não há ficha oficial. Passe só o nome do produto, sem "
-    "quantidade."
+    'o produto e siga "leitura". Passe só o nome do produto, sem quantidade.'
 )
 PROPRIEDADES = {
     "produto": {
@@ -56,16 +56,14 @@ PROPRIEDADES = {
 }
 
 
-class LinkDaFicha(NamedTuple):
-    produto: str
-    url: str
+Link = tuple[str, str]
 
 
 def junto(nome: str) -> str:
-    return nome_base(nome).replace(" ", "")
+    return re.sub(r"(?<=\d) (?=\d)", "-", nome_base(nome)).replace(" ", "")
 
 
-def links_das_fichas(achadas: Iterable[Saida], produto: str) -> tuple[list[LinkDaFicha], list[str]]:
+def links_das_fichas(achadas: Iterable[Saida], produto: str) -> tuple[list[Link], list[str]]:
     procurado, links, outros = junto(produto), {}, []
     for achada in achadas:
         dados = achada["dados"]
@@ -75,23 +73,20 @@ def links_das_fichas(achadas: Iterable[Saida], produto: str) -> tuple[list[LinkD
             outros += [nome] if procurado in junto(nome) else []
             continue
         url = next((x["url"] for x in achada.get("links", []) if da_base(x["coluna"])), "")
-        if url and not PASTA_DO_DRIVE.search(url):
-            links.setdefault(url, LinkDaFicha(nome, url))
+        with suppress(ErroEntrada):
+            if arquivo := ref_do_drive(url) or url:
+                links.setdefault(arquivo, (nome, url))
     return list(links.values()), list(dict.fromkeys(outros))[:MAX_OUTROS]
-
-
-def e_catalogo(aba: Aba) -> bool:
-    return plataforma_da_aba(aba.folha.titulo) == CATALOGO
 
 
 def da_base(coluna: str) -> bool:
     return bool(COLUNA_DA_BASE.fullmatch(dobrar(coluna).strip()))
 
 
-def ler_ficha(acervo: Acervo, link: LinkDaFicha) -> Saida:
-    ficha = {"produto": inerte(link.produto), "url": inerte(link.url)}
+def ler_ficha(acervo: Acervo, produto: str, url: str) -> Saida:
+    ficha = {"produto": inerte(produto), "url": inerte(url)}
     try:
-        aberto = abrir({"alvo": link.url}, acervo.no_drive)
+        aberto = abrir({"alvo": url}, acervo.no_drive)
     except ErroEntrada as falha:
         return ficha | {"erro": str(falha)}
     if not aberto.get("conteudo"):
@@ -111,14 +106,17 @@ def fichas_do_produto(acervo: Acervo, produto: str) -> Saida:
         lidas = acervo.ler()
     except ErroGoogle as falha:
         raise ErroEntrada(falha.mensagem) from None
-    abas = [aba for lida in lidas for aba in lida.abas if e_catalogo(aba)]
+    todas = [aba for lida in lidas for aba in lida.abas]
+    abas = [aba for aba in todas if plataforma_da_aba(aba.folha.titulo) == CATALOGO]
     links, outros = links_das_fichas(
         (linha_mostrada(aba, linha) for aba in abas for linha in aba.dados), produto
     )
-    fichas = [ler_ficha(acervo, link) for link in links[:MAX_PDFS]]
+    fichas = [ler_ficha(acervo, *link) for link in links[:MAX_PDFS]]
     achou = any("conteudo" in ficha for ficha in fichas)
-    falhou = fichas or any(x.erro for x in lidas) or any(aba.tem_mais for aba in abas)
-    leitura = NOTA if achou else INCOMPLETA if falhou else FALTA
+    parcial = not abas or any(x.erro for x in lidas) or any(aba.tem_mais for aba in abas)
+    sem_ler = len(links) > MAX_PDFS or any("erro" in ficha for ficha in fichas)
+    leitura = NOTA if achou else INCOMPLETA if parcial or sem_ler else FALTA
+    leitura += PARCIAL if achou and (parcial or sem_ler) else ""
     saida = {"produto": inerte(produto), "encontrada": achou, "leitura": leitura}
     nomes = {"outrosProdutosComEsseNome": inerte(outros)} if outros else {}
     return saida | nomes | {"fichas": fichas}
@@ -139,5 +137,5 @@ def ferramenta(acervo: Acervo) -> Ferramenta:
         PROPRIEDADES,
         lambda argumentos: fichas_do_produto(acervo, texto(argumentos, "produto")),
         ("produto",),
-        40_000,
+        100_000,
     )

@@ -30,7 +30,7 @@ def base(monkeypatch):
             "Gex Products Catalog",
             COLUNAS,
             ["ProdutoX (Lab)", "Ativo", link(PDF_A)],
-            ["ProdutoX", "Ativo", link(PDF_A)],
+            ["ProdutoX", "Ativo", celula("P", f"https://drive.google.com/open?id={PDF_A}")],
             ["ProdutoX Powder", "Ativo", link(PDF_B)],
             ["Sem Ficha", "Ativo"],
             ["Pro-Vida Max", "Ativo", link(PDF_A)],
@@ -72,23 +72,14 @@ def test_pdf_que_nao_abre_ou_sem_texto_nao_vira_ficha_inexistente(base):
     assert "digitalizado" in imagem["fichas"][0]["erro"]
 
 
-def test_planilha_que_falha_nao_vira_ficha_inexistente(base):
-    base.ligar(OUTRA, "Outra")
-    del base.google.planilhas[OUTRA]
-
-    assert base.usar(produto="Inexistente")["leitura"] == ficha.INCOMPLETA
-
-
-def test_no_maximo_tres_pdfs_e_24_mil_caracteres(base, monkeypatch):
-    ids = ["1" + str(n) * 30 for n in range(5)]
+def test_no_maximo_tres_pdfs_longos_num_resultado_inteiro(base):
+    ids = ["1" + str(n) * 30 for n in range(4)]
     linhas = [["Muito", "Ativo", link(id)] for id in ids]
     base.ligar(OUTRA, "Muitas", AbaFalsa("Catálogo", COLUNAS, *linhas))
-    base.google.arquivos |= {id: (id, montar_pdf([["x" * 60]])) for id in ids}
-    monkeypatch.setattr(ficha, "MAX_CARACTERES", 20)
-
-    fichas = base.usar(produto="Muito")["fichas"]
-
-    assert [len(f["conteudo"]) for f in fichas] == [20, 20, 20]
+    base.google.arquivos |= {id: (id, montar_pdf([["x" * 80] * 400])) for id in ids}
+    saida = base.usar(produto="Muito")
+    assert [len(f["conteudo"]) > 20_000 for f in saida["fichas"]] == [True] * 3
+    assert saida["leitura"].endswith(ficha.PARCIAL)
 
 
 def test_sem_nome_ou_sem_planilha_volta_erro(base):
@@ -117,6 +108,17 @@ def test_ficha_que_nao_cabe_inteira_vem_com_aviso(base, paginas):
     assert list(lida).index("aviso") < list(lida).index("conteudo")
 
 
-def test_catalogo_maior_do_que_a_leitura_nao_vira_ficha_inexistente(base):
-    base.ligar(OUTRA, "Grande", AbaFalsa("Catálogo", COLUNAS, total=1_000_000))
+@pytest.mark.parametrize("sem", ["planilha", "linhas", "catalogo"])
+def test_leitura_parcial_nao_vira_ficha_inexistente(base, sem):
+    base.ligar(OUTRA, "Outra", AbaFalsa("Catálogo", COLUNAS, total=1_000_000))
+    if sem == "planilha":
+        del base.google.planilhas[OUTRA]
+    if sem == "catalogo":
+        base.google.abas[OUTRA][0].titulo = base.google.abas[UMA][0].titulo = "Products"
     assert base.usar(produto="Inexistente")["leitura"] == ficha.INCOMPLETA
+    if sem != "catalogo":
+        assert base.usar(produto="ProdutoX")["leitura"] == ficha.NOTA + ficha.PARCIAL
+
+
+def test_numero_com_ponto_nao_casa_com_numero_junto():
+    assert ficha.junto("Mel 1.5") != ficha.junto("Mel 15") == ficha.junto("Mel15")
