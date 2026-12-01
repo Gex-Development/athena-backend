@@ -60,7 +60,17 @@ def test_conectar_que_falha_mantem_a_autorizacao_anterior(google, resposta, moti
         ligar(google, engine)
 
     assert falha.value.motivo == motivo
+    assert "não respondeu" not in falha.value.mensagem
     assert engine.valores == {CHAVE: "anterior"}
+
+
+def test_escopo_ausente_vale_o_pedido_e_token_ausente_vira_falha(google):
+    google.token, engine = (200, {"refresh_token": "renova"}), EngineFalsa()
+
+    ligar(google, engine)
+
+    with pytest.raises(ErroGoogle, match="bad_response"):
+        token_de_acesso(SETTINGS, engine, google.http)
 
 
 def test_token_de_acesso_usa_o_refresh_token_guardado(google):
@@ -104,7 +114,7 @@ def test_sem_autorizacao_que_abra_nao_fala_com_o_google(google, valores, motivo)
         (400, {"error": {"status": "FAILED_PRECONDITION"}}, "planilha nativa"),
         (400, {"error": "<b>"}, "O Google recusou a leitura"),
         (503, {}, "instável"),
-        (200, [], "O Google não respondeu"),
+        (200, [], "fora do formato"),
     ],
 )
 def test_cada_falha_do_google_tem_mensagem_clara(google, status, corpo, mensagem):

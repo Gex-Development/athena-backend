@@ -8,14 +8,12 @@ from athena.planilhas.google import TOKEN, ErroGoogle, pedir
 
 ESCOPO = "https://www.googleapis.com/auth/spreadsheets.readonly"
 CHAVE = "integracao.planilhas"
+ILEGIVEL = (ConfiguracaoInvalida, SegredoIlegivel)
 
 
 def do_cliente(settings: Settings, **campos: str) -> dict[str, str | None]:
-    cliente = {
-        "client_id": settings.planilhas_client_id,
-        "client_secret": settings.planilhas_client_secret,
-    }
-    return cliente | campos
+    campos["client_id"] = settings.planilhas_client_id
+    return campos | {"client_secret": settings.planilhas_client_secret}
 
 
 def conectar(
@@ -27,7 +25,7 @@ def conectar(
     dados = pedir(http, "POST", TOKEN, data=pedido)
     if not dados.get("refresh_token"):
         raise ErroGoogle(0, "sem_token")
-    if ESCOPO not in str(dados.get("scope")).split():
+    if (concedidos := dados.get("scope")) is not None and ESCOPO not in str(concedidos).split():
         raise ErroGoogle(0, "escopo")
     segredo = cifrar(settings.integrations_key, CHAVE, dados["refresh_token"])
     gravar_configuracao(engine, CHAVE, segredo, por)
@@ -39,7 +37,10 @@ def token_de_acesso(settings: Settings, engine: Engine, http: httpx.Client) -> s
         if guardado is None:
             raise ErroGoogle(0, "desconectada")
         renovacao = decifrar(settings.integrations_key, CHAVE, guardado)
-    except ConfiguracaoInvalida, SegredoIlegivel:
+    except ILEGIVEL:
         raise ErroGoogle(0, "ilegivel") from None
     pedido = do_cliente(settings, grant_type="refresh_token", refresh_token=renovacao)
-    return str(pedir(http, "POST", TOKEN, data=pedido).get("access_token"))
+    token = pedir(http, "POST", TOKEN, data=pedido).get("access_token")
+    if not token:
+        raise ErroGoogle(0, "bad_response")
+    return str(token)

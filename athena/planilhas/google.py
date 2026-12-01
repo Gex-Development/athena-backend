@@ -12,9 +12,7 @@ RECUSAS_DO_CLIENTE = ("invalid_client", "unauthorized_client", "deleted_client")
 COTA = ("rateLimitExceeded", "userRateLimitExceeded", "RATE_LIMIT_EXCEEDED", "RESOURCE_EXHAUSTED")
 API_DESLIGADA = ("accessNotConfigured", "SERVICE_DISABLED")
 NAO_NATIVA = ("failedPrecondition", "FAILED_PRECONDITION")
-LIMITE_DO_GOOGLE = (
-    "O Google limitou as leituras por um instante (cota por minuto). Tente de novo em um minuto."
-)
+LIMITE_DO_GOOGLE = "O Google limitou as leituras (cota por minuto). Tente de novo em um minuto."
 POR_MOTIVO = {
     "desconectada": "A integração Planilhas não está conectada agora.",
     "ilegivel": "A autorização guardada não abre com a chave atual. Reconecte.",
@@ -23,10 +21,10 @@ POR_MOTIVO = {
         "consentimento do Google Cloud está em modo de teste: deixe-a como Interna (Google "
         "Workspace) ou publique o app."
     ),
-    "too_large": (
-        "Esta parte da planilha tem texto demais para ser lida de uma vez. Peça ao responsável "
-        "para dividir a aba ou encurtar as células muito longas."
-    ),
+    "too_large": "Esta parte tem texto demais. Peça para dividir a aba ou encurtar as células.",
+    "sem_token": "O Google não mandou a autorização permanente. Reconecte.",
+    "escopo": "A permissão de ler planilhas não foi concedida. Reconecte e permita.",
+    "bad_response": "O Google respondeu fora do formato esperado. Tente de novo.",
     **dict.fromkeys(
         RECUSAS_DO_CLIENTE,
         "O Google recusou o Client ID ou o Client Secret (o cliente OAuth foi apagado ou o segredo "
@@ -35,13 +33,11 @@ POR_MOTIVO = {
     **dict.fromkeys(COTA, LIMITE_DO_GOOGLE),
     **dict.fromkeys(
         API_DESLIGADA,
-        "A API do Google Sheets não está ativada no projeto do Google Cloud. Ative-a em APIs e "
-        "serviços e tente de novo.",
+        "A API do Google Sheets não está ativada no Google Cloud. Ative-a e tente de novo.",
     ),
     **dict.fromkeys(
         NAO_NATIVA,
-        "Este arquivo não é uma planilha nativa do Google (é um Excel aberto no Drive?). Converta "
-        "para Planilhas Google para a Athena ler.",
+        "Este arquivo não é uma planilha nativa do Google (é um Excel?). Converta para ler.",
     ),
 }
 POR_STATUS = {
