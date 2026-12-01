@@ -93,6 +93,16 @@ def test_checkout_leva_a_oferta_que_vem_antes_do_botao():
     assert ler_html(partida, BASE).links[0]["oferta"] == "12 BOTTLES"
 
 
+def test_quantidade_de_um_checkout_nao_vaza_para_o_seguinte():
+    html = """<p>2 bottles <a href='https://buygoods.com/p'>BUY</a></p>
+        <p><a href='https://buygoods.com/p?c=PP_6UNITS'>BUY</a></p>
+        <div><a href='/checkout/3'>BUY 3 jars</a></div><a href='/cart'>Cart</a>
+        <table><tr><td>4</td><td>bottles <a href='/cart/x'>BUY</a></td></tr></table>"""
+    ofertas = [lido.get("oferta") for lido in ler_html(html, BASE).links]
+
+    assert ofertas == ["2 BOTTLES", "6 UNITS", "3 JARS", None, None]
+
+
 def test_botao_sem_destino_no_html_e_listado():
     html = "<button type=button>Abrir</button><button type=button>Abrir</button><a name=x>N</a>"
     pagina = ler_html(html, BASE)

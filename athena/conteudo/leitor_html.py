@@ -94,7 +94,7 @@ class LeitorHTML(HTMLParser):
         self.prefixo = ""
         self.tamanho = 0
         self.vistos: dict[str, tuple[Link, list[str]]] = {}
-        self.desde_a_oferta = 0
+        self.desde_a_oferta: list[str] = []
         self.ancora: Captura | None = None
         self.botao: Captura | None = None
         self.formulario: Captura | None = None
@@ -104,6 +104,7 @@ class LeitorHTML(HTMLParser):
         self.casca = False
 
     def fechar_bloco(self) -> None:
+        self.desde_a_oferta.append("\n")
         texto = limpar("".join(self.partes)).rstrip("| ")
         texto = texto[1:].lstrip() if texto.startswith("|") else texto
         prefixo, self.prefixo, self.partes = self.prefixo, "", []
@@ -138,11 +139,10 @@ class LeitorHTML(HTMLParser):
         if e_checkout(url):
             link["checkout"] = True
             if not origem:
-                blocos = self.pagina.blocos[self.desde_a_oferta :]
-                recente = "\n".join([*blocos, "".join(self.partes)])
+                recente = "".join(self.desde_a_oferta)
                 if oferta := oferta_do_texto(recente) or oferta_da_url(url):
                     link["oferta"] = oferta
-                self.desde_a_oferta = len(self.pagina.blocos)
+                self.desde_a_oferta = []
         if oculto:
             link["oculto"] = True
         if origem:
@@ -188,6 +188,7 @@ class LeitorHTML(HTMLParser):
             self.partes_puladas.append(data)
             return
         self.partes.append(data)
+        self.desde_a_oferta.append(data)
         for captura in (self.ancora, self.botao, *self.clicaveis):
             if captura:
                 captura.partes.append(data)
@@ -203,6 +204,7 @@ class LeitorHTML(HTMLParser):
             self.fechar_botao()
         elif tag in ("td", "th"):
             self.partes.append(" | ")
+            self.desde_a_oferta.append(" | ")
         elif BLOCO.fullmatch(tag):
             self.fechar_bloco()
             if tag == "form":
