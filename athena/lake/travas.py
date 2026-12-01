@@ -11,7 +11,12 @@ from athena.lake.sql_leitura import DIALETO, SqlRecusado, ler, qualificar
 LINHAS_PADRAO = 50
 LINHAS_MAXIMO = 200
 MIN_CODIGO = 3
-INTEIRO = re.compile(r"-?[0-9]{1,9}")
+MAX_DIGITOS = 18
+INTEIRO = re.compile(r"-?[0-9]+")
+CORTES = {
+    exp.Limit: "Use LIMIT com número inteiro de pelo menos 1, sem sinal nem conta.",
+    exp.Offset: "Use OFFSET com número inteiro, sem sinal nem conta.",
+}
 DATA = frozenset({esquema.COLUNA_DE_DATA})
 FILTRO = (
     f"{esquema.COLUNA_DE_DATA} >= DATE 'AAAA-MM-DD' (ou =, >, IN, BETWEEN; data em texto, "
@@ -51,26 +56,39 @@ def validar(sql: Any, limite: Any = None) -> Consulta:
     colunas = arvore.named_selects
     if len(set(colunas)) < len(colunas):
         raise SqlRecusado("Há colunas com o mesmo nome no SELECT: dê apelidos diferentes.")
-    linhas = linhas_pedidas(limite)
-    enviadas = min(linhas + 1, limite_do_sql(arvore))
+    for tipo, defeito in CORTES.items():
+        if not all(corte_valido(no) for no in arvore.find_all(tipo)):
+            raise SqlRecusado(defeito)
+    pedidas, do_sql = linhas_pedidas(limite), limite_do_sql(arvore)
+    linhas, enviadas = min(pedidas, do_sql), min(pedidas + 1, do_sql)
     return Consulta(arvore.limit(enviadas).sql(dialect=DIALETO, comments=False), colunas, linhas)
 
 
 def linhas_pedidas(limite: Any) -> int:
     texto = str(limite).strip().removesuffix(".0")
-    return min(max(int(texto), 1), LINHAS_MAXIMO) if INTEIRO.fullmatch(texto) else LINHAS_PADRAO
+    if not INTEIRO.fullmatch(texto):
+        return LINHAS_PADRAO
+    return min(max(inteiro(texto), 1), LINHAS_MAXIMO)
+
+
+def inteiro(texto: str) -> int:
+    digitos = texto.lstrip("-0")[: MAX_DIGITOS + 1] or "0"
+    return -int(digitos) if texto.startswith("-") else int(digitos)
+
+
+def corte_valido(no: exp.Limit | exp.Offset) -> bool:
+    valor = no.expression
+    if not isinstance(valor, exp.Literal) or valor.is_string or not INTEIRO.fullmatch(valor.name):
+        return False
+    numero = inteiro(valor.name)
+    if numero > 10**MAX_DIGITOS:
+        no.set("expression", exp.Literal.number(10**MAX_DIGITOS))
+    return numero >= (1 if isinstance(no, exp.Limit) else 0)
 
 
 def limite_do_sql(arvore: exp.Query) -> int:
     pedido = arvore.args.get("limit")
-    if pedido is None:
-        return LINHAS_MAXIMO + 1
-    valor = pedido.expression
-    if not isinstance(valor, exp.Literal) or not INTEIRO.fullmatch(valor.name):
-        raise SqlRecusado("Use LIMIT com número inteiro.")
-    if int(valor.name) < 1:
-        raise SqlRecusado("Use LIMIT de pelo menos 1.")
-    return int(valor.name)
+    return inteiro(pedido.expression.name) if pedido else LINHAS_MAXIMO + 1
 
 
 def filtra(tabela: exp.Table, teste: Teste) -> bool:

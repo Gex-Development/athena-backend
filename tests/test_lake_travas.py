@@ -118,7 +118,10 @@ def test_ancora_de_uma_leitura_nao_vale_para_a_outra(sql):
     [
         (None, "", LINHAS_PADRAO, 51), (10, "", 10, 11), (0, "", 1, 2),
         (999, "", LINHAS_MAXIMO, 201), ("100", "", 100, 101), (10.0, "", 10, 11), (-1, "", 1, 2),
-        ("x", "", LINHAS_PADRAO, 51), (None, "LIMIT 5", 50, 5), (10, "LIMIT 500", 10, 11),
+        ("x", "", LINHAS_PADRAO, 51), (None, "LIMIT 5", 5, 5), (10, "LIMIT 500", 10, 11),
+        (10**12, "", LINHAS_MAXIMO, 201), ("9" * 5000, "", LINHAS_MAXIMO, 201),
+        (5, "LIMIT 5", 5, 5), (None, "LIMIT 1000000000", 50, 51), (None, "LIMIT 007", 7, 7),
+        (None, f"LIMIT {'9' * 5000}", 50, 51), (-(10**12), "", 1, 2),
     ],
 )  # fmt: skip
 def test_teto_de_linhas(limite, no_sql, linhas, enviado):
@@ -133,9 +136,35 @@ def test_teto_de_linhas_vale_para_o_union():
 
 
 @pytest.mark.parametrize(
+    ("corte", "defeito"),
+    [
+        *((f"LIMIT {n}", "Use LIMIT") for n in ("0", "-1", "00", "1 + 1", "'5'", "NULL", "1.5")),
+        *((f"OFFSET {n} LIMIT 5", "Use OFFSET") for n in ("-1", "1 + 1", "'1'")),
+    ],
+)
+def test_corte_invalido_e_recusado_em_toda_a_consulta(corte, defeito):
+    consulta = f"SELECT id_conta AS x {F} WHERE {A} {corte}"
+    for sql in (
+        consulta,
+        f"SELECT q.x FROM ({consulta}) q",
+        f"WITH c AS ({consulta}) SELECT x FROM c",
+        f"SELECT id_conta {F} WHERE {A} AND id_conta IN ({consulta})",
+        f"({consulta}) UNION ALL (SELECT 1 AS x {F} WHERE {A})",
+    ):
+        with pytest.raises(SqlRecusado, match=defeito):
+            validar(sql)
+
+
+def test_limite_da_subconsulta_fica_e_cabe_no_lake():
+    sql = "SELECT q.x FROM (SELECT id_conta AS x {f} WHERE {d} LIMIT {n}) q"
+
+    assert " LIMIT 5) AS " in validar(sql.format(f=F, d=D, n=5)).sql
+    assert f" LIMIT {10**18}) AS " in validar(sql.format(f=F, d=D, n="9" * 30)).sql
+
+
+@pytest.mark.parametrize(
     "sql",
-    [None, 1, "DROP TABLE fct_transacoes", f"SELECT 1 {F} WHERE {D} LIMIT 1 + 1",
-     f"SELECT 1 {F} WHERE {D} LIMIT 0", f"SELECT 1 {F} WHERE {D} LIMIT -1",
+    [None, 1, "DROP TABLE fct_transacoes",
      f"SELECT id_conta, id_conta {F} WHERE {D}", f"SELECT vl_comissao_afiliado_usd {F} WHERE {D}"],
 )  # fmt: skip
 def test_consulta_invalida_e_recusada(sql):
