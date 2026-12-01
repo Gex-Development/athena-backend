@@ -17,7 +17,8 @@ SEM_FILTRO = [
     f"NOT ({D})", "dt_dia IS NOT NULL", "dt_dia >= dt_dia", "dt_dia = dt_dia", "dt_dia IN (dt_dia)",
     "dt_dia NOT IN (current_date)", "dt_dia <> current_date", "dt_transacao_utc >= current_date",
     "dt_dia >= '2026-11-01'", "('2026-11-01') <= dt_dia", "dt_dia BETWEEN '2026-11-01' AND now()",
-    "dt_dia IN (current_date, '2026-11-01')", "dt_dia >= 20261101",
+    "dt_dia IN (current_date, '2026-11-01')", "dt_dia >= 20261101", "dt_dia >= NULL",
+    "dt_dia = true", "dt_dia >= CAST(NULL AS DATE)",
     "dt_dia BETWEEN dt_dia AND current_date", f"dt_dia IN (SELECT dt_dia {F} WHERE {D})",
     f"dt_dia >= (SELECT dt_dia {F} WHERE {D})", "date_add('day', 1, dt_dia) = dt_dia",
 ]  # fmt: skip
@@ -134,6 +135,7 @@ def test_teto_de_linhas_vale_para_o_union():
 @pytest.mark.parametrize(
     "sql",
     [None, 1, "DROP TABLE fct_transacoes", f"SELECT 1 {F} WHERE {D} LIMIT 1 + 1",
+     f"SELECT 1 {F} WHERE {D} LIMIT 0", f"SELECT 1 {F} WHERE {D} LIMIT -1",
      f"SELECT id_conta, id_conta {F} WHERE {D}", f"SELECT vl_comissao_afiliado_usd {F} WHERE {D}"],
 )  # fmt: skip
 def test_consulta_invalida_e_recusada(sql):
