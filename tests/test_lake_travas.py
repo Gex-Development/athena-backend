@@ -141,3 +141,21 @@ def test_teto_de_linhas_vale_para_o_union():
 def test_consulta_invalida_e_recusada(sql):
     with pytest.raises(SqlRecusado):
         validar(sql)
+
+
+@pytest.mark.parametrize(
+    "valor",
+    ["'token'", "NULL", "qt_unidades", "'1 * INTERVAL ''7'' DAY) OR ((SELECT 1) = 1'"],
+)
+@pytest.mark.parametrize("unidade", ["WEEK", "DAY"])
+@pytest.mark.parametrize("onde", ["dt_dia >= current_date - {i}", D + " AND {i} > {i}"])
+def test_intervalo_so_aceita_numero(valor, unidade, onde):
+    intervalo = f"INTERVAL {valor} {unidade}"
+    with pytest.raises(SqlRecusado):
+        validar(f"SELECT id_conta {F} WHERE {onde.format(i=intervalo)}")
+
+
+@pytest.mark.parametrize("valor", ["'7'", "'-7'", "7"])
+def test_intervalo_com_numero_e_aceito(valor):
+    for unidade in ("DAY", "WEEK"):
+        validar(f"SELECT id_conta {F} WHERE dt_dia >= current_date - INTERVAL {valor} {unidade}")
