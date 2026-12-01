@@ -27,6 +27,7 @@ from athena.eventos.medicao import Medicao, Passo, gravar_medicao
 from athena.ferramentas.banco import ferramentas_do_banco
 from athena.ferramentas.banco_localizar import ferramenta_de_localizar
 from athena.ferramentas.chatwoot.leitura import ClienteLeitura
+from athena.ferramentas.chatwoot.registro import ferramentas_chatwoot
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.classificar import classificar_conversa
 from athena.ferramentas.conhecimento import buscar_conhecimento
@@ -326,6 +327,7 @@ class Caixa:
                 DoTexto,
                 self.checagem,
             ),
+            *(ferramentas_chatwoot(self.leitor) if self.leitor else ()),
         ]
 
 

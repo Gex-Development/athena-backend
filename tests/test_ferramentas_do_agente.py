@@ -38,6 +38,9 @@ NOMES = [
     "buscar_conhecimento",
     "definir_oferta",
     "checar_resposta",
+    "chatwoot_buscar_conversas",
+    "chatwoot_ler_conversa",
+    "chatwoot_contato",
 ]
 EM_BRANCO = {"codigo": "AAAA1111", "plataforma": " "}
 OFERTA = {"codigo": "AAAA1111", "motivo": "arrependimento", "recusas_anteriores": 0}
@@ -87,10 +90,15 @@ def test_o_agente_recebe_as_mesmas_ferramentas_do_fluxo_e_nenhuma_escreve():
 
 
 @pytest.mark.parametrize(
-    "campos", [{"openrouter_api_key": None}, {"chatwoot_caixas": "", "chatwoot_api_token": None}]
+    ("campos", "nomes"),
+    [
+        ({"openrouter_api_key": None}, NOMES[2:]),
+        ({"chatwoot_caixas": ""}, NOMES[2:-3]),
+        ({"chatwoot_api_token": None}, NOMES[2:-3]),
+    ],
 )
-def test_sem_chave_ou_sem_caixa_as_ferramentas_de_conversa_ficam_de_fora(campos):
-    assert list(funcoes(chatwoot_caixas_atendimento="", **campos)) == NOMES[2:]
+def test_sem_chave_ou_sem_caixa_as_ferramentas_de_conversa_ficam_de_fora(campos, nomes):
+    assert list(funcoes(chatwoot_caixas_atendimento="", **campos)) == nomes
 
 
 def test_classificar_e_medir_leem_a_conversa_e_gravam_o_custo_do_chat(medidas):
