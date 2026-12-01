@@ -54,7 +54,7 @@ from athena.ferramentas.ficha import (
     montar_ficha,
 )
 from athena.ferramentas.pedidos import lake_buscar_pedido
-from athena.ferramentas.planilhas import buscar, ler, listar, produto
+from athena.ferramentas.planilhas import buscar, ficha, ler, listar, produto
 from athena.ferramentas.planilhas.acervo import Acervo
 from athena.ferramentas.rastreio import lake_rastreio
 from athena.ferramentas.registro import ErroEntrada, Ferramenta, funcao_do_agno
@@ -377,7 +377,7 @@ def acervo_de(settings: Settings, engine: Engine, http: httpx.Client | None) -> 
 
 
 def das_planilhas(acervo: Acervo) -> list[Ferramenta]:
-    return [modulo.ferramenta(acervo) for modulo in (listar, buscar, produto, ler)]
+    return [modulo.ferramenta(acervo) for modulo in (listar, buscar, produto, ficha, ler)]
 
 
 def funcoes_do_atendimento(
