@@ -116,7 +116,7 @@ def ficha_com(
     acervo = acervo_de(settings, engine, http)
     if acervo is None:
         return None
-    return lambda produto: texto_da_ficha(fichas_do_produto(acervo, produto))
+    return lambda produto: texto_da_ficha(fichas_do_produto(acervo, produto, quantas=1))
 
 
 def ligar(

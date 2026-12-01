@@ -26,6 +26,7 @@ from athena.fila import MAX_TENTATIVAS
 from athena.ia.openrouter import ErroModelo, ErroTempo
 from athena.redator.fatos import MAX_FICHA
 from athena.redator.oferta import valores_do_caso
+from athena.redator.rascunho import conferir_fatos
 from tests.fluxo_falso import entrada, fala, mensagem
 from tests.jev_falso import CATALOGO
 from tests.test_modelos_fluxo import FICHA, PEDIDO
@@ -332,6 +333,8 @@ def test_a_conferencia_so_aceita_o_trecho_da_ficha_que_o_modelo_recebeu():
     longa = "Apoia a energia. " * 900 + "Use por 180 days."
     redator = Redator(engine_com(CONFIGURACAO), CATALOGO, "chave", ficha=lambda _: longa)
 
-    ficha = redator.com_ficha(briefing()).ficha_do_produto
+    com_ficha = redator.com_ficha(briefing())
 
-    assert len(ficha) <= MAX_FICHA and "180" not in ficha
+    assert len(com_ficha.ficha_do_produto) <= MAX_FICHA
+    problemas = conferir_fatos("You have 180 days.", com_ficha, "")
+    assert "prazo" in [problema.codigo for problema in problemas]

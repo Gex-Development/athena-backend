@@ -25,7 +25,7 @@ ARQUIVO_DO_DRIVE = re.compile(
     r"(?:/a/[^/]+)?/(?:document|spreadsheets|presentation|file)(?:/u/\d+)?/d/([A-Za-z0-9_-]{10,128})"
 )
 PASTA_DO_DRIVE = re.compile(r"(?:/a/[^/]+)?/drive(?:/u/\d+)?/folders/")
-POR_CONSULTA = re.compile(r"/?(?:open|uc|file|a/[^/]+/open)?/?")
+POR_CONSULTA = re.compile(r"(?:/a/[^/]+)?/?(?:open|uc|file)?/?")
 PUBLICADO = re.compile(r"/forms/|/d/e/")
 NAO_ABRIU = (EnderecoRecusado, BuscaFalhou, LeituraFalhou, DriveRecusado)
 
