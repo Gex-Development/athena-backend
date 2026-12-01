@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Athena V2 API (Front ↔ Backend)
-  version: 0.5.0
+  version: 0.6.0
   description: |
     Contrato v0 entre o Athena Front (React + Astryx) e o Athena Backend (Agno + FastAPI).
     Datas sempre em UTC (ISO 8601). Estabilidade de cada rota em `x-estabilidade`
@@ -21,6 +21,8 @@ tags:
     description: Desempenho do agente (só admin).
   - name: Controle
     description: Liga, desliga e ajusta o agente (só admin; toda mudança é auditada).
+  - name: Integrações
+    description: Contas externas (só admin).
   - name: Entrada
     description: Webhooks. Não é chamado pelo Front.
 security:
@@ -65,6 +67,8 @@ paths:
   /agente/motivos/{codigo}: { $ref: "caminhos/controle.yaml#/motivo" }
   /agente/parada: { $ref: "caminhos/controle.yaml#/parada" }
   /agente/cortes: { $ref: "caminhos/controle.yaml#/cortes" }
+  /integracoes/planilhas/iniciar: { $ref: "caminhos/integracoes.yaml#/planilhasIniciar" }
+  /integracoes/planilhas/callback: { $ref: "caminhos/integracoes.yaml#/planilhasCallback" }
   /webhooks/chatwoot: { $ref: "caminhos/entrada.yaml#/webhookChatwoot" }
 
 components:

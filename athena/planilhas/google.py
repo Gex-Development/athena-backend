@@ -1,5 +1,6 @@
 import json
 import re
+from functools import cache
 from typing import Any
 
 import httpx
@@ -61,6 +62,11 @@ class ErroGoogle(Exception):
             return "O Google está instável agora. Tente de novo em instantes."
         recusada = "O Google recusou a leitura deste arquivo."
         return POR_MOTIVO.get(self.motivo) or POR_STATUS.get(self.status, recusada)
+
+
+@cache
+def get_http() -> httpx.Client:
+    return httpx.Client(trust_env=False)
 
 
 def motivo_do_corpo(dados: Any) -> str:
