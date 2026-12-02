@@ -10,13 +10,18 @@ import pytest
 from athena.agentes import redacao, regras
 from athena.agentes.modelos import PedidoDeTexto, SaidaPedido
 from athena.agentes.redacao import (
+    ANTIGAS_CORTADAS,
     ASSINATURA,
+    COMECO_DA_MENSAGEM,
+    FIM_DA_MENSAGEM,
     MAX_DO_CLIENTE,
     NAO_PROCURADO,
     SEM_RESPOSTA,
+    TRECHO_CORTADO,
     Redator,
     idioma_de,
     montar_briefing,
+    nome_escrito,
 )
 from athena.conhecimento.padroes import ARQUIVO
 from athena.eventos.medicao import Medicao, Passo
@@ -151,12 +156,26 @@ def test_com_dois_pedidos_o_rastreio_e_a_ficha_de_um_nao_vao_para_o_outro():
     assert [p.valor_cobrado_usd for p in pronto.pedidos] == [Decimal(100), None]
 
 
-def test_conversa_longa_leva_ao_redator_so_o_fim():
-    falas = [fala("a" * MAX_DO_CLIENTE, 9), fala(TEXTO)]
+def test_conversa_longa_tira_a_mensagem_mais_antiga_e_avisa():
+    antigas = [
+        fala(f"{palavra} " * 1_500, 9 - n) for n, palavra in enumerate(("um", "dois", "tres"))
+    ]
 
-    escrito = briefing(entrada=conversa(falas=falas)).mensagens_do_cliente
+    escrito = briefing(entrada=conversa(falas=[*antigas, fala(TEXTO)])).mensagens_do_cliente
 
-    assert (len(escrito), escrito[-len(TEXTO) :]) == (MAX_DO_CLIENTE, TEXTO)
+    assert len(escrito) <= MAX_DO_CLIENTE and escrito.endswith(TEXTO)
+    assert escrito.startswith(f"{ANTIGAS_CORTADAS}\n\ndois ") and " um " not in escrito
+
+
+def test_mensagem_longa_guarda_o_pedido_do_fim_e_corta_o_meio_entre_palavras():
+    pedido = "So please cancel my subscription and refund the last charge."
+    longa = " ".join(f"w{n}" for n in range(1_500)) + f" {pedido}"
+
+    escrito = briefing(entrada=conversa(texto=longa)).mensagens_do_cliente
+
+    assert escrito.startswith("w0 w1 ") and escrito.endswith(pedido)
+    assert f" {TRECHO_CORTADO} " in escrito
+    assert set(escrito.replace(TRECHO_CORTADO, " ").split()) <= set(longa.split())
 
 
 def citando(codigo):
@@ -202,7 +221,45 @@ def test_conversa_respondida_nao_e_primeiro_contato_e_sem_motivo_o_objetivo_e_ne
     assert not pronto.primeiro_contato
     assert not briefing(entrada=conversa(recusas_anteriores=None)).primeiro_contato
     assert pronto.mensagens_do_cliente == f"Hello\n\n{TEXTO}"
+    assert pronto.respostas_da_equipe == "Hi, I am here"
     assert pronto.objetivo == "Responder à última mensagem do cliente."
+
+
+def test_mensagem_longa_guarda_o_pedido_do_comeco_e_corta_o_encaminhado():
+    pedido = "I need to return my order and get a refund."
+    longa = f"{pedido}\n\n----- Forwarded Message -----\n" + "x " * 9_000
+    pronto = briefing(entrada=conversa(texto=longa))
+    assert pronto.mensagens_do_cliente.startswith(pedido)
+    assert len(pronto.mensagens_do_cliente) <= COMECO_DA_MENSAGEM + FIM_DA_MENSAGEM + 30
+
+
+@pytest.mark.parametrize(
+    ("texto", "nome"),
+    [
+        ("Hi, my name is Dolores! I have questions about my order.", "Dolores"),
+        ("Olá, meu nome é Ana Paula Souza e quero cancelar.", "Ana"),
+        ("meu nome e Ana, quero cancelar", "Ana"),
+        ("My Name Is Dolores And I Need Help With My Order", "Dolores"),
+        ("My name is Jean-Luc, where is my order?", "Jean-Luc"),
+        ("My name is O'Brien and I want a refund", "O'Brien"),
+        ("My name is\nThe order never arrived", None),
+        ("My name is Not Important", None),
+        ("Hola, me llamo José. ¿Dónde está mi pedido?", "José"),
+        ("my name is not important, where is my order?", None),
+    ],
+)
+def test_contato_sem_nome_usa_o_nome_que_o_cliente_escreveu(texto, nome):
+    pronto = briefing(entrada=conversa(texto=texto, nome="+1 559 363 6464"))
+    assert getattr(pronto, "cliente", None) == nome
+
+
+@pytest.mark.parametrize(
+    "palavra",
+    ["On", "In", "At", "Under", "Dr", "Please", "Hi", "Hello", "Thanks", "Spelled", "Em", "No"]
+    + ["Na", "Por", "Obrigado", "Olá", "Hola", "Gracias"],
+)
+def test_palavra_que_nao_e_nome_depois_da_apresentacao_nao_vira_nome(palavra):
+    assert nome_escrito(f"My Name Is {palavra} The Order") is None
 
 
 @pytest.mark.parametrize(

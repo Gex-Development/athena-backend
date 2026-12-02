@@ -167,6 +167,9 @@ class Etapas:
                 mensagem_id=contexto.entrada.mensagem_id,
                 atributos=campos,
                 nota_privada=montar_nota(caso, decisao, completa=saida is decisao),
+                rastreios_do_caso=[
+                    r.codigo_rastreio for r in caso.pedido.rastreios if r.codigo_rastreio
+                ],
             )
             try:
                 feita = await self.portas.gravar(gravacao)
