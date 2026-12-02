@@ -14,7 +14,7 @@ from athena.ia.openrouter import ErroModelo, consumo_do_dia
 logger = logging.getLogger("athena.eventos")
 
 CHAVE_FATURA = "eventos.fatura"
-DIAS_GUARDADOS = 31
+DIAS_GUARDADOS = 92
 TOLERANCIA_USD = 0.05
 TOLERANCIA_PCT = 0.05
 ESTIMADO_SEM_CUSTO_USD = Decimal("0.01")
