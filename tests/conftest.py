@@ -8,11 +8,11 @@ from athena.config.settings import Settings
 
 os.environ.setdefault("ATHENA_DATABASE_URL", "postgresql://teste:teste@localhost:5432/teste")
 os.environ.setdefault("ATHENA_AMBIENTE", "local")
-DO_LAKE = """
+FORA_DOS_TESTES = """
 AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_PROFILE AWS_DEFAULT_PROFILE
-ATHENA_WORKGROUP ATHENA_OUTPUT
+ATHENA_WORKGROUP ATHENA_OUTPUT ATHENA_OPENROUTER_API_KEY
 """
-for nome in DO_LAKE.split():
+for nome in FORA_DOS_TESTES.split():
     os.environ.pop(nome, None)
 Settings.model_config["env_file"] = None
 if url_do_env := dotenv_values(".env").get("ATHENA_TEST_DATABASE_URL"):
