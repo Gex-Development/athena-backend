@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from pydantic import BaseModel
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 
 from athena.config.painel import gravar_configuracao, ler_configuracao
 from athena.config.settings import Settings
@@ -23,6 +23,7 @@ CONTATO = text(
     f"COALESCE(sum({SEM_CUSTO}), 0) AS sem_custo FROM athena.eventos "
     "WHERE dados->>'contato' = :contato AND em_utc >= :inicio"
 )
+TRAVAR = text("SELECT pg_advisory_xact_lock(hashtext(:trava))")
 DIA = text(
     f"SELECT COALESCE(round(sum({CUSTO}), 9), 0) AS gasto, "
     f"COALESCE(sum({SEM_CUSTO}), 0) AS sem_custo FROM athena.eventos "
@@ -54,7 +55,7 @@ def conferir_fatura(
     settings: Settings,
     consultar: Callable[[str | None], float] = consumo_do_dia,
 ) -> None:
-    inicio = inicio_do_dia_utc()
+    inicio, consultado = inicio_do_dia_utc(), datetime.now(UTC)
     try:
         cobrado = consultar((settings.openrouter_api_key or "").strip() or None)
     except ErroModelo as falha:
@@ -62,25 +63,29 @@ def conferir_fatura(
         return
     if inicio_do_dia_utc() != inicio:
         return
-    with engine.connect() as conexao:
-        parametros = {"inicio": inicio, "fim": inicio + timedelta(days=1)}
-        gasto, sem_custo = conexao.execute(DIA, parametros).one()
-    registrado = float(gasto)
+    parametros = {"inicio": inicio, "fim": inicio + timedelta(days=1)}
     tolerancia = round(max(TOLERANCIA_USD, TOLERANCIA_PCT * cobrado), 9)
-    conferencia = Conferencia(
-        registradoUsd=registrado,
-        openrouterUsd=cobrado,
-        chamadasSemCusto=sem_custo,
-        bate=round(abs(cobrado - registrado), 9) <= tolerancia,
-        conferidoEm=datetime.now(UTC),
-    )
-    dias = listar_conferencias(engine) | {inicio.date(): conferencia}
-    recentes = dict(sorted(dias.items())[-DIAS_GUARDADOS:])
-    gravar_configuracao(engine, CHAVE_FATURA, Conferencias(dias=recentes), "rotina")
+    with engine.begin() as conexao:
+        conexao.execute(TRAVAR, {"trava": CHAVE_FATURA})
+        dias = listar_conferencias(conexao)
+        anterior = dias.get(inicio.date())
+        if anterior and anterior.conferidoEm > consultado:
+            return
+        gasto, sem_custo = conexao.execute(DIA, parametros).one()
+        registrado = float(gasto)
+        dias[inicio.date()] = Conferencia(
+            registradoUsd=registrado,
+            openrouterUsd=cobrado,
+            chamadasSemCusto=sem_custo,
+            bate=round(abs(cobrado - registrado), 9) <= tolerancia,
+            conferidoEm=consultado,
+        )
+        recentes = dict(sorted(dias.items())[-DIAS_GUARDADOS:])
+        gravar_configuracao(conexao, CHAVE_FATURA, Conferencias(dias=recentes), "rotina")
 
 
 def listar_conferencias(
-    engine: Engine, de: date = date.min, ate: date = date.max
+    banco: Engine | Connection, de: date = date.min, ate: date = date.max
 ) -> dict[date, Conferencia]:
-    guardadas = ler_configuracao(engine, CHAVE_FATURA, Conferencias) or Conferencias()
+    guardadas = ler_configuracao(banco, CHAVE_FATURA, Conferencias) or Conferencias()
     return {dia: c for dia, c in sorted(guardadas.dias.items()) if de <= dia <= ate}
