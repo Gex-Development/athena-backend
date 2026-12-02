@@ -19,6 +19,7 @@ from athena.config.banco import get_engine
 from athena.config.settings import Settings, get_settings
 from athena.eventos import registro
 from athena.eventos.registro import TipoEvento, listar
+from athena.sensor.catalogo import VERSAO_CATALOGO
 from tests.test_entrada_chatwoot import SEGREDO, TEXTO, assinar, carga
 
 URL_TESTE = os.environ.get("ATHENA_TEST_DATABASE_URL")
@@ -81,6 +82,8 @@ def test_mensagem_do_cliente_entra_na_fila_e_grava_o_recebida_uma_vez(cliente, e
     assert na_fila(engine) == [(900, 77, 62, "pendente")]
     eventos = listar(engine, conversa_id=77)
     assert [(e.tipo, e.dados["caixa"]) for e in eventos] == [(TipoEvento.RECEBIDA, 62)]
+    assert eventos[0].versaoCatalogo == VERSAO_CATALOGO
+    assert 0 <= eventos[0].duracaoMs < 5000
 
 
 @precisa_banco
