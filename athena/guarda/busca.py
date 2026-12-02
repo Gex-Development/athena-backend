@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -42,7 +43,6 @@ MENSAGENS = {
     "compressao": "A página veio numa compressão que a Athena não lê.",
     "sem_destino": "A página redireciona sem dizer para onde.",
     "saltos": f"A página redireciona demais (mais de {MAX_SALTOS} saltos).",
-    "nao_existe": "A página não existe mais (erro 404).",
     "tipo": "Tipo de conteúdo não suportado: a Athena lê páginas HTML, texto e PDF.",
 }
 
@@ -90,7 +90,7 @@ def montar_pedido(url: httpx.URL, host: str, ip: str) -> httpx.Request:
 
 def conferir_status(status: int) -> None:
     if status in (404, 410):
-        raise BuscaFalhou("nao_existe")
+        raise BuscaFalhou("nao_existe", f"A página não existe mais (erro {status}).")
     if status in (401, 403):
         raise BuscaFalhou(
             "sem_acesso",
@@ -124,11 +124,15 @@ async def ler_documento(resposta: httpx.Response) -> tuple[Tipo, bytes]:
 async def pedir(url: httpx.URL, resolver: Resolver, transporte: Transporte) -> Baixado | httpx.URL:
     host = conferir_host(url.raw_host.decode("ascii"))
     ip = await ip_conferido(host, resolver)
-    async with transporte or httpx.AsyncHTTPTransport(trust_env=False) as rede:
+    proprio = nullcontext(transporte) if transporte else httpx.AsyncHTTPTransport(trust_env=False)
+    async with proprio as rede:
         resposta = await rede.handle_async_request(montar_pedido(url, host, ip))
         try:
+            if {"transfer-encoding", "content-length"} <= resposta.headers.keys():
+                raise BuscaFalhou("inacessivel")
             if resposta.status_code in REDIRECIONAM:
-                if not (destino := resposta.headers.get("location")):
+                destino = resposta.headers.get("location", "").partition("#")[0].strip()
+                if not destino:
                     raise BuscaFalhou("sem_destino")
                 return conferir_url(destino, url)
             conferir_status(resposta.status_code)

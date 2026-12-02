@@ -30,8 +30,12 @@ Roda no Dokploy a partir do `Dockerfile`. As variáveis, com dono e origem, est�
 `POST /v1/webhooks/chatwoot` confere a assinatura e guarda os ids na fila. O worker lê a conversa no Chatwoot e roda o fluxo: guarda, classificar e buscar o pedido em paralelo, célula e risco, conhecimento, oferta, redigir, checar e decidir. O resultado é no máximo uma nota privada por mensagem; nada vai ao cliente. Mensagem repetida, em rajada ou acima do teto de custo para na guarda, sem nota. `athena/agentes/ligacoes.py` liga cada passo à ferramenta real.
 
 - **Escrita desligada** (`ATHENA_CHATWOOT_ESCRITA=false`, o padrão): o fluxo roda e termina sem nota.
+- **Pedido:** vem só da prata do lake, dos últimos 400 dias, com filtro de dia e valores por parâmetro. A carga é diária: compra, estorno e envio do dia não aparecem. Cada consulta leva de 4 a 10 segundos mais a fila do workgroup, e o prazo de 15 segundos conta os dois: fila longa também sai como não consultado. A Athena não guarda nada, mas o resultado de cada consulta (códigos, id do cliente em hash e rastreio) fica na saída do workgroup, no S3.
+- **ClickBank:** em 30/11/2026, a prata não tinha compra depois de 19/08/2026 nem envio depois de 20/08/2026. Pedido mais novo que isso sai como não achado, e não como não consultado.
+- **Grupo com mais de um cliente:** o pedido mostra só os itens e estornos do dono do item principal. O código de outro cliente, ou o do grupo quando não é de um item do dono, não abre o caso.
+- **Rastreio:** a prata só diz `processado` ou `nao_processado`; não diz se entregou. PerfectPay não tem rastreio.
 - **Sem lake:** o pedido sai como não consultado e o caso vai para uma pessoa.
-- **Lake fora ou lento:** o pedido também sai como não consultado, sem repetir o que já foi pago.
+- **Lake fora ou lento:** o pedido também sai como não consultado, sem repetir o que já foi pago. Com o pedido achado, a ficha, o rastreio ou o resumo que falhar sai na nota como não consultado, e o caso vai para uma pessoa.
 - **Modelo fora na busca do pedido:** o item volta para a fila; na quarta tentativa, o pedido sai como não consultado.
 - **Redator fora ou lento:** o item volta para a fila; na quarta tentativa, a nota sai sem texto.
 - **Nota que saiu pública:** o item morre com alerta grave e a nota nunca é repetida.

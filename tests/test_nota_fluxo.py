@@ -34,7 +34,7 @@ def test_nota_da_sugestao_traz_o_texto_e_nenhum_codigo_de_pedido():
 @pytest.mark.parametrize(
     ("campos", "razao", "com_texto"),
     [
-        ({"classificacao": classe("saude")}, "so_humano", False),
+        ({"classificacao": classe("saude")}, "so_humano", True),
         ({"rascunho": Rascunho(sem_texto="falta_dado")}, "falta_dado", False),
         ({"checagem": REPROVADA}, "checagem", False),
         ({"classificacao": classe("ruido", Confianca.A_CONFIRMAR)}, "sem_confianca", True),
@@ -67,10 +67,10 @@ def test_motivo_so_sai_confirmado_quando_a_leitura_e_certa(lida, linha):
     assert nota(classificacao=lida).splitlines()[1] == f"Motivo: {linha}"
 
 
-def test_falta_e_problemas_saem_em_uma_linha_cada():
+def test_falta_sai_em_uma_linha_e_a_conferencia_so_com_o_aviso():
     falta = Rascunho(sem_texto="falta_dado", falta="qual é\n\n o produto")
     assert nota(rascunho=falta).endswith("\n- qual é o produto")
-    assert nota(checagem=REPROVADA).endswith("\n- valor US$ 77.00 sem origem")
+    assert nota(checagem=REPROVADA).endswith("Atenção: não aprovado na conferência")
     vazia = Rascunho(sem_texto="falta_dado", falta=" ")
     assert nota(rascunho=vazia).endswith(RAZAO["falta_dado"])
 
@@ -86,17 +86,38 @@ def test_nota_cortada_guarda_a_razao_e_tira_o_que_veio_de_fora():
 
 def test_texto_reprovado_nao_entra_nem_com_outra_razao():
     assert "Dear customer" not in nota("pedido", checagem=REPROVADA)
-    assert "Dear customer" not in nota("so_humano")
+    assert "Dear customer" not in nota("so_humano", checagem=REPROVADA)
 
 
-def test_pedido_duvidoso_aparece_mesmo_quando_a_razao_e_outra():
+def test_pendencia_do_pedido_sai_com_o_texto_e_o_aviso():
+    aviso = "o pedido AB12 está no nome de outra pessoa."
+    texto = nota(rascunho=Rascunho(texto="Dear customer, we can help.", falta=aviso))
+
+    assert f"Atenção: {RAZAO['aviso']}\n- {aviso}\n\nTexto sugerido:\n" in texto
+    assert texto.endswith("Dear customer, we can help.")
+
+
+def test_aviso_sai_tambem_quando_a_conferencia_reprova():
+    aviso = "o pedido AB12 está no nome de outra pessoa."
+    reprovado = nota(rascunho=Rascunho(sem_texto="reprovado", falta=aviso))
+    com_texto = nota(rascunho=Rascunho(texto="Dear customer.", falta=aviso), checagem=REPROVADA)
+
+    assert reprovado.endswith(f"Atenção: {RAZAO['checagem']}\n- {aviso}")
+    assert com_texto.endswith(f"Atenção: {RAZAO['checagem']}\n- {aviso}")
+
+
+def test_pedido_duvidoso_ou_com_leitura_que_falhou_aparece_mesmo_quando_a_razao_e_outra():
     achado = ajustar(ACHADO, pedidos=[ajustar(PEDIDO, como_achou="ia")])
     texto = nota(classificacao=classe("ruido", Confianca.A_CONFIRMAR), pedido=achado)
     assert "\nPedido: encontrado, a confirmar\n" in texto
+    faltou = ajustar(ACHADO, nao_consultados=["ficha", "rastreio"])
+    assert "\nPedido: encontrado, a confirmar; não consultado: ficha, rastreio\n" in nota(
+        pedido=faltou
+    )
 
 
 def test_cada_situacao_do_pedido_tem_frase_e_sem_oferta_nao_ha_linha():
-    assert SITUACOES["sem_chave"] == "nenhuma compra achada pelos dados da conversa"
+    assert "prata dos últimos 400 dias, carregadas até o dia anterior" in SITUACOES["sem_chave"]
     for situacao, frase in SITUACOES.items():
         pedido = ACHADO if situacao == "encontrado" else SaidaPedido(situacao=situacao)
         texto = nota(pedido=pedido, oferta=None)

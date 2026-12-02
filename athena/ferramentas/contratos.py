@@ -235,7 +235,8 @@ class Rastreio(Modelo):
 
 
 class SaidaRastreio(Modelo):
-    rastreios: list[Rastreio]
+    situacao: Literal["pedido_achado", "pedido_nao_achado", "dois_clientes"] = "pedido_achado"
+    rastreios: list[Rastreio] = []
 
 
 class EntradaRisco(Modelo):
@@ -299,6 +300,7 @@ class EntradaGravacao(Modelo):
     nota_privada: str | None = None
     etiquetas: list[str] = []
     celula: Celula | None = None
+    rastreios_do_caso: list[str] = []
 
 
 class SaidaGravacao(Modelo):

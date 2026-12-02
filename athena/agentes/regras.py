@@ -129,6 +129,7 @@ def pedido_incerto(pedido: SaidaPedido, citados: Set[str] = frozenset()) -> bool
     chaves = {(p.plataforma, c) for p in pedido.pedidos for c in (p.codigo, *p.codigos_do_grupo)}
     return (
         pedido.situacao in ("ambiguo", "indisponivel")
+        or bool(pedido.nao_consultados)
         or not all(p.permite_automatico for p in pedido.pedidos)
         or (ficha is not None and (ficha.plataforma, ficha.codigo) not in chaves)
         or citou_outro(pedido, citados)
@@ -148,6 +149,7 @@ def decidir(caso: Caso) -> Decisao:
         "sem_confianca": not motivo_confirmado(lida),
         "oferta": oferta_de_uma_pessoa(caso.oferta),
         "pedido": pedido_incerto(caso.pedido, caso.citados),
+        "aviso": rascunho.falta is not None,
     }
     motivo = next((razao for razao, vale in razoes.items() if vale), "ok")
     return Decisao(acao="sugerida" if motivo == "ok" else "devolvida_humano", motivo=motivo)

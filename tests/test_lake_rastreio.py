@@ -3,18 +3,18 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from athena.ferramentas.contratos import EntradaRastreio, Rastreio
+from athena.ferramentas.contratos import EntradaRastreio, Rastreio, SaidaRastreio
 from athena.ferramentas.rastreio import lake_rastreio
 
 
 class FonteFalsa:
     def __init__(self, *achados):
-        self.achados = achados
+        self.achados, self.situacao = achados, "pedido_achado"
         self.pedidos = []
 
     def rastreios(self, codigo, plataforma):
         self.pedidos.append((codigo, plataforma))
-        return self.achados
+        return SaidaRastreio(situacao=self.situacao, rastreios=list(self.achados))
 
 
 def entrada(codigo="AAAA1111", plataforma="buygoods"):
@@ -48,8 +48,15 @@ def test_sem_plataforma_e_recusado_para_nao_misturar_envios_de_dois_clientes(pla
 def test_codigo_vazio_nao_consulta():
     fonte = FonteFalsa(envio("X", 1))
 
-    assert lake_rastreio(entrada(" # "), fonte).rastreios == []
+    assert lake_rastreio(entrada(" # "), fonte) == SaidaRastreio(situacao="pedido_nao_achado")
     assert fonte.pedidos == []
+
+
+def test_situacao_da_fonte_chega_na_saida():
+    fonte = FonteFalsa()
+    fonte.situacao = "dois_clientes"
+
+    assert lake_rastreio(entrada(), fonte) == SaidaRastreio(situacao="dois_clientes")
 
 
 def test_falha_do_lake_sobe_e_nao_vira_sem_envio():

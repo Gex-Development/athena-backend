@@ -29,6 +29,7 @@ MAIOR_NUMERO = 10**15
 ETIQUETAS = frozenset({"ia-sugeriu", "ia-enviou", "ia-barrada", "sms", "email", "duplicado"})
 ETIQUETAS_PROIBIDAS = frozenset({"humano", "paginaobrigado"})
 MAX_NOTA = 5_000
+MIN_CODIGO = 8
 FORA_DA_NOTA = ("mention://", "{{", "{%")
 FORA_DO_BANCO = re.compile(r"[\x00\ud800-\udfff]")
 DATA = re.compile(
@@ -110,9 +111,11 @@ def conferir_atributos(atributos: Mapping[str, object]) -> None:
         _conferir_dado_pessoal(comum, com_telefone=chave != "ia_pedidos")
 
 
-def conferir_nota(texto: str) -> None:
+def conferir_nota(texto: str, do_caso: Sequence[str] = ()) -> None:
     comum = _comum(texto) if isinstance(texto, str) and len(texto) <= MAX_NOTA else ""
     proibida = any(marca in comum.lower() for marca in FORA_DA_NOTA)
     if not comum.strip() or proibida or FORA_DO_BANCO.search(comum):
         raise TravaChatwoot("nota_invalida")
+    for codigo in (c for c in do_caso if len(c) >= MIN_CODIGO):
+        comum = re.sub(rf"(?<![^\W_]){re.escape(codigo)}(?![^\W_])", " ", comum)
     _conferir_dado_pessoal(comum)

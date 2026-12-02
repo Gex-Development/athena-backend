@@ -4,6 +4,7 @@ import re
 import pytest
 from briefing_falso import briefing
 
+from athena.agentes.redacao import ASSINATURA
 from athena.redator.conferencias import Problema, conferir_formato, ler_blocos
 from athena.redator.identificadores import extrair
 from athena.redator.instrucao import montar_correcao, montar_pedido, montar_sistema, prompt
@@ -32,10 +33,22 @@ def test_prompt_so_tem_identificador_inventado():
         "pode ser reconhecido, nunca prometido",
         "Equipe de Sucesso do Cliente",
         "Exatamente **dois blocos**",
+        "Responda a cada pedido concreto que ele fez",
+        'nunca "Mr./Ms." juntos',
+        "na saudação depois do primeiro contato e na nota de responder",
+        "Sem sobrenome no briefing, use o nome no lugar dele",
+        "Sem tratamento claro, só o nome: `{Nome}, uma informação muito importante!`",
+        "quem assina que não vieram não são falta",
+        "Sem produto no briefing, vale esta regra por cima do Padrão, em toda assinatura",
+        'a primeira linha é só "{Assinatura}", e no BackOffice, "{Assinatura} | BackOffice Team"',
     ],
 )
 def test_prompt_mantem_as_regras_do_dono(regra):
     assert regra in prompt()
+
+
+def test_prompt_conhece_o_marcador_de_quem_assina_no_fluxo():
+    assert f"`{ASSINATURA}` é o lugar do nome de quem vai enviar" in prompt()
 
 
 def test_campos_citados_no_prompt_existem_no_briefing():
@@ -69,7 +82,7 @@ def test_sistema_junta_prompt_padroes_e_personalizacao():
     [
         ("en", "EN-US primeiro, depois PT-BR"),
         ("pt", "PT-BR primeiro, depois EN-US"),
-        ("es", "EN-US primeiro, depois PT-BR"),
+        ("es", "espanhol primeiro, depois PT-BR"),
     ],
 )
 def test_pedido_leva_o_briefing_e_a_ordem_dos_idiomas(idioma, ordem):

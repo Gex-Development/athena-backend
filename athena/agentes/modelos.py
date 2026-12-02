@@ -53,11 +53,15 @@ class SaidaGuarda(Modelo):
     motivo: Literal["duplicada", "rajada", "teto_custo"] | None = None
 
 
+Falta = Literal["ficha", "rastreio", "resumo"]
+
+
 class SaidaPedido(Modelo):
     situacao: Literal["encontrado", "ambiguo", "sem_chave", "sem_grupo_na_janela", "indisponivel"]
     pedidos: list[PedidoEncontrado] = []
     ficha: FichaPedido | None = None
     rastreios: list[Rastreio] = []
+    nao_consultados: list[Falta] = []
     resumo: Annotated[dict[str, JsonValue] | None, AfterValidator(so_finitos)] = Field(
         default=None, repr=False
     )
@@ -126,6 +130,7 @@ class Decisao(Modelo):
         "sem_confianca",
         "oferta",
         "pedido",
+        "aviso",
         "nota_recusada",
         "sem_nota",
     ]

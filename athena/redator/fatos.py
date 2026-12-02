@@ -6,7 +6,9 @@ from athena.redator.briefing import Briefing, PedidoDoBriefing
 from athena.redator.pedidos import pedido_da_oferta, pedido_indicado
 
 MAX_FICHA = 14_000
-DO_CLIENTE = frozenset({"cliente", "pedido_a_cancelar", "mensagens_do_cliente"})
+DO_CLIENTE = frozenset(
+    {"cliente", "pedido_a_cancelar", "mensagens_do_cliente", "respostas_da_equipe"}
+)
 SEM_FICHA = (
     "Este produto não tem ficha oficial disponível: não descreva o que o produto é, faz, "
     "contém ou para que serve."

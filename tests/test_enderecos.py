@@ -1,6 +1,7 @@
 import httpx
 import pytest
 
+from athena.conteudo.links import url_absoluta
 from athena.guarda.enderecos import EnderecoRecusado, conferir_url, ip_publico
 
 INTERNOS = [
@@ -104,6 +105,60 @@ def test_redirecionamento_relativo_usa_a_base_e_interno_e_recusado():
         conferir_url("file:///etc/passwd", base)
     with pytest.raises(EnderecoRecusado):
         conferir_url("//xn--0.com/", base)
+
+
+COMO_NO_NODE = [
+    (
+        "https://h.com/guias/inicio",
+        "arquivos//manual.pdf",
+        "https://h.com/guias/arquivos//manual.pdf",
+    ),
+    ("https://h.com/guias/inicio", "../x//y", "https://h.com/x//y"),
+    ("https://h.com/a/b", "https:c//d", "https://h.com/a/c//d"),
+    ("https://h.com/a/b", "x//../y", "https://h.com/a/x/y"),
+    ("https://h.com/a/b", "c/..", "https://h.com/a/"),
+    ("https://h.com/a/b", "c/.", "https://h.com/a/c/"),
+    ("https://h.com/a/b", "%2E%2e/x", "https://h.com/x"),
+    ("https://h.com/a/b", "../../../x", "https://h.com/x"),
+    ("https://h.com/a//b/", "../c", "https://h.com/a//c"),
+    ("https://h.com/a//b", "c", "https://h.com/a//c"),
+    ("https://h.com/a/b", "..?x=//y", "https://h.com/?x=//y"),
+    ("https://h.com/a//b", "?q=a//b", "https://h.com/a//b?q=a//b"),
+    ("https://h.com", "c//d", "https://h.com/c//d"),
+    ("https://h.com/a", "/b//c", "https://h.com/b//c"),
+    ("https://h.com/g/i?a=1", "x?", "https://h.com/g/x?"),
+    ("https://h.com/g/i?a=1", "/x?", "https://h.com/x?"),
+    ("https://h.com/g/i", "x?a=1?", "https://h.com/g/x?a=1?"),
+    ("https://h.com/g/i", "x?#f", "https://h.com/g/x?"),
+    ("https://h.com/g/i", "x#f?", "https://h.com/g/x"),
+    ("https://h.com/g/i?a=1", "?", "https://h.com/g/i?"),
+    ("https://h.com/a", "//outro.com/b//c", "https://outro.com/b//c"),
+]
+
+
+@pytest.mark.parametrize(("base", "destino", "esperado"), COMO_NO_NODE)
+def test_destino_relativo_e_resolvido_sem_perder_barras(base, destino, esperado):
+    assert str(conferir_url(destino, httpx.URL(base))) == esperado
+    assert url_absoluta(destino, base) == esperado
+
+
+@pytest.mark.parametrize(
+    ("base", "destino"),
+    [
+        ("https://h.com/", ".//127.0.0.1/x"),
+        ("https://h.com//a", "127.0.0.1"),
+        ("https://h.com/a/b", "/a/..//127.0.0.1/x"),
+        ("https://h.com/a/b", "/.//127.0.0.1/x"),
+        ("https://h.com/a/b", "..//127.0.0.1/x"),
+        ("https://h.com/a/b", "////127.0.0.1/x"),
+    ],
+)
+def test_caminho_que_comeca_com_duas_barras_nao_vira_outro_host(base, destino):
+    url = conferir_url(destino, httpx.URL(base))
+
+    assert str(url) == url_absoluta(destino, base)
+    assert url.host == "h.com"
+    assert url.path.startswith("//127.0.0.1")
 
 
 @pytest.mark.parametrize("texto", ["", "abc", "fe80::1%eth0", "256.1.1.1", "203.0.113.7"])

@@ -10,7 +10,7 @@ from athena.agentes.carga import carregar_do_chatwoot
 from athena.agentes.etapas import Portas
 from athena.agentes.medidor import medido
 from athena.agentes.modelos import Entrada, GravacaoIncerta, GravacaoRecusada, Irritacao
-from athena.agentes.pedido import Buscador, Fontes
+from athena.agentes.pedido import PRAZO, Buscador, Fontes
 from athena.agentes.redacao import Redator
 from athena.config.settings import Settings
 from athena.eventos.custo import teto_do_contato_estourou
@@ -32,13 +32,18 @@ from athena.ferramentas.planilhas.acervo import acervo_de
 from athena.ferramentas.planilhas.ficha import fichas_do_produto, texto_da_ficha
 from athena.ferramentas.sinais import medir_irritacao
 from athena.fila import Item
+from athena.lake.executor import criar_executor
+from athena.lake.pedidos import PedidosDoLake
+from athena.lake.rastreios import RastreiosDoLake
+from athena.lake.vendas import VendasDoLake
 from athena.sensor import catalogo
 from athena.sensor.consulta import Sensor
 from athena.sensor.cortes import certificados
+from athena.sensor.memoria import Memoria
 
 logger = logging.getLogger("athena.worker")
 
-PRAZO_DO_PEDIDO = 38.0
+PRAZO_DO_PEDIDO = PRAZO + 2.0
 PRAZO_DA_REDACAO = 111.0
 DO_CONTEUDO = {"atributo_desconhecido", "atributo_invalido", "dado_pessoal", "nota_invalida"}
 
@@ -107,7 +112,13 @@ class Ligador:
 
 def criar_sensor(engine: Engine, chave: str | None, cliente: httpx.Client | None) -> Sensor:
     lido = catalogo.carregar()
-    return Sensor(lido, lambda: certificados(engine, lido.perguntas), chave, cliente)
+    return Sensor(
+        lido,
+        lambda: certificados(engine, lido.perguntas),
+        chave,
+        cliente,
+        engine and Memoria(engine),
+    )
 
 
 def ficha_com(
@@ -117,6 +128,13 @@ def ficha_com(
     if acervo is None:
         return None
     return lambda produto: texto_da_ficha(fichas_do_produto(acervo, produto, quantas=1))
+
+
+def fontes_do_lake(settings: Settings) -> Fontes:
+    lake = criar_executor(settings)
+    if lake is None:
+        return Fontes()
+    return Fontes(PedidosDoLake(lake), VendasDoLake(lake), RastreiosDoLake(lake))
 
 
 def ligar(
@@ -136,7 +154,7 @@ def ligar(
     except FalhaChatwoot as falha:
         logger.error("Portas sem ligação: %s", falha)
         return None
-    fontes = fontes or Fontes()
+    fontes = fontes or fontes_do_lake(settings)
     if fontes.pedidos is None:
         logger.warning("Lake sem ligação: todo pedido sai como não consultado")
     if not settings.chatwoot_escrita:

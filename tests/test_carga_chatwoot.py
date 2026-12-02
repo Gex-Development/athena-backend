@@ -68,6 +68,23 @@ def test_nota_privada_atividade_e_modelo_nao_entram_na_conversa():
 
 
 @pytest.mark.parametrize(
+    ("contato", "esperado"),
+    [
+        ({"phone_number": "+15593636464"}, Canal.SMS),
+        ({"phone_number": "+15593636464", "email": "ana@exemplo.com"}, Canal.EMAIL),
+        ({}, Canal.EMAIL),
+    ],
+)
+def test_caixa_de_api_com_contato_so_de_telefone_e_sms(contato, esperado):
+    sender = {"id": 5, "name": "Ana Inventada"} | contato
+
+    assert (
+        carregar(mensagem(900), meta={"channel": "Channel::Api", "sender": sender}).canal
+        == esperado
+    )
+
+
+@pytest.mark.parametrize(
     ("canal", "esperado"),
     [
         ("Channel::Email", Canal.EMAIL),
