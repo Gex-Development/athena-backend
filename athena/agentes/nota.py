@@ -3,7 +3,6 @@ from athena.agentes.regras import Caso, motivo_confirmado, oferta_de_uma_pessoa,
 from athena.ferramentas.contratos import Classificacao
 from athena.lake.compras import DIAS
 
-COM_TEXTO = {"ok", "sem_confianca", "oferta", "pedido"}
 PEDIDO = {
     "encontrado": "encontrado",
     "ambiguo": "mais de um cliente possível",
@@ -17,7 +16,7 @@ PEDIDO = {
 RAZAO = {
     "so_humano": "este caso é sempre de uma pessoa",
     "falta_dado": "falta dado para escrever",
-    "checagem": "não há texto aprovado na conferência",
+    "checagem": "não aprovado na conferência",
     "sem_confianca": "o motivo precisa ser confirmado",
     "oferta": "a oferta precisa de uma pessoa",
     "pedido": "o pedido precisa ser confirmado",
@@ -34,10 +33,10 @@ def descrever_motivo(lida: Classificacao) -> str:
 
 def detalhes(caso: Caso, decisao: Decisao) -> list[str]:
     rascunho = caso.rascunho
-    itens = {"falta_dado": [rascunho.falta or ""], "checagem": caso.checagem.problemas}
-    ditos = [" ".join(item.split()) for item in itens.get(decisao.motivo, [])]
+    itens = [] if decisao.motivo == "checagem" else [rascunho.falta or ""]
+    ditos = [" ".join(item.split()) for item in itens]
     linhas = [f"- {dito}" for dito in ditos if dito]
-    if rascunho.texto and caso.checagem.aprovada and decisao.motivo in COM_TEXTO:
+    if rascunho.texto and caso.checagem.aprovada:
         linhas += ["", "Texto sugerido:", rascunho.texto]
     return linhas
 

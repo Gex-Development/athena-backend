@@ -125,6 +125,7 @@ OUTRA_FICHA = [ajustar(FICHA, codigo="ZZ99"), ajustar(FICHA, plataforma="outra")
         *(({"classificacao": classe(nome)}, "sem_confianca") for nome in (None, "", "Saúde")),
         *(({"oferta": ajustar(OFERTA, valor_usd=Decimal(v))}, "oferta") for v in ("0", "-4.50")),
         ({"pedido": SaidaPedido(situacao="indisponivel")}, "pedido"),
+        ({"rascunho": Rascunho(texto="Hi.", falta="pedido de outra pessoa")}, "pedido"),
         *(({"pedido": SaidaPedido(situacao=situacao)}, "ok") for situacao in SEM_PEDIDO),
         *((achado(como_achou=como), "pedido") for como in ("codigo", "ia")),
         (achado(codigo_incerto=True), "pedido"),

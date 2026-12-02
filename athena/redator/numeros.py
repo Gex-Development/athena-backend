@@ -1,7 +1,6 @@
 import re
 from collections.abc import Set
 from decimal import Decimal
-from typing import Literal
 
 from athena.ferramentas.regras import VALOR_EM_DOLAR, ler_numero, limpar
 from athena.redator.conferencias import TRATAMENTO
@@ -88,6 +87,7 @@ FORMATO_DO_VALOR = {
     "EN-US": re.compile(r"(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d\d)?"),
     "PT-BR": re.compile(r"(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d\d)?"),
 }
+FORMATO_DO_VALOR["espanhol"] = FORMATO_DO_VALOR["EN-US"]
 
 
 def numeros_com_unidade(texto: str) -> str:
@@ -176,7 +176,7 @@ def percentuais_fora_da_oferta(
     return list(dict.fromkeys(fora))
 
 
-def valores_mal_formatados(bloco: str, idioma: Literal["EN-US", "PT-BR"]) -> list[str]:
+def valores_mal_formatados(bloco: str, idioma: str) -> list[str]:
     formato = FORMATO_DO_VALOR[idioma]
     achados = VALOR_EM_DOLAR.finditer(limpar(visivel(bloco)))
     numeros = dict.fromkeys(numero for achado in achados for numero in achado.group(1, 3, 5))

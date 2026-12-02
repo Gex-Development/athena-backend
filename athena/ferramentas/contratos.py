@@ -300,6 +300,7 @@ class EntradaGravacao(Modelo):
     nota_privada: str | None = None
     etiquetas: list[str] = []
     celula: Celula | None = None
+    rastreios_do_caso: list[str] = []
 
 
 class SaidaGravacao(Modelo):

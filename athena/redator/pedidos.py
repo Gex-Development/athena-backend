@@ -6,8 +6,10 @@ from athena.redator.briefing import Briefing, PedidoDoBriefing
 
 EMAIL = re.compile(r"[\w.+%-]+@[\w.-]+")
 UPSELL = re.compile(r"upsell|upgrade", re.I)
+NAO_PROCURADO = "Que o pedido foi procurado, encontrado ou não encontrado."
+PEDIR_O_PEDIDO = " Peça ao cliente o número do pedido ou o e-mail da compra, para confirmá-lo."
 SEM_PEDIDO_DA_OFERTA = (
-    "de qual pedido é a oferta. Confirme o pedido que o cliente quer cancelar antes de escrever."
+    "de qual pedido é a oferta. Confirme o pedido que o cliente quer cancelar antes de enviar."
 )
 OFERTA_DE_OUTRO_PEDIDO = (
     "a oferta certa: o valor usado como base não é o do pedido que o cliente quer cancelar."
@@ -51,7 +53,7 @@ def conferir_dono(briefing: Briefing) -> str | None:
         if cliente and dono and not cliente & dono:
             return (
                 f"o pedido {pedido.codigo} está no nome de outra pessoa. Confirme o pedido deste "
-                "cliente (número, e-mail ou conversa) antes de escrever."
+                "cliente (número, e-mail ou conversa) antes de enviar."
             )
     return None
 
@@ -68,3 +70,16 @@ def conferir_oferta(briefing: Briefing) -> str | None:
 
 def pendencia(briefing: Briefing) -> str | None:
     return conferir_dono(briefing) or conferir_oferta(briefing)
+
+
+def sem_o_pedido(briefing: Briefing) -> Briefing:
+    return briefing.model_copy(
+        update={
+            "objetivo": briefing.objetivo + PEDIR_O_PEDIDO,
+            "pedidos": (),
+            "pedido_a_cancelar": None,
+            "pedido_localizado": False,
+            "oferta": None,
+            "nao_dizer": NAO_PROCURADO,
+        }
+    )

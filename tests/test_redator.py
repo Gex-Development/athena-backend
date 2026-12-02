@@ -12,6 +12,7 @@ from athena.ia.openrouter import ErroFormato, ErroModelo, ErroSemSaldo, ErroTemp
 from athena.ia.texto import TextoDoModelo
 from athena.redator.briefing import PedidoDoBriefing
 from athena.redator.configuracao import ConfiguracaoRedator
+from athena.redator.pedidos import NAO_PROCURADO
 from athena.redator.redator import ESPERA_POR_TENTATIVA, Redacao, escrever_com, redigir
 
 SEGREDO = "frase-inventada-do-cliente"
@@ -20,6 +21,10 @@ PADROES = "PADROES-DO-CASO"
 INGLES = "Hello, Mr. Sample! I found your order and I will take care of it for you.\n\nHelena Prado"
 PORTUGUES = (
     "Olá, Sr. Sample! Encontrei o seu pedido e vou cuidar de tudo para você.\n\nHelena Prado"
+)
+ESPANHOL = (
+    "Hola, Sr. Sample! Es posible que usted tenga dudas: encontré su pedido y voy a cuidar de"
+    " todo para usted.\n\nHelena Prado"
 )
 INVENTADO = INGLES + "\nMost customers of this product open 47 bottles of it."
 
@@ -168,18 +173,28 @@ def test_falta_fora_dos_blocos_ou_vazia_nao_engana():
         assert len(chamadas) == 2
 
 
-def test_pedido_de_outra_pessoa_oferta_sem_pedido_e_espanhol_nem_chamam_o_modelo():
+def test_pedido_de_outra_pessoa_e_oferta_sem_pedido_escrevem_sem_o_pedido_e_pedem_o_dado():
     de_outro = [PedidoDoBriefing(codigo="A1BZ2C3D", dono="Maria Outra")]
     sem_indicacao = [PedidoDoBriefing(codigo="A1BZ2C3D"), PedidoDoBriefing(codigo="A4EZ5F6G")]
     oferta = Oferta(percentual="0.05", valor_usd="17.40", base_usd="348")
     for motivo, mudancas in {
         "outra pessoa": {"pedidos": de_outro},
         "de qual pedido": {"pedidos": sem_indicacao, "oferta": oferta},
-        "espanhol": {"idioma": "es"},
     }.items():
-        saida, chamadas = escrita(**mudancas)
-        assert motivo in saida.falta
-        assert (chamadas, saida.usos, saida.texto_cliente) == ([], (), None)
+        saida, [[_, pedido]] = escrita(CERTA, **mudancas)
+        dados = json.loads(pedido["content"].split("```json\n")[1].split("\n```")[0])
+        assert motivo in saida.aviso and saida.texto_cliente == INGLES
+        assert not {"pedidos", "oferta"} & dados.keys() and "confirmá-lo" in dados["objetivo"]
+        assert (dados["pedido_localizado"], dados["nao_dizer"]) == (False, NAO_PROCURADO)
+
+
+def test_cliente_em_espanhol_recebe_espanhol_e_portugues_sem_trocar_palavras_do_espanhol():
+    saida, [[_, pedido]] = escrita(resposta(ESPANHOL, PORTUGUES), idioma="es")
+    errada, _ = escrita(CERTA, CERTA, idioma="es")
+
+    assert (saida.texto_cliente, saida.texto_revisao) == (ESPANHOL, PORTUGUES)
+    assert "espanhol primeiro, depois PT-BR" in pedido["content"]
+    assert "inteiro em espanhol" in errada.problemas[0].detalhe
 
 
 def test_grafia_e_nome_de_quem_assina_sao_corrigidos_nos_dois_blocos():

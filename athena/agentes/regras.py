@@ -148,7 +148,7 @@ def decidir(caso: Caso) -> Decisao:
         "checagem": rascunho.texto is None or not caso.checagem.aprovada,
         "sem_confianca": not motivo_confirmado(lida),
         "oferta": oferta_de_uma_pessoa(caso.oferta),
-        "pedido": pedido_incerto(caso.pedido, caso.citados),
+        "pedido": pedido_incerto(caso.pedido, caso.citados) or rascunho.falta is not None,
     }
     motivo = next((razao for razao, vale in razoes.items() if vale), "ok")
     return Decisao(acao="sugerida" if motivo == "ok" else "devolvida_humano", motivo=motivo)

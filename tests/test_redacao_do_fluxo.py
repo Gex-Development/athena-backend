@@ -12,6 +12,7 @@ from athena.agentes.modelos import PedidoDeTexto, SaidaPedido
 from athena.agentes.redacao import (
     ASSINATURA,
     MAX_DO_CLIENTE,
+    MAX_POR_MENSAGEM,
     NAO_PROCURADO,
     SEM_RESPOSTA,
     Redator,
@@ -30,7 +31,7 @@ from athena.redator.rascunho import conferir_fatos
 from tests.fluxo_falso import entrada, fala, mensagem
 from tests.jev_falso import CATALOGO
 from tests.test_modelos_fluxo import FICHA, PEDIDO
-from tests.test_redator import CERTA, INGLES, RUIM
+from tests.test_redator import CERTA, ESPANHOL, INGLES, PORTUGUES, RUIM, resposta
 from tests.test_redator_configuracao import CERTA as CONFIGURACAO
 from tests.test_redator_configuracao import engine_com
 from tests.test_regras_fluxo import avaliacao, classe
@@ -156,7 +157,8 @@ def test_conversa_longa_leva_ao_redator_so_o_fim():
 
     escrito = briefing(entrada=conversa(falas=falas)).mensagens_do_cliente
 
-    assert (len(escrito), escrito[-len(TEXTO) :]) == (MAX_DO_CLIENTE, TEXTO)
+    assert len(escrito) <= MAX_DO_CLIENTE
+    assert escrito.endswith(TEXTO)
 
 
 def citando(codigo):
@@ -180,10 +182,13 @@ def test_codigo_que_nao_e_do_pedido_achado_tira_o_pedido_e_a_oferta_do_texto():
     assert pronto.nao_dizer == NAO_PROCURADO
 
 
-def test_oferta_com_outro_codigo_do_grupo_citado_nao_vira_texto():
-    saida, modelo, _ = redigir(**citando("BB22CC33"))
+def test_oferta_com_outro_codigo_do_grupo_citado_vira_texto_sem_o_pedido_e_sem_a_oferta():
+    saida, modelo, _ = redigir(CERTA, **citando("BB22CC33"))
 
-    assert (saida.sem_texto, modelo.corpos) == ("falta_dado", [])
+    pedido = modelo.corpos[0]["messages"][1]["content"]
+    assert (saida.texto, saida.sem_texto) == (INGLES, None)
+    assert "de qual pedido" in saida.falta and "confirmá-lo" in pedido
+    assert "AB12CD34" not in pedido and "4.50" not in pedido
 
 
 def test_oferta_que_precisa_de_uma_pessoa_e_base_incompleta_ficam_fora():
@@ -203,6 +208,34 @@ def test_conversa_respondida_nao_e_primeiro_contato_e_sem_motivo_o_objetivo_e_ne
     assert not briefing(entrada=conversa(recusas_anteriores=None)).primeiro_contato
     assert pronto.mensagens_do_cliente == f"Hello\n\n{TEXTO}"
     assert pronto.objetivo == "Responder à última mensagem do cliente."
+
+
+def test_mensagem_longa_guarda_o_pedido_do_comeco_e_corta_o_encaminhado():
+    pedido = "I need to return my order and get a refund."
+    longa = f"{pedido}\n\n----- Forwarded Message -----\n" + "x " * 9_000
+    pronto = briefing(entrada=conversa(texto=longa))
+    assert pronto.mensagens_do_cliente.startswith(pedido)
+    assert len(pronto.mensagens_do_cliente) <= MAX_POR_MENSAGEM
+
+
+@pytest.mark.parametrize(
+    ("texto", "nome"),
+    [
+        ("Hi, my name is Dolores! I have questions about my order.", "Dolores"),
+        ("Olá, meu nome é Ana Paula Souza e quero cancelar.", "Ana"),
+        ("meu nome e Ana, quero cancelar", "Ana"),
+        ("My Name Is Dolores And I Need Help With My Order", "Dolores"),
+        ("My name is Jean-Luc, where is my order?", "Jean-Luc"),
+        ("My name is O'Brien and I want a refund", "O'Brien"),
+        ("My name is\nThe order never arrived", None),
+        ("My name is Not Important", None),
+        ("Hola, me llamo José. ¿Dónde está mi pedido?", "José"),
+        ("my name is not important, where is my order?", None),
+    ],
+)
+def test_contato_sem_nome_usa_o_nome_que_o_cliente_escreveu(texto, nome):
+    pronto = briefing(entrada=conversa(texto=texto, nome="+1 559 363 6464"))
+    assert getattr(pronto, "cliente", None) == nome
 
 
 @pytest.mark.parametrize(
@@ -258,11 +291,12 @@ def test_redator_desligado_ou_mal_configurado_devolve_a_uma_pessoa(configuracao)
     assert (saida.sem_texto, modelo.corpos) == ("falta_dado", [])
 
 
-def test_cliente_em_espanhol_vai_para_uma_pessoa_sem_gastar():
-    saida, modelo, _ = redigir(entrada=conversa("Quiero cancelar mi pedido, por favor"))
+def test_cliente_em_espanhol_recebe_o_texto_em_espanhol_com_a_revisao_em_portugues():
+    certa = resposta(ESPANHOL, PORTUGUES)
+    saida, modelo, _ = redigir(certa, entrada=conversa("Quiero cancelar mi pedido, por favor"))
 
-    assert (saida.sem_texto, modelo.corpos) == ("falta_dado", [])
-    assert "espanhol" in saida.falta
+    assert (saida.texto, saida.sem_texto) == (ESPANHOL, None)
+    assert "espanhol primeiro" in modelo.corpos[0]["messages"][1]["content"]
 
 
 def test_modelo_fora_volta_a_fila_e_na_ultima_tentativa_vira_nota_sem_texto(caplog):

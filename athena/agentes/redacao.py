@@ -25,6 +25,7 @@ from athena.redator.configuracao import RedatorIndisponivel, ler_configuracao_do
 from athena.redator.fatos import cortar
 from athena.redator.identificadores import sem_identificadores
 from athena.redator.oferta import valores_do_caso
+from athena.redator.pedidos import NAO_PROCURADO
 from athena.redator.redator import Escrever, Redacao, escrever_com, redigir
 from athena.sensor import estado
 from athena.sensor.catalogo import Catalogo
@@ -32,7 +33,14 @@ from athena.sensor.catalogo import Catalogo
 logger = logging.getLogger("athena.fluxo")
 
 ASSINATURA = "[nome do analista]"
+PRIMEIRO_NOME = r"[A-ZÀ-ÖØ-Ý][a-zß-öø-ÿ]*(?:['’-][A-ZÀ-ÖØ-Ýa-zß-öø-ÿ][a-zß-öø-ÿ]+)*"
+APRESENTACAO = re.compile(
+    r"\b(?i:my name is|meu nome [ée]|me chamo|mi nombre es|me llamo)[ \t:,]+"
+    rf"({PRIMEIRO_NOME})(?![\w'’-])"
+)
+NAO_E_NOME = frozenset({"Not", "The", "This", "That", "And", "Is", "Mr", "Mrs", "Ms", "Miss"})
 MAX_DO_CLIENTE = 12_000
+MAX_POR_MENSAGEM = 4_000
 PRAZO_DA_FICHA = 13.0
 NOME = re.compile(r"[^\W\d_]{2,}")
 NAO = re.compile(r"\bno\b", re.I)
@@ -54,7 +62,6 @@ SEM_IDIOMA = "o idioma da mensagem, que não ficou claro"
 SEM_NOME = "o nome do cliente"
 SEM_FALA = "a mensagem do cliente veio sem texto"
 SEM_RESPOSTA = "o modelo do redator não respondeu"
-NAO_PROCURADO = "Que o pedido foi procurado, encontrado ou não encontrado."
 
 
 def idioma_de(texto: str) -> Literal["en", "pt", "es"] | None:
@@ -73,9 +80,17 @@ def nome_de(contato: str | None) -> str | None:
     return nome if NOME.search(nome) and "@" not in nome else None
 
 
-def o_que_o_cliente_escreveu(pedido: PedidoDeTexto) -> str:
-    falas = (f.texto for f in pedido.entrada.falas if f.autor == "cliente")
-    return "\n\n".join(filter(None, map(estado.limpar, falas)))[-MAX_DO_CLIENTE:]
+def nome_escrito(escrito: str) -> str | None:
+    achados = [nome for nome in APRESENTACAO.findall(escrito) if nome not in NAO_E_NOME]
+    return nome_de(achados[-1]) if achados else None
+
+
+def o_que_o_cliente_escreveu(pedido: PedidoDeTexto, autor: str = "cliente") -> str:
+    falas = (f.texto for f in pedido.entrada.falas if f.autor == autor)
+    textos = [texto[:MAX_POR_MENSAGEM] for texto in map(estado.limpar, falas) if texto]
+    while len(textos) > 1 and len("\n\n".join(textos)) > MAX_DO_CLIENTE:
+        textos.pop(0)
+    return "\n\n".join(textos)[:MAX_DO_CLIENTE]
 
 
 def objetivo_de(pedido: PedidoDeTexto, catalogo: Catalogo) -> str:
@@ -110,7 +125,7 @@ def pedido_do_briefing(pedido: PedidoDeTexto, achado: PedidoEncontrado) -> Pedid
 
 def montar_briefing(pedido: PedidoDeTexto, catalogo: Catalogo) -> Briefing | str:
     entrada, escrito = pedido.entrada, o_que_o_cliente_escreveu(pedido)
-    nome = nome_de(entrada.nome)
+    nome = nome_de(entrada.nome) or nome_escrito(escrito)
     if nome is None:
         return SEM_NOME
     if not estado.limpar(entrada.mensagem.texto) or not escrito:
@@ -128,6 +143,7 @@ def montar_briefing(pedido: PedidoDeTexto, catalogo: Catalogo) -> Briefing | str
         cliente=nome,
         objetivo=objetivo_de(pedido, catalogo),
         mensagens_do_cliente=escrito,
+        respostas_da_equipe=o_que_o_cliente_escreveu(pedido, "agente") or None,
         primeiro_contato=(
             entrada.recusas_anteriores is not None
             and not any(fala.autor == "agente" for fala in entrada.falas)
@@ -173,7 +189,8 @@ def em_rascunho(redacao: Redacao, briefing: Briefing, padroes: str) -> Rascunho:
         return sem_dado(redacao.falta)
     if redacao.texto_cliente:
         conhecidos = valores_do_caso(briefing, padroes).conhecidos
-        return Rascunho(texto=redacao.texto_cliente, valores_conhecidos=conhecidos)
+        texto, aviso = redacao.texto_cliente, redacao.aviso
+        return Rascunho(texto=texto, valores_conhecidos=conhecidos, falta=aviso)
     return Rascunho(sem_texto="reprovado", problemas=[p.detalhe for p in redacao.problemas])
 
 
