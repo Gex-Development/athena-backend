@@ -16,13 +16,13 @@ from sqlalchemy import create_engine, event, text
 
 from athena.api import app as modulo_app
 from athena.config.settings import Settings
-from athena.eventos import custo, registro, rotina
+from athena.eventos import alertas, custo, registro, rotina
 from athena.eventos.registro import TipoEvento, listar, registrar
-from tests import test_custo
+from tests import test_alertas, test_eventos
 
 URL_TESTE = os.environ.get("ATHENA_TEST_DATABASE_URL")
 precisa_banco = pytest.mark.skipif(not URL_TESTE, reason="sem Postgres de teste")
-banco = test_custo.banco
+banco_limpo, banco = test_eventos.engine, test_alertas.engine
 CONFIG = SimpleNamespace(eventos_retencao_dias=30, openrouter_api_key=None)
 
 
@@ -42,6 +42,7 @@ def engine():
     motor = create_engine(URL_TESTE)
     with motor.begin() as conexao:
         conexao.execute(text("TRUNCATE athena.eventos"))
+        conexao.execute(text("DELETE FROM athena.configuracao WHERE chave LIKE 'eventos.%'"))
     yield motor
     motor.dispose()
 
@@ -81,8 +82,9 @@ def test_tique_apaga_os_antigos_em_lotes_e_guarda_os_novos(engine, monkeypatch, 
 
 @precisa_banco
 def test_tique_padrao_expurga_e_grava_a_fatura_sem_prender_o_banco_na_consulta(banco, monkeypatch):
-    semear(banco, 31)
+    semear(banco, 181)
     registrar(banco, 1, TipoEvento.PASSO, dados={"custoUsd": 0.5})
+    registrar(banco, 1, TipoEvento.FALHOU, dados={"erro": "ErroZDR", "grave": True})
     presos = []
 
     def responder(pedido):
@@ -92,12 +94,13 @@ def test_tique_padrao_expurga_e_grava_a_fatura_sem_prender_o_banco_na_consulta(b
 
     cliente = httpx.Client(transport=httpx.MockTransport(responder))
     monkeypatch.setattr(httpx, "Client", lambda: cliente)
-    config = SimpleNamespace(eventos_retencao_dias=30, openrouter_api_key="chave-inventada")
+    monkeypatch.setattr(alertas, "entregar", lambda *_: presos.append(banco.pool.checkedout()))
+    config = test_alertas.configuracao(openrouter_api_key="chave-inventada")
 
     assert rotina.tique(banco, config) is True
 
-    assert presos == [0]
-    assert [e.conversaId for e in listar(banco)] == [1]
+    assert presos == [0, 0]
+    assert [e.conversaId for e in listar(banco)] == [1, 1]
     (conferida,) = custo.listar_conferencias(banco).values()
     assert (conferida.registradoUsd, conferida.openrouterUsd, conferida.bate) == (0.5, 0.52, True)
 

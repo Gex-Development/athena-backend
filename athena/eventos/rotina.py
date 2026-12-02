@@ -9,6 +9,7 @@ from sqlalchemy import Engine, text
 
 from athena.config.banco import get_engine
 from athena.config.settings import Settings, get_settings
+from athena.eventos.alertas import avisar
 from athena.eventos.custo import conferir_fatura
 from athena.eventos.registro import apagar_antigos
 
@@ -28,7 +29,7 @@ def expurgar(engine: Engine, settings: Settings) -> None:
 
 
 TAREFAS: tuple[Tarefa, ...] = (expurgar,)
-FORA_DA_TRAVA: tuple[Tarefa, ...] = (conferir_fatura,)
+FORA_DA_TRAVA: tuple[Tarefa, ...] = (conferir_fatura, avisar)
 
 
 def rodar(engine: Engine, settings: Settings, tarefas: Sequence[Tarefa]) -> None:
