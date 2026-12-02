@@ -72,6 +72,7 @@ class EstadoAlertas(BaseModel):
     enviados: dict[str, AwareDatetime] = {}
     erroDeEnvio: str | None = None
     enviandoDesde: AwareDatetime | None = None
+    rodouEm: AwareDatetime | None = None
 
 
 def ler_estado(banco: Engine | Connection, agora: datetime) -> EstadoAlertas:
@@ -170,7 +171,9 @@ def comunicar(settings: Settings, problemas: list[Problema]) -> str | None:
     return falha
 
 
-def reservar(engine: Engine, settings: Settings) -> tuple[datetime, list[Problema]]:
+def reservar(
+    engine: Engine, settings: Settings, rotina: bool = True
+) -> tuple[datetime, list[Problema]]:
     with engine.begin() as conexao:
         conexao.execute(LIMITAR, {"prazo": PRAZO_DA_TRAVA})
         conexao.execute(TRAVAR, {"trava": CHAVE_ALERTAS})
@@ -178,6 +181,7 @@ def reservar(engine: Engine, settings: Settings) -> tuple[datetime, list[Problem
         estado = ler_estado(conexao, agora)
         if estado.enviandoDesde and abs(agora - estado.enviandoDesde) < RESERVA:
             return agora, []
+        estado.rodouEm = agora if rotina else estado.rodouEm
         mais_antigo = agora - timedelta(days=settings.eventos_retencao_dias)
         estado.varridoAte = min(max(estado.varridoAte, mais_antigo), agora)
         avisos = {c: em for c, em in estado.enviados.items() if -RESERVA < agora - em < MEMORIA}
@@ -208,7 +212,7 @@ def concluir(engine: Engine, agora: datetime, problemas: list[Problema], falha: 
         gravar_configuracao(conexao, CHAVE_ALERTAS, estado, "rotina")
 
 
-def avisar(engine: Engine, settings: Settings) -> None:
-    agora, problemas = reservar(engine, settings)
+def avisar(engine: Engine, settings: Settings, rotina: bool = True) -> None:
+    agora, problemas = reservar(engine, settings, rotina)
     if problemas:
         concluir(engine, agora, problemas, comunicar(settings, problemas))
