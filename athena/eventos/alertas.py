@@ -1,7 +1,7 @@
 import json
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from email.message import EmailMessage
 
 from pydantic import AwareDatetime, BaseModel
@@ -10,7 +10,7 @@ from sqlalchemy import Connection, Engine, text
 from athena.config.painel import ConfiguracaoInvalida, gravar_configuracao, ler_configuracao
 from athena.config.settings import Settings
 from athena.correio import entregar
-from athena.eventos.custo import LIMITAR, PRAZO_DA_TRAVA, TRAVAR
+from athena.eventos.custo import LIMITAR, PRAZO_DA_TRAVA, TRAVAR, listar_conferencias
 
 logger = logging.getLogger("athena.alertas")
 
@@ -21,6 +21,7 @@ INTERVALO_MINIMO = timedelta(hours=1)
 MEMORIA = timedelta(days=2)
 RESERVA = timedelta(minutes=4)
 NUNCA = datetime.min.replace(tzinfo=UTC)
+FECHAMENTO = time(23, 30)
 FALHAS = text(r"""
     WITH falhas AS (
         SELECT id, em_utc, conversa_id, COALESCE(dados->'grave' = 'true'::jsonb, FALSE) AS grave,
@@ -118,6 +119,35 @@ def achar_paradas(
     return [Problema("paradas", texto, cobre=tuple(novas))]
 
 
+def achar_divergencias(conexao: Connection, desde: datetime, agora: datetime) -> list[Problema]:
+    ontem = agora.date() - timedelta(days=1)
+    primeiro = min(desde.date(), ontem)
+    try:
+        conferencias = listar_conferencias(conexao, primeiro, ontem)
+    except ConfiguracaoInvalida:
+        texto = "As conferências de custo (eventos.fatura) estão ilegíveis: regrave ou apague."
+        return [Problema("fatura", texto)]
+    problemas = [
+        Problema(
+            f"fatura:{dia}",
+            f"Custo de {dia:%d/%m} diverge: registrado US$ {c.registradoUsd:.2f} "
+            f"({c.chamadasSemCusto} chamada(s) sem custo), OpenRouter US$ {c.openrouterUsd:.2f}, "
+            f"conferido às {c.conferidoEm.astimezone(UTC):%H:%M} UTC.",
+            MEMORIA,
+        )
+        for dia, c in conferencias.items()
+        if not c.bate
+    ]
+    for dia in (primeiro + timedelta(days=n) for n in range((ontem - primeiro).days + 1)):
+        ultima = conferencias[dia].conferidoEm.astimezone(UTC) if dia in conferencias else None
+        if not ultima or ultima.time() < FECHAMENTO:
+            visto = f"só até {ultima:%H:%M} UTC" if ultima else "nenhuma vez"
+            aviso = f"Custo de {dia:%d/%m} conferido {visto}; veja se a rotina roda, a chave "
+            aviso += 'da OpenRouter e os logs "Fatura do dia não conferida" e "conferir_fatura".'
+            problemas.append(Problema(f"fatura:{dia}:incompleta", aviso, MEMORIA))
+    return problemas
+
+
 def montar(settings: Settings, problemas: list[Problema]) -> EmailMessage:
     mensagem = EmailMessage()
     mensagem["Subject"] = f"Athena: {len(problemas)} alerta(s)"
@@ -155,6 +185,7 @@ def reservar(engine: Engine, settings: Settings) -> tuple[datetime, list[Problem
         achados = [
             *achar_falhas(conexao, estado.varridoAte, avisos),
             *achar_paradas(conexao, inicio, agora, avisos),
+            *achar_divergencias(conexao, inicio, agora),
         ]
         problemas = [p for p in achados if agora - avisos.get(p.chave, NUNCA) >= p.intervalo]
         estado.enviandoDesde = agora if problemas else None
