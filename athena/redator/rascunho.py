@@ -45,15 +45,14 @@ def conferir_fatos(texto: str, briefing: Briefing, padroes: str) -> list[Problem
 
 
 def conferir_rascunho(blocos: Sequence[str], briefing: Briefing, padroes: str) -> list[Problema]:
-    idioma_do_cliente = "pt" if briefing.idioma == "pt" else "en"
-    problemas = conferir_formato(blocos, idioma_do_cliente)
+    problemas = conferir_formato(blocos, briefing.idioma)
     if len(blocos) != 2:
         return problemas
     problemas += conferir_fatos("\n\n".join(blocos), briefing, padroes)
     if briefing.produto is None and any(map(ESPECIALISTA.search, blocos)):
         problemas.append(Problema("formato", SEM_PRODUTO))
     valores = valores_do_caso(briefing, padroes)
-    canais, idiomas = (briefing.canal, Canal.EMAIL), ORDEM[idioma_do_cliente]
+    canais, idiomas = (briefing.canal, Canal.EMAIL), ORDEM[briefing.idioma]
     for bloco, canal, idioma in zip(blocos, canais, idiomas, strict=True):
         problemas += conferir_oferta_do_texto(bloco, briefing, valores)
         if tortos := valores_mal_formatados(bloco, idioma):

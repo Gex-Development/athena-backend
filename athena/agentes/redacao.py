@@ -25,6 +25,7 @@ from athena.redator.configuracao import RedatorIndisponivel, ler_configuracao_do
 from athena.redator.fatos import cortar
 from athena.redator.identificadores import sem_identificadores
 from athena.redator.oferta import valores_do_caso
+from athena.redator.pedidos import NAO_PROCURADO
 from athena.redator.redator import Escrever, Redacao, escrever_com, redigir
 from athena.sensor import estado
 from athena.sensor.catalogo import Catalogo
@@ -68,7 +69,6 @@ SEM_IDIOMA = "o idioma da mensagem, que não ficou claro"
 SEM_NOME = "o nome do cliente"
 SEM_FALA = "a mensagem do cliente veio sem texto"
 SEM_RESPOSTA = "o modelo do redator não respondeu"
-NAO_PROCURADO = "Que o pedido foi procurado, encontrado ou não encontrado."
 
 
 def idioma_de(texto: str) -> Literal["en", "pt", "es"] | None:
@@ -202,12 +202,14 @@ def sem_resposta(pedido: PedidoDeTexto, falha: ErroModelo) -> Rascunho:
 
 
 def em_rascunho(redacao: Redacao, briefing: Briefing, padroes: str) -> Rascunho:
+    aviso = redacao.aviso
     if redacao.falta:
-        return sem_dado(redacao.falta)
+        return sem_dado(" ".join(filter(None, (redacao.falta, aviso))))
     if redacao.texto_cliente:
         conhecidos = valores_do_caso(briefing, padroes).conhecidos
-        return Rascunho(texto=redacao.texto_cliente, valores_conhecidos=conhecidos)
-    return Rascunho(sem_texto="reprovado", problemas=[p.detalhe for p in redacao.problemas])
+        return Rascunho(texto=redacao.texto_cliente, valores_conhecidos=conhecidos, falta=aviso)
+    problemas = [p.detalhe for p in redacao.problemas]
+    return Rascunho(sem_texto="reprovado", problemas=problemas, falta=aviso)
 
 
 @dataclass(frozen=True)
