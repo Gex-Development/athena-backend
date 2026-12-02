@@ -39,6 +39,7 @@ from athena.lake.vendas import VendasDoLake
 from athena.sensor import catalogo
 from athena.sensor.consulta import Sensor
 from athena.sensor.cortes import certificados
+from athena.sensor.memoria import Memoria
 
 logger = logging.getLogger("athena.worker")
 
@@ -111,7 +112,13 @@ class Ligador:
 
 def criar_sensor(engine: Engine, chave: str | None, cliente: httpx.Client | None) -> Sensor:
     lido = catalogo.carregar()
-    return Sensor(lido, lambda: certificados(engine, lido.perguntas), chave, cliente)
+    return Sensor(
+        lido,
+        lambda: certificados(engine, lido.perguntas),
+        chave,
+        cliente,
+        engine and Memoria(engine),
+    )
 
 
 def ficha_com(

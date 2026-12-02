@@ -53,11 +53,16 @@ class SensorMedido(Sensor):
     def ler(
         self, codigo: str, pergunta: PerguntaJev, estado: dict[str, Any], sessao: str, prazo: float
     ) -> tuple[Marca, float | None]:
-        base, ate = super(), min(prazo, self.fim)
+        return super().ler(codigo, pergunta, estado, sessao, min(prazo, self.fim))
+
+    def ler_no_modelo(
+        self, codigo: str, pergunta: PerguntaJev, estado: dict[str, Any], sessao: str, prazo: float
+    ) -> tuple[Marca, float | None]:
+        base = super()
         return contar(
             self.medicao,
             MODELO,
-            lambda: base.ler(codigo, pergunta, estado, sessao, ate),
+            lambda: base.ler_no_modelo(codigo, pergunta, estado, sessao, prazo),
             lambda lida: (lida[1], MODELO),
         )
 
