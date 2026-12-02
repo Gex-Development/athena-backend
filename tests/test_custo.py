@@ -8,6 +8,7 @@ import httpx
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
 
 from athena.config.painel import ConfiguracaoInvalida, gravar_configuracao
 from athena.config.settings import Settings
@@ -166,6 +167,7 @@ def banco(engine):
 )
 def test_conferencia_compara_o_dia_com_tolerancia(banco, dia, gasto, cobrado, bate):
     gastar(banco, gasto / 2)
+    gastar(banco, None, contato=None)
     for custo_usd in (gasto / 2, None):
         registrar(banco, None, TipoEvento.FALHOU, dados={"custoUsd": custo_usd})
     chaves = []
@@ -174,7 +176,7 @@ def test_conferencia_compara_o_dia_com_tolerancia(banco, dia, gasto, cobrado, ba
 
     ((conferido, conferida),) = custo.listar_conferencias(banco).items()
     assert (conferido, chaves) == (dia.date(), [CHAVE])
-    assert (conferida.registradoUsd, conferida.chamadasSemCusto) == (gasto, 1)
+    assert (conferida.registradoUsd, conferida.chamadasSemCusto) == (gasto, 2)
     assert (conferida.openrouterUsd, conferida.bate) == (cobrado, bate)
 
 
@@ -245,6 +247,18 @@ def test_gravacao_espera_a_vez_e_guarda_o_que_outra_replica_gravou(banco, dia):
         espera.result(5)
 
     assert list(custo.listar_conferencias(banco)) == [ontem, dia.date()]
+
+
+@precisa_banco
+def test_trava_presa_alem_do_prazo_desiste_sem_gravar(banco, monkeypatch):
+    monkeypatch.setattr(custo, "PRAZO_DA_TRAVA", "1s")
+    with ThreadPoolExecutor() as fios, banco.begin() as dona:
+        dona.execute(custo.TRAVAR, {"trava": custo.CHAVE_FATURA})
+        espera = fios.submit(custo.conferir_fatura, banco, CONFIG, lambda _: 0.0)
+        with pytest.raises(OperationalError, match="lock timeout"):
+            espera.result(5)
+
+    assert custo.listar_conferencias(banco) == {}
 
 
 @precisa_banco

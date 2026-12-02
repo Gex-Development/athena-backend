@@ -23,6 +23,8 @@ CONTATO = text(
     f"COALESCE(sum({SEM_CUSTO}), 0) AS sem_custo FROM athena.eventos "
     "WHERE dados->>'contato' = :contato AND em_utc >= :inicio"
 )
+PRAZO_DA_TRAVA = "30s"
+LIMITAR = text("SELECT set_config('lock_timeout', :prazo, true)")
 TRAVAR = text("SELECT pg_advisory_xact_lock(hashtext(:trava))")
 DIA = text(
     f"SELECT COALESCE(round(sum({CUSTO}), 9), 0) AS gasto, "
@@ -66,6 +68,7 @@ def conferir_fatura(
     parametros = {"inicio": inicio, "fim": inicio + timedelta(days=1)}
     tolerancia = round(max(TOLERANCIA_USD, TOLERANCIA_PCT * cobrado), 9)
     with engine.begin() as conexao:
+        conexao.execute(LIMITAR, {"prazo": PRAZO_DA_TRAVA})
         conexao.execute(TRAVAR, {"trava": CHAVE_FATURA})
         dias = listar_conferencias(conexao)
         anterior = dias.get(inicio.date())
