@@ -4,8 +4,17 @@ import pytest
 from dotenv import dotenv_values
 from sqlalchemy.engine import make_url
 
+from athena.config.settings import Settings
+
 os.environ.setdefault("ATHENA_DATABASE_URL", "postgresql://teste:teste@localhost:5432/teste")
 os.environ.setdefault("ATHENA_AMBIENTE", "local")
+DO_LAKE = """
+AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_PROFILE AWS_DEFAULT_PROFILE
+ATHENA_WORKGROUP ATHENA_OUTPUT
+"""
+for nome in DO_LAKE.split():
+    os.environ.pop(nome, None)
+Settings.model_config["env_file"] = None
 if url_do_env := dotenv_values(".env").get("ATHENA_TEST_DATABASE_URL"):
     os.environ.setdefault("ATHENA_TEST_DATABASE_URL", url_do_env)
 

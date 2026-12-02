@@ -1,6 +1,6 @@
 import pytest
 
-from athena.lake.executor import ExecutorAthena, FalhaLake, literal
+from athena.lake.executor import ExecutorAthena, FalhaLake, ate, literal
 from tests.athena_falso import TEXTO, AthenaFalso, execucao, pagina
 
 SQL = "SELECT a, b FROM fct_transacoes WHERE id_cliente = ?"
@@ -93,12 +93,15 @@ def test_acima_do_teto_a_consulta_e_cancelada_ou_descartada(estado, parou):
     assert rodar(AthenaFalso(execucao(lidos=TETO))).bytes_lidos == TETO
 
 
-def test_prazo_vencido_cancela_a_consulta():
+def test_prazo_vencido_ou_fim_das_consultas_cancela_a_consulta():
     falso = AthenaFalso(*[execucao("RUNNING")] * 9)
 
     assert "prazo" in falhar(falso)
     assert (falso.parou, len(falso.esperas)) == (["1"], 3)
     assert "prazo" in falhar(AthenaFalso(paginas=[pagina(proxima="p")] * 20))
+    curto, vencido = AthenaFalso(*[execucao("RUNNING")] * 9), AthenaFalso()
+    assert "prazo" in ate(7.0, falhar, curto) and len(curto.esperas) == 1
+    assert "prazo" in ate(0.0, falhar, vencido) and vencido.pedidos == []
 
 
 def test_interrupcao_no_meio_cancela_a_consulta():
