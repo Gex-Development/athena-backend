@@ -36,8 +36,7 @@ class Caixa(list):
     falha = None
 
     def __call__(self, _, mensagem):
-        self.append(mensagem)
-        return self.falha
+        return self.append(mensagem) or self.falha
 
 
 @pytest.fixture
@@ -77,14 +76,14 @@ def test_tres_falhas_seguidas_ou_uma_grave_avisam_e_falha_velha_nao(engine, corr
     falhar(engine, 2)
     alertas.avisar(engine, configuracao())
     assert correio == []
+    falhar(engine, 2, conversa=None, passo="entrada", erro="ErroSemSaldo", grave=True)
     falhar(engine, passo="entrada")
     falhar(engine, conversa=None, passo="entrada", erro="ErroSemSaldo", grave=True)
-    falhar(engine, passo="entrada")
     falhar(engine, conversa=78)
     alertas.avisar(engine, configuracao())
     assert correio[0]["To"] == "chefe@exemplo.com, dona@exemplo.com"
     (corpo,) = corpos(correio)
-    assert corpo.startswith("- Passo entrada: 1 falha(s) grave(s) desde ")
+    assert corpo.startswith("- Passo entrada: 3 falha(s) grave(s) desde ")
     assert "Erro: ErroSemSaldo. Conversas: nenhuma.\n- Passo redacao: 3 falha(s) desde " in corpo
     assert corpo.endswith(" UTC. Erro: TimeoutError. Conversas: 78, 77.\n")
     atrasar(engine, 120)
@@ -116,7 +115,7 @@ def test_causa_nova_calada_sai_quando_a_hora_vence(engine, correio, minutos, ema
     alertas.avisar(engine, configuracao())
     atrasar(engine, 10)
     falhar(engine, 3 - grave, conversa=78, erro="ErroSemSaldo", grave=grave)
-    for passo in (20, minutos - 30, 0):
+    for passo in (35, minutos - 45, 0):
         alertas.avisar(engine, configuracao())
         atrasar(engine, passo)
     assert ["ErroZDR" in corpo for corpo in corpos(correio)] == [True, False][:emails]
@@ -150,3 +149,13 @@ def test_alerta_usa_uma_conexao_so_e_outra_replica_nao_avisa_junto(engine, monke
     alertas.avisar(sozinha, configuracao())
     sozinha.dispose()
     assert (presos, estado(engine).enviandoDesde) == ([0], None)
+
+
+@pytest.mark.parametrize(("minutos", "envia"), [(3 + 59 / 60, 0), (4, 1)])
+def test_envio_interrompido_sai_de_novo_depois_da_reserva(engine, correio, minutos, envia):
+    falhar(engine, 3)
+    agora, problemas = alertas.reservar(engine)
+    atrasar(engine, minutos)
+    alertas.avisar(engine, configuracao())
+    alertas.concluir(engine, agora, problemas, "OSError")
+    assert (len(correio), estado(engine).erroDeEnvio) == (envia, None)
