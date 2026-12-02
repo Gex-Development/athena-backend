@@ -103,9 +103,9 @@ def test_sem_filtro_nao_consulta():
     assert (ler_compras(lake, filtro()), lake.pedidos) == ({}, [])
 
 
-def test_agrupa_por_plataforma_e_grupo_em_ordem_de_data():
+def test_agrupa_por_plataforma_e_grupo_em_ordem_de_data_mesmo_sem_data():
     depois = compra(id_transacao="t0", dt_transacao_utc="2026-11-01 12:05:00")
-    outra = compra(id_transacao="t3", cd_gateway="cartpanda")
+    outra = compra(id_transacao="t3", cd_gateway="cartpanda", dt_transacao_utc=None)
     eventos = evento(), evento(id_evento="e2", cd_tipo_evento="alerta_chargeback")
 
     grupos = ler_compras(LakeEmMemoria(depois, outra, compra(), *eventos), filtro(CLIENTE))

@@ -81,7 +81,9 @@ def ler_compras(lake: ExecutorLake, filtro: Filtro) -> dict[Chave, list[Linha]]:
         return {}
     grupos: dict[Chave, list[Linha]] = {}
     linhas = lake.executar(consulta_das_compras(filtro), filtro.parametros).linhas
-    for linha in sorted(linhas, key=lambda li: (li["dt_transacao_utc"], li["id_transacao"])):
+    for linha in sorted(
+        linhas, key=lambda li: (li["dt_transacao_utc"] or "", li["id_transacao"] or "")
+    ):
         grupos.setdefault((linha["cd_gateway"], linha["id_grupo_pedido"]), []).append(linha)
     return grupos
 
