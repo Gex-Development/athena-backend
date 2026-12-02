@@ -235,7 +235,8 @@ class Rastreio(Modelo):
 
 
 class SaidaRastreio(Modelo):
-    rastreios: list[Rastreio]
+    situacao: Literal["pedido_achado", "pedido_nao_achado", "dois_clientes"] = "pedido_achado"
+    rastreios: list[Rastreio] = []
 
 
 class EntradaRisco(Modelo):

@@ -15,7 +15,7 @@ from athena.agentes.nota import PEDIDO as SITUACOES
 from athena.agentes.pedido import Buscador, Fontes
 from athena.agentes.regras import pedido_incerto
 from athena.eventos.medicao import Medicao, Passo
-from athena.ferramentas.contratos import Rastreio
+from athena.ferramentas.contratos import Rastreio, SaidaRastreio
 from athena.fila import MAX_TENTATIVAS
 from athena.ia.openrouter import ErroFormato, ErroModelo, ErroSemSaldo, ErroTempo
 from athena.identificacao.pedidos import Item
@@ -48,7 +48,7 @@ class LakeQueCai(LakeFalso):
 
 class Rastreios:
     def rastreios(self, codigo, plataforma):
-        return [Rastreio(codigo_rastreio=f"{plataforma}-{codigo}")]
+        return SaidaRastreio(rastreios=[Rastreio(codigo_rastreio=f"{plataforma}-{codigo}")])
 
 
 def completo(codigo="AAAA1111", email=ANA, **campos):

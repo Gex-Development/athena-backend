@@ -27,6 +27,11 @@ TABELAS = {
         "cd_tipo_evento": "refund_parcial", "vl_evento_usd": 20, "vl_evento_iva_usd": 2,
         "dt_evento_utc": "2026-11-05 08:00:00", "fl_data_aproximada": 0,
     },
+    "fct_fulfillment": {
+        "cd_gateway": "buygoods", "dt_dia": dia(7), "id_fulfillment": "f1", "id_transacao": "t1",
+        "ds_tracking": "RASTREIO1", "nm_transportadora": "USPS", "cd_status_entrega": "processado",
+        "dt_fulfillment_utc": "2026-11-03 10:00:00",
+    },
     "dim_cliente": {"id_cliente": CLIENTE, "ds_telefone": "+1 (205) 555-0100"},
     "dim_produto": {"id_produto_casa": "p1", "nm_produto_casa": "Produto X"},
 }  # fmt: skip
@@ -36,7 +41,7 @@ def da_tabela(tabela):
     return lambda **campos: (tabela, TABELAS[tabela] | campos)
 
 
-compra, evento, cadastro, produto = map(da_tabela, TABELAS)
+compra, evento, envio, cadastro, produto = map(da_tabela, TABELAS)
 
 
 def extrair(texto, padrao, parte):
