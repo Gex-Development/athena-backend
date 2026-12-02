@@ -9,6 +9,7 @@ from sqlalchemy import Engine, text
 
 from athena.config.banco import get_engine
 from athena.config.settings import Settings, get_settings
+from athena.eventos.custo import conferir_fatura
 from athena.eventos.registro import apagar_antigos
 
 logger = logging.getLogger("athena.rotina")
@@ -27,21 +28,31 @@ def expurgar(engine: Engine, settings: Settings) -> None:
 
 
 TAREFAS: tuple[Tarefa, ...] = (expurgar,)
+FORA_DA_TRAVA: tuple[Tarefa, ...] = (conferir_fatura,)
 
 
-def tique(engine: Engine, settings: Settings, tarefas: Sequence[Tarefa] = TAREFAS) -> bool:
+def rodar(engine: Engine, settings: Settings, tarefas: Sequence[Tarefa]) -> None:
+    for tarefa in tarefas:
+        try:
+            tarefa(engine, settings)
+        except Exception as falha:
+            logger.error("Rotina %s falhou (%s)", tarefa.__name__, type(falha).__name__)
+
+
+def tique(
+    engine: Engine,
+    settings: Settings,
+    tarefas: Sequence[Tarefa] = TAREFAS,
+    fora_da_trava: Sequence[Tarefa] = FORA_DA_TRAVA,
+) -> bool:
     with engine.begin() as conexao:
         livre = conexao.execute(
             text("SELECT pg_try_advisory_xact_lock(hashtext(:trava))"), {"trava": TRAVA}
         ).scalar_one()
-        if not livre:
-            return False
-        for tarefa in tarefas:
-            try:
-                tarefa(engine, settings)
-            except Exception as falha:
-                logger.error("Rotina %s falhou (%s)", tarefa.__name__, type(falha).__name__)
-    return True
+        if livre:
+            rodar(engine, settings, tarefas)
+    rodar(engine, settings, fora_da_trava)
+    return livre
 
 
 def laco(parar: threading.Event) -> None:
