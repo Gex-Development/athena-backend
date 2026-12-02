@@ -89,14 +89,18 @@ def test_texto_reprovado_nao_entra_nem_com_outra_razao():
     assert "Dear customer" not in nota("so_humano")
 
 
-def test_pedido_duvidoso_aparece_mesmo_quando_a_razao_e_outra():
+def test_pedido_duvidoso_ou_com_leitura_que_falhou_aparece_mesmo_quando_a_razao_e_outra():
     achado = ajustar(ACHADO, pedidos=[ajustar(PEDIDO, como_achou="ia")])
     texto = nota(classificacao=classe("ruido", Confianca.A_CONFIRMAR), pedido=achado)
     assert "\nPedido: encontrado, a confirmar\n" in texto
+    faltou = ajustar(ACHADO, nao_consultados=["ficha", "rastreio"])
+    assert "\nPedido: encontrado, a confirmar; não consultado: ficha, rastreio\n" in nota(
+        pedido=faltou
+    )
 
 
 def test_cada_situacao_do_pedido_tem_frase_e_sem_oferta_nao_ha_linha():
-    assert SITUACOES["sem_chave"] == "nenhuma compra achada pelos dados da conversa"
+    assert "prata dos últimos 400 dias, carregadas até o dia anterior" in SITUACOES["sem_chave"]
     for situacao, frase in SITUACOES.items():
         pedido = ACHADO if situacao == "encontrado" else SaidaPedido(situacao=situacao)
         texto = nota(pedido=pedido, oferta=None)

@@ -129,6 +129,7 @@ def pedido_incerto(pedido: SaidaPedido, citados: Set[str] = frozenset()) -> bool
     chaves = {(p.plataforma, c) for p in pedido.pedidos for c in (p.codigo, *p.codigos_do_grupo)}
     return (
         pedido.situacao in ("ambiguo", "indisponivel")
+        or bool(pedido.nao_consultados)
         or not all(p.permite_automatico for p in pedido.pedidos)
         or (ficha is not None and (ficha.plataforma, ficha.codigo) not in chaves)
         or citou_outro(pedido, citados)

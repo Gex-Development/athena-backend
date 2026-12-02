@@ -61,16 +61,16 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 
 O container recebe um usuário do IAM só de leitura, pelas variáveis do Dokploy. A região é `us-east-1`, e o workgroup já impõe o bucket de saída.
 
-Reservadas: por enquanto, só o comando de saúde consulta o lake. A busca de pedidos do worker ainda não tem consulta ao lake: todo pedido sai como não consultado e o caso vai para uma pessoa.
+O worker busca pedido, estorno, disputa e rastreio só na prata (`gex_db_prod_silver`). Sem a chave, o segredo ou o workgroup, ou se o cliente da AWS não puder ser criado, ele sobe do mesmo jeito: todo pedido sai como não consultado e o caso vai para uma pessoa. O comando de saúde também usa estas variáveis.
 
 | Variável | Função | Serviço | Obrigatória | Dono | Origem |
 |---|---|---|---|---|---|
-| `AWS_REGION` | Região do lake | reservada | Padrão `us-east-1` | Dados | AWS |
-| `AWS_ACCESS_KEY_ID` | Usuário só de leitura | reservada | Para o comando de saúde | Dados | AWS IAM |
-| `AWS_SECRET_ACCESS_KEY` | Usuário só de leitura | reservada | Para o comando de saúde | Dados | AWS IAM |
-| `ATHENA_WORKGROUP` | Workgroup das consultas | reservada | Para o comando de saúde | Dados | Amazon Athena |
-| `ATHENA_OUTPUT` | Bucket dos resultados; dispensável, o workgroup impõe a saída | reservada | Não | Dados | S3 |
-| `ATHENA_LAKE_TETO_BYTES` | Teto de bytes lidos por consulta; passou, a consulta é cancelada | reservada | Padrão 5 GiB | Backend | Código |
+| `AWS_REGION` | Região do lake | worker | Padrão `us-east-1` | Dados | AWS |
+| `AWS_ACCESS_KEY_ID` | Usuário só de leitura | worker | Para consultar pedidos | Dados | AWS IAM |
+| `AWS_SECRET_ACCESS_KEY` | Usuário só de leitura | worker | Para consultar pedidos | Dados | AWS IAM |
+| `ATHENA_WORKGROUP` | Workgroup das consultas | worker | Para consultar pedidos | Dados | Amazon Athena |
+| `ATHENA_OUTPUT` | Bucket dos resultados; dispensável, o workgroup impõe a saída | worker | Não | Dados | S3 |
+| `ATHENA_LAKE_TETO_BYTES` | Teto de bytes lidos por consulta; passou, a consulta é cancelada; o workgroup corta em 10 GB | worker | Padrão 5 GiB | Backend | Código |
 
 ## O que ligar no Dokploy, em ordem
 
