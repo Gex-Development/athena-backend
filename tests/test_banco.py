@@ -76,7 +76,8 @@ def test_consulta_sem_achado():
     assert (saida["truncated"], saida["nota"]) == (False, VAZIO)
 
 
-@pytest.mark.parametrize(("colunas", "nota"), [("count(*) a, sum(1) b", VAZIO), ("*", None)])
+@pytest.mark.parametrize(("colunas", "nota"),
+    [("count(*) a, count(1) b", VAZIO), ("count(*) a, sum(1) b", None), ("*", None)])  # fmt: skip
 @pytest.mark.parametrize("lida", ["0", None])
 def test_so_a_contagem_zerada_leva_a_nota(colunas, nota, lida):
     sql = f"{SQL.replace('id_transacao, nm_produto', colunas)} AND id_cliente = 'abc'"

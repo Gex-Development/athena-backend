@@ -80,7 +80,7 @@ def banco_consultar(argumentos: Mapping[str, Any], lake: ExecutorAthena) -> dict
             "cd_gateway. Se repetir, avise o analista e não invente o resultado."
         ) from None
     saida = montar(consulta.colunas, lidas, consulta.limite)
-    zerada = consulta.agregada and len(lidas) == 1 and set(lidas[0].values()) <= {None, "0"}
+    zerada = consulta.contagem and len(lidas) == 1 and set(lidas[0].values()) <= {None, "0"}
     extras = [CORTE_INTERNO] * consulta.corte_interno + [VAZIO] * (not lidas or zerada)
     if notas := [*filter(None, [saida.get("nota")]), *extras]:
         saida["nota"] = " ".join(notas)

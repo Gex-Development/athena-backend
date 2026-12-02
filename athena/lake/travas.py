@@ -66,7 +66,7 @@ class Consulta:
     colunas: list[str]
     limite: int
     corte_interno: bool = False
-    agregada: bool = False
+    contagem: bool = False
 
 
 def validar(sql: Any, limite: Any = None) -> Consulta:
@@ -93,8 +93,8 @@ def validar(sql: Any, limite: Any = None) -> Consulta:
     linhas = min(linhas_pedidas(limite), limite_do_sql(arvore))
     interno = any(corte.parent is not arvore for corte in arvore.find_all(*CORTES))
     enviado = arvore.limit(linhas + 1).sql(dialect=DIALETO, comments=False)
-    agregada = any(coluna.find(exp.AggFunc) for coluna in arvore.selects)
-    return Consulta(enviado, nomes, linhas, interno, agregada)
+    contagem = all(isinstance(coluna.unalias(), exp.Count) for coluna in arvore.selects)
+    return Consulta(enviado, nomes, linhas, interno, contagem)
 
 
 def linhas_pedidas(limite: Any) -> int:
