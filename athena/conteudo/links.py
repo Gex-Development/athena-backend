@@ -1,8 +1,9 @@
 import re
 from typing import Any
-from urllib.parse import urljoin
 
 import httpx
+
+from athena.guarda.enderecos import juntar
 
 MAX_URL = 2_000
 CHECKOUTS = (
@@ -35,7 +36,7 @@ def url_absoluta(bruta: str, base: str = "") -> str | None:
     if not bruta or (bruta.startswith("#") and bruta[1:2] not in ("/", "!")):
         return None
     try:
-        url = httpx.URL(urljoin(base, bruta))
+        url = httpx.URL(juntar(base, bruta))
         if url.scheme in ("http", "https") and url.host:
             if not url.fragment.startswith(("/", "!")):
                 url = url.copy_with(fragment=None)

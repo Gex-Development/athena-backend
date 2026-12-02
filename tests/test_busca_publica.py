@@ -4,6 +4,7 @@ import socket
 import ssl
 import threading
 import traceback
+from functools import partial
 from unittest.mock import AsyncMock
 
 import anyio
@@ -117,6 +118,17 @@ def test_site_lento_e_cortado_no_prazo_total(web):
     assert codigo_da_falha(web, LOJA, prazo=0.05) == "prazo"
 
 
+def test_prazo_soma_os_saltos(web):
+    for n in range(4):
+        redirecionar(web, f"https://loja.exemplo.com/{n}", f"/{n + 1}")
+        resposta = web.sites[f"https://loja.exemplo.com/{n}"]
+        web.sites[f"https://loja.exemplo.com/{n}"] = partial(asyncio.sleep, 0.2, resposta)
+    web.pagina("https://loja.exemplo.com/4", b"fim")
+
+    assert buscar(web, "https://loja.exemplo.com/0", prazo=10).corpo == b"fim"
+    assert codigo_da_falha(web, "https://loja.exemplo.com/0", prazo=0.5) == "prazo"
+
+
 def test_dns_que_nao_responde_e_abandonado_sem_deixar_thread_presa(web, monkeypatch):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as mudo:
         mudo.bind(("127.0.0.1", 0))
@@ -146,10 +158,14 @@ def test_falha_de_rede_nao_mostra_a_url(web, tipo):
     [(404, "nao_existe"), (410, "nao_existe"), (401, "sem_acesso"), (403, "sem_acesso")]
     + [(304, "status"), (500, "status")],
 )
-def test_erro_do_site_nao_e_devolvido(web, status, codigo):
+def test_erro_do_site_nao_e_lido_nem_devolvido(web, status, codigo):
     web.pagina(LOJA, b"segredo", status=status)
 
-    assert codigo_da_falha(web, LOJA) == codigo
+    with pytest.raises(busca.BuscaFalhou) as falha:
+        buscar(web, LOJA)
+
+    assert (falha.value.codigo, web.lidos[LOJA]) == (codigo, [])
+    assert f"erro {status}" in str(falha.value) and "segredo" not in str(falha.value)
 
 
 def redirecionar(web, url, destino, status=302):
@@ -165,7 +181,19 @@ def test_redirecionamento_publico_e_seguido_ate_o_fim(web, status):
     baixado = buscar(web, LOJA)
 
     assert (baixado.url, baixado.corpo) == ("http://outra.exemplo.com/", b"fim")
+    assert not web.transporte.fechado
     assert [p.url.host for p in web.pedidos] == [IP_PUBLICO, IP_PUBLICO, "8.8.8.8"]
+
+
+def test_redirecionamento_relativo_abre_o_documento_com_as_barras_duplas(web):
+    redirecionar(web, "https://loja.exemplo.com/guias/inicio", "arquivos//manual.pdf")
+    web.pagina("https://loja.exemplo.com/guias/arquivos//manual.pdf", b"certo")
+    web.pagina("https://loja.exemplo.com/guias/arquivos/manual.pdf", b"errado")
+
+    baixado = buscar(web, "https://loja.exemplo.com/guias/inicio")
+
+    assert baixado.corpo == b"certo"
+    assert baixado.url == "https://loja.exemplo.com/guias/arquivos//manual.pdf"
 
 
 @pytest.mark.parametrize(
@@ -179,6 +207,9 @@ def test_redirecionamento_publico_e_seguido_ate_o_fim(web, status):
         ("file:///etc/passwd", "invalido"),
         ("ftp://loja.exemplo.com/", "esquema"),
         ("", "sem_destino"),
+        ("  ", "sem_destino"),
+        ("#topo", "sem_destino"),
+        (" #topo", "sem_destino"),
     ],
 )
 def test_todo_salto_passa_pelas_mesmas_conferencias(web, destino, codigo):
@@ -228,6 +259,57 @@ def test_so_aceita_html_texto_e_pdf(web, mime, corpo, tipo):
         assert (baixado.tipo, baixado.tipo_informado) == (tipo, mime)
     else:
         assert codigo_da_falha(web, LOJA) == "tipo"
+
+
+@pytest.fixture
+def site_de_verdade(monkeypatch):
+    with socket.create_server(("127.0.0.1", 0)) as servidor:
+        conectar_de_verdade = anyio.connect_tcp
+
+        async def conectar(remote_host, remote_port, **opcoes):
+            assert (remote_host, remote_port) == (IP_PUBLICO, 80)
+            return await conectar_de_verdade(*servidor.getsockname(), **opcoes)
+
+        def responder(resposta):
+            with servidor.accept()[0] as conexao:
+                conexao.recv(65_536)
+                conexao.sendall(resposta)
+
+        def ligar(resposta):
+            monkeypatch.setattr(anyio, "connect_tcp", conectar)
+            threading.Thread(target=responder, args=(resposta,), daemon=True).start()
+
+        yield ligar
+
+
+@pytest.mark.parametrize(
+    ("cabecalhos", "corpo", "esperado"),
+    [
+        (b"Transfer-Encoding: chunked", b"2\r\nok\r\n0\r\n\r\n", b"ok"),
+        (b"Content-Length: 2", b"ok", b"ok"),
+        (b"Transfer-Encoding: chunked\r\nContent-Length: 10", b"2\r\nok\r\n0\r\n\r\n", None),
+        (b"Content-Length: 2\r\ntransfer-encoding: CHUNKED", b"2\r\nok\r\n0\r\n\r\n", None),
+        (b"Content-Length: 10", b"ok", None),
+    ],
+)
+def test_tamanho_contraditorio_e_recusado_na_conexao_real(
+    web, site_de_verdade, cabecalhos, corpo, esperado
+):
+    inicio = b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n"
+    site_de_verdade(inicio + cabecalhos + b"\r\n\r\n" + corpo)
+    web.dns["loja.exemplo.com"], web.transporte = [IP_PUBLICO], None
+
+    if esperado:
+        assert buscar(web, "http://loja.exemplo.com/").corpo == esperado
+    else:
+        assert codigo_da_falha(web, "http://loja.exemplo.com/") == "inacessivel"
+
+
+def test_tamanho_contraditorio_e_recusado_sem_ler_o_corpo(web):
+    cabecalhos = {"transfer-encoding": "chunked", "content-length": "2"}
+    web.pagina(LOJA, b"segredo", cabecalhos=cabecalhos)
+
+    assert (codigo_da_falha(web, LOJA), web.lidos[LOJA]) == ("inacessivel", [])
 
 
 def test_corpo_comprimido_e_recusado(web):
