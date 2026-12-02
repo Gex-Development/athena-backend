@@ -54,12 +54,16 @@ def test_numeros_no_padrao_brasileiro():
 def test_painel_vazio_abre_sem_inventar_numero_e_com_os_dois_temas(cliente):
     resposta = cliente.get("/v1/agente/painel")
 
+    hoje, ontem = datetime.now(UTC).date(), datetime.now(UTC).date() - timedelta(days=1)
     assert resposta.status_code == 200
     assert resposta.headers["content-type"].startswith("text/html")
     assert resposta.text.count("Sem dado no período.") == 2
     assert "prefers-color-scheme:light" in resposta.text
     assert "Custo no OpenRouter</span><b>—</b>" in resposta.text
     assert "ilegíveis" not in resposta.text
+    vazio = "</td><td>US$ 0,00</td><td>0</td><td>—</td><td>—</td><td>—</td><td>"
+    assert f"{hoje:%d/%m/%Y}{vazio}Não conferido<" in resposta.text
+    assert f'{ontem:%d/%m/%Y}{vazio}<span class="ruim">Não' in resposta.text
 
 
 @precisa_banco
@@ -87,6 +91,51 @@ def test_caras_vem_da_mais_cara_e_param_em_vinte(cliente, engine):
     pagina = cliente.get("/v1/agente/painel").text
 
     assert re.findall(r'conversa=(\d+)"', pagina) == [str(n) for n in range(21, 1, -1)]
+
+
+@precisa_banco
+def test_custo_por_dia_mostra_o_registrado_no_dia_e_o_da_conferencia(cliente, engine):
+    agora = datetime.now(UTC)
+    dias = [agora.date() - timedelta(days=n) for n in range(3)]
+    base = {"chamadasSemCusto": 0, "conferidoEm": agora}
+    conferencias = {
+        dias[0]: custo.Conferencia(
+            **base | {"chamadasSemCusto": 1}, registradoUsd=0.43, openrouterUsd=0.45, bate=True
+        ),
+        dias[1]: custo.Conferencia(
+            **base | {"conferidoEm": datetime.combine(dias[1], time(10), UTC)},
+            registradoUsd=1,
+            openrouterUsd=3,
+            bate=False,
+        ),
+        dias[2]: custo.Conferencia(
+            **base | {"conferidoEm": datetime.combine(dias[2], time(23, 55), UTC)},
+            registradoUsd=2,
+            openrouterUsd=2,
+            bate=True,
+        ),
+    }
+    registrar(engine, 78, TipoEvento.PASSO, dados={"semCusto": 1})
+    semear(engine, conferencias)
+
+    pagina = cliente.get("/v1/agente/painel").text
+
+    hoje, ontem, anteontem = (f"<td>{dia:%d/%m/%Y}</td>" for dia in dias)
+    assert len(re.findall(r"<tr><td>\d\d/\d\d/\d{4}</td>", pagina)) == painel.DIAS == 14
+    assert pagina.index(hoje) < pagina.index(ontem) < pagina.index(anteontem)
+    assert (
+        f"{hoje}<td>US$ 4,43</td><td>0</td><td>US$ 0,43</td><td>1</td><td>US$ 0,45</td>"
+        '<td><span class="bom">Bate' in pagina
+    )
+    assert (
+        f"{ontem}<td>US$ 50,00</td><td>1</td><td>US$ 1,00</td><td>0</td><td>US$ 3,00</td>"
+        '<td><span class="ruim">Diverge</span> às 10:00 '
+        '<span class="ruim">(dia incompleto)</span><' in pagina
+    )
+    assert (
+        f"{anteontem}<td>US$ 2,00</td><td>0</td><td>US$ 2,00</td><td>0</td><td>US$ 2,00</td>"
+        '<td><span class="bom">Bate</span> às 23:55</td>' in pagina
+    )
 
 
 @precisa_banco

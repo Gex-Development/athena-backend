@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from html import escape
 from string import Template
 from typing import Annotated
@@ -11,6 +11,7 @@ from athena.api.agente import ler_conferencias, limites
 from athena.api.auth import exigir_admin
 from athena.config.banco import get_engine
 from athena.eventos import medidas
+from athena.eventos.alertas import FECHAMENTO
 from athena.eventos.custo import Conferencia
 
 router = APIRouter(prefix="/v1/agente", dependencies=[Depends(exigir_admin)])
@@ -25,6 +26,8 @@ CABECALHOS = {
     "X-Content-Type-Options": "nosniff",
 }
 ILEGIVEL = '<p class="ruim">As conferências de custo guardadas estão ilegíveis.</p>'
+DIAS = 14
+PARCIAL = ' <span class="ruim">(dia incompleto)</span>'
 PAGINA = Template("""<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -97,6 +100,35 @@ def por_passo(passos: list[medidas.PassoMedido]) -> str:
     return tabela("Tempo de Cada Passo, Ontem e Hoje", colunas, linhas)
 
 
+def situacao(dia: date, hoje: date, conferida: Conferencia | None) -> str:
+    if not conferida:
+        return "Não conferido" if dia == hoje else '<span class="ruim">Não conferido</span>'
+    classe, nome = ("bom", "Bate") if conferida.bate else ("ruim", "Diverge")
+    hora = conferida.conferidoEm.astimezone(UTC)
+    parcial = dia < hoje and hora.time() < FECHAMENTO
+    return f'<span class="{classe}">{nome}</span> às {hora:%H:%M}' + PARCIAL * parcial
+
+
+def por_dia(
+    totais: list[medidas.TotaisDoDia], conferencias: dict[date, Conferencia] | None, hoje: date
+) -> str:
+    linhas = []
+    registrados, conferidas = {total.dia: total for total in totais}, conferencias or {}
+    for dia in (hoje - timedelta(days=n) for n in range(DIAS)):
+        total, conferida = registrados.get(dia), conferidas.get(dia)
+        gasto, sem_custo = (total.custoIaUsd, total.chamadasSemCusto) if total else (0, 0)
+        linha = [f"{dia:%d/%m/%Y}", dolar(gasto), numero(sem_custo)]
+        if conferida:
+            linha += [dolar(conferida.registradoUsd), numero(conferida.chamadasSemCusto)]
+            linha.append(dolar(conferida.openrouterUsd))
+        else:
+            linha += ["—"] * 3
+        linhas.append([*linha, situacao(dia, hoje, conferida)])
+    colunas = ["Dia", "Registrado no Dia", "Sem Custo no Dia", "Registrado na Conferência"]
+    colunas += ["Sem Custo na Conferência", "OpenRouter", "Conferência (UTC)"]
+    return tabela("Custo de IA por Dia", colunas, linhas)
+
+
 def por_conversa(caras: list[medidas.CustoConversa]) -> str:
     link = '<a href="/v1/agente/eventos?conversa={0}">{0}</a>'
     linhas = [[link.format(c.conversaId), dolar(c.custoIaUsd, 4)] for c in caras]
@@ -105,12 +137,15 @@ def por_conversa(caras: list[medidas.CustoConversa]) -> str:
 
 def montar_pagina(engine: Engine, agora: datetime) -> str:
     hoje = agora.date()
+    inicio = hoje - timedelta(days=DIAS - 1)
     totais, _ = medidas.medir_totais(engine, *limites(hoje, hoje))
-    conferencias = ler_conferencias(engine, hoje, hoje)
+    _, dias = medidas.medir_totais(engine, *limites(inicio, hoje))
+    conferencias = ler_conferencias(engine, inicio, hoje)
     corpo = [
         ILEGIVEL * (conferencias is None),
         resumo(totais, (conferencias or {}).get(hoje)),
         por_passo(medidas.medir_passos(engine, *limites(hoje - timedelta(days=1), hoje))),
+        por_dia(dias, conferencias, hoje),
         por_conversa(medidas.conversas_mais_caras(engine, *limites(hoje, hoje))),
     ]
     return PAGINA.substitute(agora=f"{agora:%d/%m/%Y %H:%M}", corpo="".join(corpo))
