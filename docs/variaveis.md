@@ -31,9 +31,9 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 | `ATHENA_URL_PUBLICA` | Endereço da Athena | api | Sim | Backend | DNS |
 | `ATHENA_ORIGENS_PERMITIDAS` | Sites que chamam a API; no local, vazio usa `ATHENA_URL_PUBLICA` | api | Sim | Backend | Dokploy |
 | `ATHENA_DOMINIOS_PERMITIDOS` | Domínios de e-mail que entram | api | Padrão GEX | Backend | Dokploy |
-| `ATHENA_ADMINS` | E-mails com papel de admin | api | Sim | Backend | Dokploy |
+| `ATHENA_ADMINS` | E-mails com papel de admin; recebem os alertas por e-mail, da rotina só fora do ambiente `local` e do botão de teste do painel em qualquer ambiente | api | Sim | Backend | Dokploy |
 | `ATHENA_SESSAO_DIAS` | Duração da sessão | api | Padrão 30 | Backend | Código |
-| `ATHENA_SMTP_HOST` | Servidor do Magic Link | api | Padrão GEX | Backend | WHM |
+| `ATHENA_SMTP_HOST` | Servidor do Magic Link e dos alertas por e-mail | api | Padrão GEX | Backend | WHM |
 | `ATHENA_SMTP_PORTA` | 587 em produção | api | Padrão 465 | Backend | WHM |
 | `ATHENA_SMTP_USUARIO` | Conta de envio | api | Sim | Backend | WHM |
 | `ATHENA_SMTP_SENHA` | Senha da conta de envio | api | Sim | Backend | WHM |
@@ -52,7 +52,7 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 | `ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO` | Caixas que o webhook aceita, o worker atende e a escrita alcança; vazia não libera nenhuma e deixa o worker parado, e todas precisam estar em `ATHENA_CHATWOOT_CAIXAS` | api, worker | Para receber e atender mensagens | Backend | Dokploy |
 | `ATHENA_CHATWOOT_ESCRITA` | Liga a escrita do worker no Chatwoot: atributos `ia_*` e uma nota privada por mensagem, só nas caixas de atendimento; em `false`, o fluxo roda, gasta IA e termina sem nota; só o dono liga | worker | Padrão `false` | Backend | Dokploy |
 | `ATHENA_CHATWOOT_TIMES` | Time de cada célula, no formato `sac=N,retencao=N,bko=N`; vazia não libera nenhum; a escrita confere, mas o fluxo ainda não troca o time | reservada | Não | Backend | Dokploy |
-| `ATHENA_OPENROUTER_API_KEY` | Modelos de IA, com ZDR exigido por requisição; sem ela, o worker fica parado | api, worker | Sim | Backend | OpenRouter |
+| `ATHENA_OPENROUTER_API_KEY` | Modelos de IA, com ZDR exigido por requisição; fora do ambiente `local`, a API também consulta o consumo da chave no dia, na subida e a cada 5 minutos; api e worker usam a mesma chave, senão o custo do dia não bate; sem ela, o worker fica parado | api, worker | Sim | Backend | OpenRouter |
 | `ATHENA_INTEGRATIONS_KEY` | Cifra credenciais no banco; 32 bytes em base64 | api, worker | Sim | Backend | Gerada pelo Backend |
 | `ATHENA_PLANILHAS_CLIENT_ID` | Leitura das planilhas | api, worker | Sim | Backend | Google Cloud, cliente das planilhas |
 | `ATHENA_PLANILHAS_CLIENT_SECRET` | Leitura das planilhas | api, worker | Sim | Backend | Google Cloud, cliente das planilhas |

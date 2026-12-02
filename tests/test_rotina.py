@@ -3,6 +3,7 @@ import runpy
 import threading
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from agno.db.in_memory import InMemoryDb
 from agno.os import AgentOS
@@ -15,12 +16,14 @@ from sqlalchemy import create_engine, event, text
 
 from athena.api import app as modulo_app
 from athena.config.settings import Settings
-from athena.eventos import registro, rotina
+from athena.eventos import alertas, custo, registro, rotina
 from athena.eventos.registro import TipoEvento, listar, registrar
+from tests import test_alertas, test_eventos
 
 URL_TESTE = os.environ.get("ATHENA_TEST_DATABASE_URL")
 precisa_banco = pytest.mark.skipif(not URL_TESTE, reason="sem Postgres de teste")
-CONFIG = SimpleNamespace(eventos_retencao_dias=30)
+banco_limpo, banco = test_eventos.engine, test_alertas.engine
+CONFIG = SimpleNamespace(eventos_retencao_dias=30, openrouter_api_key=None)
 
 
 def semear(engine, *idades):
@@ -39,6 +42,7 @@ def engine():
     motor = create_engine(URL_TESTE)
     with motor.begin() as conexao:
         conexao.execute(text("TRUNCATE athena.eventos"))
+        conexao.execute(text("DELETE FROM athena.configuracao WHERE chave LIKE 'eventos.%'"))
     yield motor
     motor.dispose()
 
@@ -68,12 +72,37 @@ def test_tique_apaga_os_antigos_em_lotes_e_guarda_os_novos(engine, monkeypatch, 
     feitos = []
     event.listen(engine, "after_cursor_execute", lambda _, c, *a: feitos.append(c.statusmessage))
 
-    assert rotina.tique(engine, CONFIG) is True
-    assert rotina.tique(engine, CONFIG) is True
+    assert rotina.tique(engine, CONFIG, fora_da_trava=()) is True
+    assert rotina.tique(engine, CONFIG, fora_da_trava=()) is True
 
     assert [e.conversaId for e in listar(engine)] == [29]
     assert [f[-1] for f in feitos if f.startswith("DELETE")] == ["2", "2", "1", "0"]
     assert caplog.messages == ["Expurgo apagou 5 eventos"]
+
+
+@precisa_banco
+def test_tique_padrao_expurga_e_grava_a_fatura_sem_prender_o_banco_na_consulta(banco, monkeypatch):
+    semear(banco, 181)
+    registrar(banco, 1, TipoEvento.PASSO, dados={"custoUsd": 0.5})
+    registrar(banco, 1, TipoEvento.FALHOU, dados={"erro": "ErroZDR", "grave": True})
+    presos = []
+
+    def responder(pedido):
+        presos.append(banco.pool.checkedout())
+        assert pedido.headers["Authorization"] == "Bearer chave-inventada"
+        return httpx.Response(200, json={"data": {"usage_daily": 0.52}})
+
+    cliente = httpx.Client(transport=httpx.MockTransport(responder))
+    monkeypatch.setattr(httpx, "Client", lambda: cliente)
+    monkeypatch.setattr(alertas, "entregar", lambda *_: presos.append(banco.pool.checkedout()))
+    config = test_alertas.configuracao(openrouter_api_key="chave-inventada")
+
+    assert rotina.tique(banco, config) is True
+
+    assert presos == [0, 0]
+    assert [e.conversaId for e in listar(banco)] == [1, 1]
+    (conferida,) = custo.listar_conferencias(banco).values()
+    assert (conferida.registradoUsd, conferida.openrouterUsd, conferida.bate) == (0.5, 0.52, True)
 
 
 @precisa_banco

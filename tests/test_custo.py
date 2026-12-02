@@ -1,4 +1,5 @@
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -6,8 +7,10 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
 
+from athena.config.painel import ConfiguracaoInvalida, gravar_configuracao
 from athena.config.settings import Settings
 from athena.eventos import custo
 from athena.eventos.medicao import Medicao, Passo, gravar_medicao
@@ -17,7 +20,7 @@ from tests import test_eventos
 
 engine, precisa_banco = test_eventos.engine, test_eventos.precisa_banco
 CHAVE = "chave-inventada"
-CONFIG = SimpleNamespace(teto_contato_usd=Decimal("0.50"))
+CONFIG = SimpleNamespace(teto_contato_usd=Decimal("0.50"), openrouter_api_key=CHAVE)
 
 
 @pytest.fixture(autouse=True)
@@ -32,6 +35,16 @@ def gastar(engine, *valores, contato=12):
     for valor in valores:
         medicao.somar_ia(valor, "typesafe/jev")
     gravar_medicao(engine, medicao)
+
+
+@precisa_banco
+def test_chave_com_espaco_ou_quebra_de_linha_no_fim_vai_limpa_para_a_consulta(banco):
+    vistas = []
+    for chave in (f" {CHAVE}\n", " ", None):
+        config = SimpleNamespace(openrouter_api_key=chave)
+        custo.conferir_fatura(banco, config, lambda lida: vistas.append(lida) or 0.0)
+
+    assert vistas == [CHAVE, None, None]
 
 
 def test_teto_padrao_e_meio_dolar_e_aceita_qualquer_valor_positivo(monkeypatch):
@@ -123,6 +136,169 @@ def test_gasto_do_dia_comeca_a_meia_noite(engine, dia, segundos, estourou):
     assert custo.teto_do_contato_estourou(engine, CONFIG, 12) is estourou
 
 
+@pytest.fixture
+def banco(engine):
+    limpar = text("DELETE FROM athena.configuracao WHERE chave = :c")
+    with engine.begin() as conexao:
+        conexao.execute(limpar, {"c": custo.CHAVE_FATURA})
+    yield engine
+    with engine.begin() as conexao:
+        conexao.execute(limpar, {"c": custo.CHAVE_FATURA})
+
+
+@precisa_banco
+@pytest.mark.parametrize(
+    ("gasto", "cobrado", "bate"),
+    [
+        (2.0, 2.0, True),
+        (2.0, 2.1, True),
+        (2.0, 2.105, True),
+        (1.9, 2.0, True),
+        (1.899999999, 2.0, False),
+        (2.0, 2.12, False),
+        (2.0, 2.2, False),
+        (2.0, 1.95, True),
+        (0.5, 0.55, True),
+        (2.0, 1.8, False),
+        (2.0, 0.0, False),
+        (0.04, 0.0, True),
+        (0.0, 0.06, False),
+    ],
+)
+def test_conferencia_compara_o_dia_com_tolerancia(banco, dia, gasto, cobrado, bate):
+    gastar(banco, gasto / 2)
+    gastar(banco, None, contato=None)
+    for custo_usd in (gasto / 2, None):
+        registrar(banco, None, TipoEvento.FALHOU, dados={"custoUsd": custo_usd})
+    chaves = []
+
+    custo.conferir_fatura(banco, CONFIG, lambda chave: chaves.append(chave) or cobrado)
+
+    ((conferido, conferida),) = custo.listar_conferencias(banco).items()
+    assert (conferido, chaves) == (dia.date(), [CHAVE])
+    assert (conferida.registradoUsd, conferida.chamadasSemCusto) == (gasto, 2)
+    assert (conferida.openrouterUsd, conferida.bate) == (cobrado, bate)
+
+
+@precisa_banco
+@pytest.mark.parametrize(("segundos", "somado"), [(-1, 0), (0, 9), (86_399, 9), (86_400, 0)])
+def test_conferencia_so_soma_o_dia_utc(banco, dia, segundos, somado):
+    gastar(banco, 9)
+    with banco.begin() as conexao:
+        conexao.execute(
+            text("UPDATE athena.eventos SET em_utc = :em"),
+            {"em": dia + timedelta(seconds=segundos)},
+        )
+
+    custo.conferir_fatura(banco, CONFIG, lambda _: 0.0)
+
+    assert custo.listar_conferencias(banco)[dia.date()].registradoUsd == somado
+
+
+@precisa_banco
+def test_consulta_que_falha_guarda_a_ultima_conferencia(banco, dia, caplog):
+    def falhar(_):
+        raise ErroSemSaldo(CHAVE)
+
+    custo.conferir_fatura(banco, CONFIG, lambda _: 0.01)
+    custo.conferir_fatura(banco, CONFIG, falhar)
+
+    assert custo.listar_conferencias(banco)[dia.date()].openrouterUsd == 0.01
+    assert caplog.messages == ["Fatura do dia não conferida (ErroSemSaldo)"]
+
+
+@precisa_banco
+def test_consulta_que_atravessa_a_meia_noite_nao_muda_nada(banco, dia, monkeypatch):
+    custo.conferir_fatura(banco, CONFIG, lambda _: 0.01)
+
+    def virar(_):
+        monkeypatch.setattr(custo, "inicio_do_dia_utc", lambda: dia + timedelta(days=1))
+        return 9.0
+
+    custo.conferir_fatura(banco, CONFIG, virar)
+
+    ((conferido, conferida),) = custo.listar_conferencias(banco).items()
+    assert (conferido, conferida.openrouterUsd) == (dia.date(), 0.01)
+
+
+@precisa_banco
+def test_consulta_que_demora_nao_troca_a_mais_nova_de_outra_replica(banco, dia):
+    def demorar(_):
+        custo.conferir_fatura(banco, CONFIG, lambda _: 0.02)
+        return 9.0
+
+    custo.conferir_fatura(banco, CONFIG, demorar)
+
+    assert custo.listar_conferencias(banco)[dia.date()].openrouterUsd == 0.02
+
+
+@precisa_banco
+def test_gravacao_espera_a_vez_e_guarda_o_que_outra_replica_gravou(banco, dia):
+    ontem = dia.date() - timedelta(days=1)
+    custo.conferir_fatura(banco, CONFIG, lambda _: 0.0)
+    da_outra = custo.Conferencias(dias={ontem: custo.listar_conferencias(banco)[dia.date()]})
+    with ThreadPoolExecutor() as fios:
+        with banco.begin() as dona:
+            dona.execute(custo.TRAVAR, {"trava": custo.CHAVE_FATURA})
+            espera = fios.submit(custo.conferir_fatura, banco, CONFIG, lambda _: 0.0)
+            with pytest.raises(TimeoutError):
+                espera.result(0.5)
+            gravar_configuracao(banco, custo.CHAVE_FATURA, da_outra, "rotina")
+        espera.result(5)
+
+    assert list(custo.listar_conferencias(banco)) == [ontem, dia.date()]
+
+
+@precisa_banco
+def test_trava_presa_alem_do_prazo_desiste_sem_gravar(banco, monkeypatch):
+    monkeypatch.setattr(custo, "PRAZO_DA_TRAVA", "1s")
+    with ThreadPoolExecutor() as fios, banco.begin() as dona:
+        dona.execute(custo.TRAVAR, {"trava": custo.CHAVE_FATURA})
+        espera = fios.submit(custo.conferir_fatura, banco, CONFIG, lambda _: 0.0)
+        with pytest.raises(OperationalError, match="lock timeout"):
+            espera.result(5)
+
+    assert custo.listar_conferencias(banco) == {}
+
+
+@precisa_banco
+def test_conferencia_le_e_grava_pela_conexao_que_segura_a_trava(banco, dia):
+    sozinha = create_engine(banco.url, pool_size=1, max_overflow=0, pool_timeout=1)
+    custo.conferir_fatura(sozinha, CONFIG, lambda _: 0.0)
+    sozinha.dispose()
+
+    assert list(custo.listar_conferencias(banco)) == [dia.date()]
+
+
+@precisa_banco
+def test_conferencia_guarda_92_dias_e_lista_o_periodo_em_ordem(banco, dia):
+    hoje = dia.date()
+    custo.conferir_fatura(banco, CONFIG, lambda _: 0.0)
+    modelo = custo.listar_conferencias(banco)[hoje]
+    antigas = {hoje - timedelta(days=n): modelo for n in range(1, 101)}
+    guardar = custo.Conferencias(dias=antigas)
+    gravar_configuracao(banco, custo.CHAVE_FATURA, guardar, "rotina")
+
+    custo.conferir_fatura(banco, CONFIG, lambda _: 0.0)
+
+    esperados = [hoje - timedelta(days=n) for n in range(91, -1, -1)]
+    assert list(custo.listar_conferencias(banco)) == esperados
+    assert list(custo.listar_conferencias(banco, esperados[-3], esperados[-2])) == esperados[-3:-1]
+
+
+@precisa_banco
+def test_conferencia_ilegivel_no_banco_vira_erro_e_nao_e_trocada(banco):
+    estragar = text(
+        "INSERT INTO athena.configuracao (chave, valor) VALUES (:c, jsonb_build_object('dias', 1))"
+    )
+    with banco.begin() as conexao:
+        conexao.execute(estragar, {"c": custo.CHAVE_FATURA})
+
+    for _ in range(2):
+        with pytest.raises(ConfiguracaoInvalida):
+            custo.conferir_fatura(banco, CONFIG, lambda _: 0.0)
+
+
 def consultar(resposta):
     pedidos = []
 
@@ -161,6 +337,7 @@ def test_consumo_que_nao_e_numero_util_vira_erro(valor):
         (httpx.Response(200, text=CHAVE), ErroFormato),
         (httpx.Response(200, content=b"[" * 300_000), ErroFormato),
         (httpx.Response(200, content=b'{"data": {"usage_daily": Infinity}}'), ErroFormato),
+        (httpx.Response(200, content=b'{"data": {"usage_daily": NaN}}'), ErroFormato),
         (httpx.Response(302, headers={"location": f"https://x/{CHAVE}"}), ErroFormato),
         (httpx.Response(304, json={"data": {"usage_daily": 3}}), ErroFormato),
         (httpx.Response(401, text=CHAVE), ErroModelo),

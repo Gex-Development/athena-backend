@@ -32,8 +32,13 @@ indicadores:
     tags: [Command Center]
     summary: Indicadores do agente no período
     x-estabilidade: provisorio
+    x-implementada: true
     x-papel: admin
-    description: Provisório até a subtask "Definir Indicadores e Linhas de Base" fechar a lista.
+    description: |
+      Provisório até a subtask "Definir Indicadores e Linhas de Base" fechar a lista. Por enquanto
+      vêm só os números que a trilha de eventos mede. Dias em UTC, até 92 por consulta. Com `canal`,
+      entram só as conversas com evento daquele canal em qualquer dia; as recebidas sem canal
+      conhecido ficam em `conversasSemCanal`, contadas só sem o filtro.
     parameters:
       - { name: de, in: query, required: true, schema: { type: string, format: date } }
       - { name: ate, in: query, required: true, schema: { type: string, format: date } }
@@ -45,6 +50,43 @@ indicadores:
       "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "422": { $ref: "../componentes.yaml#/components/responses/Erro" }
+
+painel:
+  get:
+    tags: [Command Center]
+    summary: Página HTML mínima de latência, custo e falhas, sem script
+    x-estabilidade: firme
+    x-implementada: true
+    x-papel: admin
+    responses:
+      "200":
+        description: Página em português, nos temas claro e escuro
+        content: { text/html: { schema: { type: string } } }
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
+
+testeAlerta:
+  post:
+    tags: [Command Center]
+    summary: Grava uma falha de teste e agenda o alerta por e-mail
+    x-estabilidade: firme
+    x-implementada: true
+    x-papel: admin
+    description: |
+      Evento global `falhou` grave, com `dados.passo` = `teste_alerta`, fora das contagens de falha
+      dos indicadores e do painel; o alerta enviado aparece na tabela de alertas do painel, e o
+      clique não conta como varredura da rotina. Exige o `token` do formulário do painel. Grava no
+      máximo um teste por minuto; o e-mail sai depois da resposta e respeita o intervalo de uma
+      hora do mesmo alerta.
+    requestBody:
+      required: true
+      content:
+        application/x-www-form-urlencoded:
+          schema: { type: object, required: [token], properties: { token: { type: string } } }
+    responses:
+      "303": { description: Volta para o painel, com ou sem teste novo gravado }
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
 
 fila:
   get:

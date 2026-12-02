@@ -9,7 +9,12 @@ SEM_CUSTO = (
     f"COALESCE(trunc({NUMERO.format('semCusto')}::numeric), 0)"
     f" + (dados ? 'custoUsd' AND {CUSTO} IS NULL)::int"
 )
-PASSOS = text("""
+PASSO_DE_TESTE = "teste_alerta"
+REAL = f"dados->>'passo' IS DISTINCT FROM '{PASSO_DE_TESTE}'"
+DO_CANAL = """AND (CAST(:canal AS text) IS NULL OR EXISTS (
+          SELECT 1 FROM athena.eventos c
+          WHERE c.conversa_id = {0}.conversa_id AND c.dados->>'canal' = :canal))"""
+PASSOS = text(f"""
     SELECT COALESCE(dados->>'passo', tipo) AS passo,
            count(*) AS execucoes,
            count(*) FILTER (WHERE tipo = 'falhou') AS falhas,
@@ -19,18 +24,18 @@ PASSOS = text("""
                FILTER (WHERE tipo <> 'falhou') AS "p95Ms"
     FROM athena.eventos
     WHERE em_utc >= :inicio AND em_utc < :fim AND (duracao_ms IS NOT NULL OR tipo = 'falhou')
+      AND {REAL} {DO_CANAL.format("eventos")}
     GROUP BY 1
     ORDER BY 1
 """)
 TOTAIS = text(f"""
     WITH periodo AS (
         SELECT * FROM athena.eventos
-        WHERE em_utc >= :inicio AND em_utc < :fim
+        WHERE em_utc >= :inicio AND em_utc < :fim AND {REAL}
     ),
     e AS (
         SELECT *, (em_utc AT TIME ZONE 'UTC')::date AS dia FROM periodo
-        WHERE CAST(:canal AS text) IS NULL
-           OR conversa_id IN (SELECT conversa_id FROM periodo WHERE dados->>'canal' = :canal)
+        WHERE TRUE {DO_CANAL.format("periodo")}
     ),
     atendidas AS (
         SELECT r.id, EXTRACT(EPOCH FROM f.em_utc - r.em_utc) AS segundos
@@ -44,6 +49,10 @@ TOTAIS = text(f"""
     )
     SELECT e.dia,
            count(DISTINCT e.conversa_id) FILTER (WHERE e.tipo = 'recebida') AS conversas,
+           count(DISTINCT e.conversa_id) FILTER (WHERE e.tipo = 'recebida'
+               AND NOT EXISTS (SELECT 1 FROM athena.eventos c
+                   WHERE c.conversa_id = e.conversa_id AND c.dados ? 'canal'))
+               AS "conversasSemCanal",
            count(*) FILTER (WHERE e.tipo = 'barrada_flood') AS "barradasFlood",
            count(*) FILTER (WHERE e.tipo = 'devolvida_humano') AS "devolvidasHumano",
            count(*) FILTER (WHERE e.tipo = 'falhou') AS falhas,
@@ -62,6 +71,7 @@ CONVERSAS = text(f"""
     FROM athena.eventos
     WHERE em_utc >= :inicio AND em_utc < :fim AND {CUSTO} IS NOT NULL
       AND conversa_id IS NOT NULL
+      {DO_CANAL.format("eventos")}
     GROUP BY 1
     ORDER BY 2 DESC, 1
     LIMIT :limite
@@ -78,6 +88,7 @@ class PassoMedido(BaseModel):
 
 class Totais(BaseModel):
     conversas: int
+    conversasSemCanal: int
     barradasFlood: int
     devolvidasHumano: int
     falhas: int
@@ -107,8 +118,10 @@ def periodo(inicio: datetime, fim: datetime) -> dict[str, datetime]:
     return {"inicio": inicio, "fim": fim}
 
 
-def medir_passos(engine: Engine, inicio: datetime, fim: datetime) -> list[PassoMedido]:
-    parametros = periodo(inicio, fim)
+def medir_passos(
+    engine: Engine, inicio: datetime, fim: datetime, canal: str | None = None
+) -> list[PassoMedido]:
+    parametros = periodo(inicio, fim) | {"canal": canal}
     with engine.connect() as conexao:
         linhas = conexao.execute(PASSOS, parametros).mappings()
         return [PassoMedido.model_validate(dict(linha)) for linha in linhas]
@@ -127,9 +140,9 @@ def medir_totais(
 
 
 def conversas_mais_caras(
-    engine: Engine, inicio: datetime, fim: datetime, limite: int = 20
+    engine: Engine, inicio: datetime, fim: datetime, canal: str | None = None, limite: int = 20
 ) -> list[CustoConversa]:
-    parametros = periodo(inicio, fim) | {"limite": limite}
+    parametros = periodo(inicio, fim) | {"canal": canal, "limite": limite}
     with engine.connect() as conexao:
         linhas = conexao.execute(CONVERSAS, parametros).mappings()
         return [CustoConversa.model_validate(dict(linha)) for linha in linhas]
