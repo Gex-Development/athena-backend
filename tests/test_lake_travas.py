@@ -143,19 +143,36 @@ def test_consulta_invalida_e_recusada(sql):
         validar(sql)
 
 
+INTERVALOS = [
+    f"SELECT id_conta {F} WHERE dt_dia >= current_date - {{i}}",
+    f"SELECT id_conta {F} WHERE {D} AND {{i}} > {{i}}",
+    f"SELECT current_date - {{i}} AS dia {F} WHERE {D}",
+    f"SELECT id_conta {F} WHERE {D} ORDER BY current_date - {{i}}",
+    f"SELECT id_conta {F} WHERE {D} AND dt_dia IN (SELECT current_date - {{i}} {F} WHERE {D})",
+    f"WITH c AS (SELECT current_date - {{i}} AS dia {F} WHERE {D}) SELECT dia FROM c",
+]
+
+
 @pytest.mark.parametrize(
     "valor",
-    ["'token'", "NULL", "qt_unidades", "'1 * INTERVAL ''7'' DAY) OR ((SELECT 1) = 1'"],
+    [
+        "'token'",
+        "NULL",
+        "qt_unidades",
+        "'1234567890'",
+        "'1 * INTERVAL ''7'' DAY) OR ((SELECT 1) = 1'",
+    ],
 )
 @pytest.mark.parametrize("unidade", ["WEEK", "DAY"])
-@pytest.mark.parametrize("onde", ["dt_dia >= current_date - {i}", D + " AND {i} > {i}"])
-def test_intervalo_so_aceita_numero(valor, unidade, onde):
+@pytest.mark.parametrize("consulta", INTERVALOS)
+def test_intervalo_so_aceita_numero(valor, unidade, consulta):
     intervalo = f"INTERVAL {valor} {unidade}"
-    with pytest.raises(SqlRecusado):
-        validar(f"SELECT id_conta {F} WHERE {onde.format(i=intervalo)}")
+    with pytest.raises(SqlRecusado, match="INTERVAL só com número"):
+        validar(consulta.format(i=intervalo))
 
 
-@pytest.mark.parametrize("valor", ["'7'", "'-7'", "7"])
-def test_intervalo_com_numero_e_aceito(valor):
+@pytest.mark.parametrize("valor", ["'7'", "'-7'", "'+7'", "7", "+7", "'123456789'"])
+@pytest.mark.parametrize("consulta", INTERVALOS)
+def test_intervalo_com_numero_e_aceito(valor, consulta):
     for unidade in ("DAY", "WEEK"):
-        validar(f"SELECT id_conta {F} WHERE dt_dia >= current_date - INTERVAL {valor} {unidade}")
+        validar(consulta.format(i=f"INTERVAL {valor} {unidade}"))

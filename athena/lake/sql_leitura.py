@@ -23,7 +23,8 @@ COLUNA_RECUSADA = (
 )
 FALHAS_DO_QUALIFY = (SqlglotError, AssertionError)
 EMAIL = re.compile(r"[^\s@]@[^\s@]+\.[^\s@]")
-NUMERO = re.compile(r"-?[0-9]{1,9}", re.ASCII)
+NUMERO = re.compile(r"[-+]?[0-9]{1,9}", re.ASCII)
+INTERVALO_RECUSADO = "INTERVAL só com número inteiro de até 9 dígitos, como INTERVAL '7' DAY"
 CONJUNTO = "with_ this expression distinct order limit offset"
 ARGUMENTOS = dict(
     Select="with_ expressions distinct from_ joins where group having windows order limit offset",
@@ -61,7 +62,7 @@ REGRAS = (
     (exp.SetOperation, lambda no: nomes_trocados(no), "UNION trocado: use os mesmos nomes"),
     (exp.Join, lambda no: not (no.args.get("on") or no.args.get("using")), "JOIN sem ON ou USING"),
     (exp.Join, lambda no: {no.side, no.kind} - JUNCOES, "esse tipo de JOIN"),
-    (exp.Interval, lambda no: not numero_de_texto(no.this), "INTERVAL sem número entre aspas"),
+    (exp.Interval, lambda no: not numero_de_texto(no.this), INTERVALO_RECUSADO),
     (exp.Is, lambda no: not isinstance(no.expression, exp.Null), "IS TRUE ou IS FALSE"),
     (exp.Var, lambda no: no.name.upper() not in UNIDADES.split(), "unidade de tempo"),
     ((exp.Literal, exp.Identifier), lambda no: EMAIL.search(no.name), "e-mail (banco_localizar)"),
