@@ -305,9 +305,10 @@ def test_tamanho_contraditorio_e_recusado_na_conexao_real(
         assert codigo_da_falha(web, "http://loja.exemplo.com/") == "inacessivel"
 
 
-def test_tamanho_contraditorio_e_recusado_sem_ler_o_corpo(web):
-    cabecalhos = {"transfer-encoding": "chunked", "content-length": "2"}
-    web.pagina(LOJA, b"segredo", cabecalhos=cabecalhos)
+@pytest.mark.parametrize("status", [200, 302, 404, 500])
+def test_tamanho_contraditorio_e_recusado_sem_ler_o_corpo(web, status):
+    cabecalhos = {"transfer-encoding": "chunked", "content-length": "2", "location": "/outra"}
+    web.pagina(LOJA, b"segredo", status=status, cabecalhos=cabecalhos)
 
     assert (codigo_da_falha(web, LOJA), web.lidos[LOJA]) == ("inacessivel", [])
 
