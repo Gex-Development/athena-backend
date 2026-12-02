@@ -82,7 +82,7 @@ def test_sistema_junta_prompt_padroes_e_personalizacao():
     [
         ("en", "EN-US primeiro, depois PT-BR"),
         ("pt", "PT-BR primeiro, depois EN-US"),
-        ("es", "EN-US primeiro, depois PT-BR"),
+        ("es", "espanhol primeiro, depois PT-BR"),
     ],
 )
 def test_pedido_leva_o_briefing_e_a_ordem_dos_idiomas(idioma, ordem):

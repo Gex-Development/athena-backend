@@ -130,6 +130,7 @@ class Decisao(Modelo):
         "sem_confianca",
         "oferta",
         "pedido",
+        "aviso",
         "nota_recusada",
         "sem_nota",
     ]
