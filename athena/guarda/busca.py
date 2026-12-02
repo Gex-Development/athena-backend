@@ -102,8 +102,6 @@ def conferir_status(status: int) -> None:
 
 
 async def ler_documento(resposta: httpx.Response) -> tuple[Tipo, bytes]:
-    if {"transfer-encoding", "content-length"} <= resposta.headers.keys():
-        raise BuscaFalhou("inacessivel")
     mime = resposta.headers.get("content-type", "").split(";")[0].strip().lower()
     tipo = TIPOS.get(mime)
     if not tipo and mime not in SEM_TIPO:
@@ -130,6 +128,8 @@ async def pedir(url: httpx.URL, resolver: Resolver, transporte: Transporte) -> B
     async with proprio as rede:
         resposta = await rede.handle_async_request(montar_pedido(url, host, ip))
         try:
+            if {"transfer-encoding", "content-length"} <= resposta.headers.keys():
+                raise BuscaFalhou("inacessivel")
             if resposta.status_code in REDIRECIONAM:
                 destino = resposta.headers.get("location", "").partition("#")[0].strip()
                 if not destino:
