@@ -1,6 +1,6 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from functools import partial
 
 import pytest
@@ -9,7 +9,7 @@ from sqlalchemy.exc import OperationalError
 
 from athena.config.painel import gravar_configuracao, ler_configuracao
 from athena.config.settings import Settings
-from athena.eventos import alertas, registro
+from athena.eventos import alertas, custo, registro
 from athena.eventos.registro import TipoEvento, registrar
 from tests import test_eventos
 
@@ -72,6 +72,21 @@ def atrasar(engine, minutos):
 
 def corpos(caixa):
     return [mensagem.get_content() for mensagem in caixa]
+
+
+def fechar(engine, dias=1, hora=time(23, 45), **campos):
+    dia = datetime.now(UTC).date() - timedelta(days=dias)
+    base = {"registradoUsd": 0, "openrouterUsd": 0, "chamadasSemCusto": 0, "bate": True}
+    conferida = custo.Conferencia(
+        **base | campos, conferidoEm=datetime.combine(dia, hora or time(), UTC)
+    )
+    guardadas = custo.Conferencias(dias={dia: conferida} if hora else {})
+    gravar_configuracao(engine, custo.CHAVE_FATURA, guardadas, "rotina")
+
+
+@pytest.fixture(autouse=True)
+def ontem_conferido(engine):
+    fechar(engine)
 
 
 def estragar(engine, chave, **valor):
@@ -249,12 +264,49 @@ def test_alerta_espera_o_correio_voltar_mesmo_depois_de_dias(engine, correio):
     registrar(engine, 77, TipoEvento.RECEBIDA)
     alertas.avisar(engine, configuracao())
     atrasar(engine, 3 * 24 * 60)
+    fechar(engine, 2, openrouterUsd=80.0, bate=False)
     correio.falha = None
     alertas.avisar(engine, configuracao())
     assert "- 1 conversa(s) sem desfecho há mais de 15 min" in corpos(correio)[1]
+    assert "OpenRouter US$ 80.00" in corpos(correio)[1]
+    antes = datetime.now(UTC).date() - timedelta(days=3)
+    assert f"Custo de {antes:%d/%m} conferido nenhuma vez" in corpos(correio)[1]
 
 
-@pytest.mark.parametrize("chave", [alertas.CHAVE_ALERTAS])
+def test_custo_que_nao_bate_avisa_uma_vez_e_so_do_dia_fechado(engine, correio):
+    custo.conferir_fatura(engine, configuracao(), lambda _: 3.0)
+    alertas.avisar(engine, configuracao())
+    assert correio == []
+    fechar(engine, hora=time(23, 50), chamadasSemCusto=2, openrouterUsd=80.0, bate=False)
+    alertas.avisar(engine, configuracao())
+    atrasar(engine, 1440)
+    alertas.avisar(engine, configuracao())
+    corpo = "".join(corpos(correio))
+    assert corpo.count(" diverge: ") == 1
+    assert (
+        "US$ 0.00 (2 chamada(s) sem custo), OpenRouter US$ 80.00, conferido às 23:50 UTC" in corpo
+    )
+
+
+@pytest.mark.parametrize(
+    ("hora", "visto"), [(time(23, 30), None), (time(10), "só até 10:00 UTC"), (None, "nenhuma vez")]
+)
+def test_dia_sem_conferencia_ou_conferido_em_parte_avisa(engine, correio, hora, visto):
+    fechar(engine, hora=hora)
+    alertas.avisar(engine, configuracao())
+    assert len(correio) == (visto is not None)
+    assert visto is None or f"conferido {visto}; veja se a rotina" in corpos(correio)[0]
+
+
+def test_dia_sem_conferencia_avisa_uma_vez_mesmo_com_a_rotina_rodando(engine, correio):
+    fechar(engine, hora=None)
+    for _ in range(23):
+        alertas.avisar(engine, configuracao())
+        atrasar(engine, 61)
+    assert len(correio) == 1
+
+
+@pytest.mark.parametrize("chave", [alertas.CHAVE_ALERTAS, custo.CHAVE_FATURA])
 def test_valor_ilegivel_no_banco_nao_cala_o_alerta_de_falha(engine, correio, caplog, chave):
     estragar(engine, chave)
     falhar(engine, 3)
@@ -262,6 +314,7 @@ def test_valor_ilegivel_no_banco_nao_cala_o_alerta_de_falha(engine, correio, cap
     alertas.avisar(engine, configuracao())
     (corpo,) = corpos(correio)
     assert "Passo redacao: 3 falha(s)" in corpo
+    assert ("(eventos.fatura) estão ilegíveis" in corpo) is ("fatura" in chave)
     assert ("Estado dos alertas ilegível" in caplog.text) is ("alertas" in chave)
 
 
