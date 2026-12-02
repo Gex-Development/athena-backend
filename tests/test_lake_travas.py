@@ -1,15 +1,8 @@
 import pytest
 
-from athena.lake import esquema
+from athena.lake import esquema, travas
 from athena.lake.sql_leitura import SqlRecusado
-from athena.lake.travas import (
-    DATA_INVALIDA,
-    LINHAS_MAXIMO,
-    LINHAS_PADRAO,
-    RECUSA_FINANCEIRA,
-    SEM_DATA,
-    validar,
-)
+from athena.lake.travas import LINHAS_MAXIMO, LINHAS_PADRAO, RECUSA_FINANCEIRA, SEM_DATA, validar
 
 F, D = "FROM fct_transacoes", "dt_dia >= DATE '2026-11-01'"
 A = f"{D} AND id_cliente = 'abc'"
@@ -33,6 +26,9 @@ COM_DATA = [
     f"{D} AND dt_transacao_utc >= from_iso8601_timestamp('2026-11-01T00:00:00')",
     f"{D} AND dt_dia IS DISTINCT FROM current_date", "dt_dia >= current_date - INTERVAL '1' WEEK",
     f"{D} AND dt_dia <= DATE '2026-11-01' + INTERVAL '7' DAY",
+    f"{D} AND dt_transacao_utc >= from_iso8601_timestamp('2026-11-01T00:00:00Z')",
+    f"{D} AND dt_transacao_utc >= from_iso8601_timestamp('2026-11-01T00:00:00-03:00')",
+    f"{D} AND dt_transacao_utc >= TIMESTAMP '2026-11-01 00:00:00 America/Sao_Paulo'",
 ]  # fmt: skip
 SEM_FILTRO = [
     "1 = 1", "dt_dia <= DATE '2026-11-01'", "DATE '2026-11-01' > dt_dia", f"{D} OR fl_teste = 0",
@@ -124,7 +120,7 @@ def test_a_data_so_e_comparada_com_data(sql, filtro, coluna):
     onde = f"{F} t WHERE {D} AND ({filtro.format(d=coluna)})"
     with pytest.raises(SqlRecusado) as recusa:
         validar(sql.format(f=onde))
-    assert str(recusa.value) == DATA_INVALIDA
+    assert str(recusa.value) == travas.DATA_INVALIDA
 
 
 @pytest.mark.parametrize("sql", EMPRESA)
@@ -187,7 +183,7 @@ def test_teto_de_linhas_vale_para_o_union():
 
 @pytest.mark.parametrize(("corte", "defeito"), [
     *((f"LIMIT {n}", "Use LIMIT") for n in ("0", "-1", "00", "1 + 1", "'5'", "NULL", "1.5")),
-    *((f"OFFSET {n} LIMIT 5", "Use OFFSET") for n in ("-1", "1 + 1", "'1'")),
+    *((f"OFFSET {n} LIMIT 5", "Use OFFSET") for n in ("0", "-1", "1 + 1", "'1'")),
 ])  # fmt: skip
 def test_corte_invalido_e_recusado_em_toda_a_consulta(corte, defeito):
     consulta = f"SELECT id_conta AS x {F} WHERE {A} {corte}"
@@ -200,15 +196,12 @@ def test_corte_invalido_e_recusado_em_toda_a_consulta(corte, defeito):
             validar(sql)
 
 
-def test_data_calculada_na_consulta_pode_ser_comparada():
-    validar(f"WITH c AS (SELECT max(dt_dia) AS u {F} WHERE {A}) SELECT t.id_conta {F} t JOIN c "
-            f"ON t.dt_dia = c.u WHERE t.{A.replace('AND ', 'AND t.')}")  # fmt: skip
-
-
 @pytest.mark.parametrize(("sql", "interno"), [
-    (f"SELECT id_conta {F} WHERE {A} LIMIT 5 OFFSET 0", False),
+    (f"SELECT id_conta {F} WHERE {A} LIMIT 5 OFFSET 1", False),
     (f"SELECT q.x FROM (SELECT id_conta AS x {F} WHERE {A} LIMIT 5) q", True),
     (f"SELECT id_conta {F} WHERE {D} LIMIT (5)", False),
+    (f"WITH c AS (SELECT max(dt_dia) AS u {F} WHERE {A}) SELECT t.id_conta {F} t JOIN c "
+     f"ON t.dt_dia = c.u WHERE t.{A.replace('AND ', 'AND t.')}", False),
 ])  # fmt: skip
 def test_corte_de_dentro_e_marcado(sql, interno):
     assert validar(sql).corte_interno is interno

@@ -15,8 +15,8 @@ MIN_CODIGO = 3
 MAX_DIGITOS = 18
 INTEIRO = re.compile(r"-?[0-9]+")
 CORTES = {
-    exp.Limit: "Use LIMIT com número inteiro de pelo menos 1, sem sinal nem conta.",
-    exp.Offset: "Use OFFSET com número inteiro, sem sinal nem conta.",
+    corte: f"Use {corte.key.upper()} com número inteiro de pelo menos 1, sem sinal nem conta."
+    for corte in (exp.Limit, exp.Offset)
 }
 DATA = frozenset({esquema.COLUNA_DE_DATA})
 FILTRO = (
@@ -44,7 +44,9 @@ DE_TEXTO = (exp.Cast, exp.Date, exp.FromISO8601Date, exp.FromISO8601Timestamp)
 QUE_MANTEM = (*DE_TEXTO, exp.AtTimeZone, exp.TimestampTrunc, exp.DateTrunc, exp.LastDay)
 FUSOS = ("at_timezone", "with_timezone")
 DIA = r"\d{4}-\d{2}-\d{2}"
-MOMENTO = re.compile(rf"{DIA}(?:[T ]\d{{2}}:\d{{2}}(?::\d{{2}}(?:\.\d{{1,6}})?)?)?", re.ASCII)
+HORA = r"[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?"
+FUSO = r"(?:Z| ?[+-]\d{2}:\d{2}| [A-Za-z][\w/+-]*)"
+MOMENTO = re.compile(rf"({DIA}({HORA})?)(?(2){FUSO}?)", re.ASCII)
 DA_EMPRESA = (exp.AggFunc, exp.Group, exp.Having, exp.Window, exp.Offset)
 RECUSA_FINANCEIRA = (
     "Consulta agregada sem cliente ou pedido: soma, contagem, média, agrupamento, janela e "
@@ -64,6 +66,7 @@ class Consulta:
     colunas: list[str]
     limite: int
     corte_interno: bool = False
+    agregada: bool = False
 
 
 def validar(sql: Any, limite: Any = None) -> Consulta:
@@ -82,12 +85,16 @@ def validar(sql: Any, limite: Any = None) -> Consulta:
     if len(set(nomes)) < len(nomes):
         raise SqlRecusado("Há colunas com o mesmo nome no SELECT: dê apelidos diferentes.")
     for tipo, defeito in CORTES.items():
-        if not all(corte_valido(no) for no in arvore.find_all(tipo)):
+        if not all(map(corte_valido, arvore.find_all(tipo))):
             raise SqlRecusado(defeito)
+    for corte in arvore.find_all(*CORTES):
+        if inteiro(corte.expression.unnest().name) > 10**MAX_DIGITOS:
+            corte.set("expression", exp.Literal.number(10**MAX_DIGITOS))
     linhas = min(linhas_pedidas(limite), limite_do_sql(arvore))
     interno = any(corte.parent is not arvore for corte in arvore.find_all(*CORTES))
     enviado = arvore.limit(linhas + 1).sql(dialect=DIALETO, comments=False)
-    return Consulta(enviado, nomes, linhas, interno)
+    agregada = any(coluna.find(exp.AggFunc) for coluna in arvore.selects)
+    return Consulta(enviado, nomes, linhas, interno, agregada)
 
 
 def linhas_pedidas(limite: Any) -> int:
@@ -109,10 +116,7 @@ def corte_valido(no: exp.Limit | exp.Offset) -> bool:
     valor = no.expression.unnest()
     if not isinstance(valor, exp.Literal) or valor.is_string or not INTEIRO.fullmatch(valor.name):
         return False
-    numero = inteiro(valor.name)
-    if numero > 10**MAX_DIGITOS:
-        no.set("expression", exp.Literal.number(10**MAX_DIGITOS))
-    return numero >= (1 if isinstance(no, exp.Limit) else 0)
+    return inteiro(valor.name) >= 1
 
 
 def limite_do_sql(arvore: exp.Query) -> int:
@@ -209,10 +213,11 @@ def tem_unidade(no: exp.Expression) -> bool:
 
 
 def data_valida(texto: str, so_dia: bool) -> bool:
-    if not MOMENTO.fullmatch(texto) or (so_dia and len(texto) > 10):
+    momento = MOMENTO.fullmatch(texto)
+    if not momento or (so_dia and len(texto) > 10):
         return False
     try:
-        datetime.fromisoformat(texto)
+        datetime.fromisoformat(momento[1])
     except ValueError:
         return False
     return True

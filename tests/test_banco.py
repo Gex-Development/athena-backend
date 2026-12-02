@@ -76,10 +76,12 @@ def test_consulta_sem_achado():
     assert (saida["truncated"], saida["nota"]) == (False, VAZIO)
 
 
+@pytest.mark.parametrize(("colunas", "nota"), [("count(*) a, sum(1) b", VAZIO), ("*", None)])
 @pytest.mark.parametrize("lida", ["0", None])
-def test_contagem_zerada_tambem_leva_a_nota(lida):
-    saida = usar("banco_consultar", com_linhas((lida, lida)), sql=SQL)
-    assert (saida["rowCount"], saida["nota"]) == (1, VAZIO)
+def test_so_a_contagem_zerada_leva_a_nota(colunas, nota, lida):
+    sql = f"{SQL.replace('id_transacao, nm_produto', colunas)} AND id_cliente = 'abc'"
+    saida = usar("banco_consultar", com_linhas((lida, lida)), sql=sql)
+    assert (saida["rowCount"], saida.get("nota")) == (1, nota)
 
 
 def test_limit_de_dentro_sai_com_aviso():
@@ -89,18 +91,16 @@ def test_limit_de_dentro_sai_com_aviso():
 
 
 def test_teto_de_linhas_sai_com_aviso():
-    saida = usar("banco_consultar", com_linhas(*[("1", "x")] * 3), sql=SQL, limite=2)
+    saida = usar("banco_consultar", com_linhas(*[("0", None)] * 3), sql=SQL, limite=2)
 
     assert (saida["rowCount"], saida["truncated"]) == (2, True)
-    assert "o limite de 2:" in saida["nota"]
+    assert "o limite de 2:" in saida["nota"] and VAZIO not in saida["nota"]
 
 
 @pytest.mark.parametrize(("linhas", "cortou"), [(2, False), (3, True)])
 def test_limit_do_sql_que_corta_sai_com_aviso(linhas, cortou):
     falso = com_linhas(*[("1", "x")] * linhas)
-
     saida = usar("banco_consultar", falso, sql=f"{SQL} LIMIT 2")
-
     assert falso.pedidos[0]["QueryString"].endswith("LIMIT 3")
     assert (saida["limite"], saida["rowCount"], saida["truncated"]) == (2, 2, cortou)
     assert ("o limite de 2:" in saida.get("nota", "")) == cortou
