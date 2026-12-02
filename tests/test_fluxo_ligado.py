@@ -100,7 +100,7 @@ def banco(engine, monkeypatch):
     monkeypatch.setattr("athena.fila.ESPERAS", (0, 0, 0))
     with engine.begin() as conexao:
         conexao.execute(text("TRUNCATE athena.chatwoot_notas, athena.chatwoot_gravacoes"))
-        conexao.execute(text("TRUNCATE athena.cortes"))
+        conexao.execute(text("TRUNCATE athena.cortes, athena.leituras_do_sensor"))
     gravar_configuracao(engine, CHAVE, ConfiguracaoRedator(**CONFIGURACAO), "teste")
     yield engine
     with engine.begin() as conexao:
