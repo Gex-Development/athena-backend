@@ -7,10 +7,10 @@ from email.message import EmailMessage
 from pydantic import AwareDatetime, BaseModel
 from sqlalchemy import Connection, Engine, text
 
-from athena.config.painel import gravar_configuracao, ler_configuracao
+from athena.config.painel import ConfiguracaoInvalida, gravar_configuracao, ler_configuracao
 from athena.config.settings import Settings
 from athena.correio import entregar
-from athena.eventos.custo import TRAVAR
+from athena.eventos.custo import LIMITAR, PRAZO_DA_TRAVA, TRAVAR
 
 logger = logging.getLogger("athena.alertas")
 
@@ -45,11 +45,25 @@ FALHAS = text(r"""
     FROM rajadas WHERE nova AND (grave OR rajada) GROUP BY passo, grave ORDER BY passo, grave
 """)
 
+PARADAS = text("""
+    SELECT r.conversa_id, max(r.id) AS id, min(r.em_utc) AS desde FROM athena.eventos r
+    WHERE r.tipo = 'recebida' AND r.em_utc >= :desde AND r.em_utc < :ate
+      AND NOT EXISTS (
+          SELECT 1 FROM athena.eventos f
+          WHERE f.conversa_id = r.conversa_id AND f.id > r.id
+            AND COALESCE(f.dados->'fila' = r.dados->'fila', TRUE)
+            AND (f.tipo IN ('barrada_flood', 'sugerida', 'enviada', 'devolvida_humano')
+                 OR f.tipo = 'passo' AND f.dados->>'passo' = 'decisao'))
+    GROUP BY 1 ORDER BY desde DESC
+""")
+
 
 @dataclass(frozen=True)
 class Problema:
     chave: str
     descricao: str
+    intervalo: timedelta = INTERVALO_MINIMO
+    cobre: tuple[str, ...] = ()
 
 
 class EstadoAlertas(BaseModel):
@@ -60,7 +74,12 @@ class EstadoAlertas(BaseModel):
 
 
 def ler_estado(banco: Engine | Connection, agora: datetime) -> EstadoAlertas:
-    return ler_configuracao(banco, CHAVE_ALERTAS, EstadoAlertas) or EstadoAlertas(varridoAte=agora)
+    try:
+        guardado = ler_configuracao(banco, CHAVE_ALERTAS, EstadoAlertas)
+    except ConfiguracaoInvalida:
+        logger.error("Estado dos alertas ilegível: recomeçando do zero")
+        guardado = None
+    return guardado or EstadoAlertas(varridoAte=agora)
 
 
 def exemplos(conversas: list[int] | None) -> str:
@@ -85,6 +104,20 @@ def achar_falhas(conexao: Connection, varrido: datetime, avisos: dict) -> list[P
     ]
 
 
+def achar_paradas(
+    conexao: Connection, desde: datetime, agora: datetime, avisos: dict
+) -> list[Problema]:
+    parametros = {"desde": min(desde, agora - timedelta(days=1)), "ate": agora - JANELA}
+    todas = {f"parada:{x.conversa_id}:{x.id}": x for x in conexao.execute(PARADAS, parametros)}
+    novas = {chave: x for chave, x in todas.items() if chave not in avisos}
+    if not novas:
+        return []
+    texto = f"{len(novas)} conversa(s) sem desfecho há mais de 15 min, a mais antiga desde "
+    texto += f"{min(x.desde for x in novas.values()).astimezone(UTC):%d/%m %H:%M} UTC. "
+    texto += f"Conversas: {exemplos([x.conversa_id for x in novas.values()])}."
+    return [Problema("paradas", texto, cobre=tuple(novas))]
+
+
 def montar(settings: Settings, problemas: list[Problema]) -> EmailMessage:
     mensagem = EmailMessage()
     mensagem["Subject"] = f"Athena: {len(problemas)} alerta(s)"
@@ -98,22 +131,32 @@ def comunicar(settings: Settings, problemas: list[Problema]) -> str | None:
     logger.warning("Alertas: %s", ", ".join(p.chave for p in problemas))
     if not (settings.emails_admin and settings.smtp_usuario):
         return "SemDestinatario"
-    falha = entregar(settings, montar(settings, problemas))
+    try:
+        falha = entregar(settings, montar(settings, problemas))
+    except Exception as erro:
+        falha = type(erro).__name__
     if falha:
         logger.error("Alerta não enviado (%s)", falha)
     return falha
 
 
-def reservar(engine: Engine) -> tuple[datetime, list[Problema]]:
+def reservar(engine: Engine, settings: Settings) -> tuple[datetime, list[Problema]]:
     with engine.begin() as conexao:
+        conexao.execute(LIMITAR, {"prazo": PRAZO_DA_TRAVA})
         conexao.execute(TRAVAR, {"trava": CHAVE_ALERTAS})
         agora = datetime.now(UTC)
         estado = ler_estado(conexao, agora)
         if estado.enviandoDesde and abs(agora - estado.enviandoDesde) < RESERVA:
             return agora, []
-        estado.enviados = avisos = {c: e for c, e in estado.enviados.items() if agora - e < MEMORIA}
-        achados = achar_falhas(conexao, estado.varridoAte, avisos)
-        problemas = [p for p in achados if agora - avisos.get(p.chave, NUNCA) >= INTERVALO_MINIMO]
+        mais_antigo = agora - timedelta(days=settings.eventos_retencao_dias)
+        estado.varridoAte = min(max(estado.varridoAte, mais_antigo), agora)
+        avisos = {c: em for c, em in estado.enviados.items() if -RESERVA < agora - em < MEMORIA}
+        estado.enviados, inicio = avisos, estado.varridoAte - JANELA
+        achados = [
+            *achar_falhas(conexao, estado.varridoAte, avisos),
+            *achar_paradas(conexao, inicio, agora, avisos),
+        ]
+        problemas = [p for p in achados if agora - avisos.get(p.chave, NUNCA) >= p.intervalo]
         estado.enviandoDesde = agora if problemas else None
         estado.varridoAte = estado.varridoAte if problemas else agora
         gravar_configuracao(conexao, CHAVE_ALERTAS, estado, "rotina")
@@ -122,6 +165,7 @@ def reservar(engine: Engine) -> tuple[datetime, list[Problema]]:
 
 def concluir(engine: Engine, agora: datetime, problemas: list[Problema], falha: str | None) -> None:
     with engine.begin() as conexao:
+        conexao.execute(LIMITAR, {"prazo": PRAZO_DA_TRAVA})
         conexao.execute(TRAVAR, {"trava": CHAVE_ALERTAS})
         estado = ler_estado(conexao, agora)
         if estado.enviandoDesde != agora:
@@ -129,11 +173,11 @@ def concluir(engine: Engine, agora: datetime, problemas: list[Problema], falha: 
         estado.enviandoDesde, estado.erroDeEnvio = None, falha
         if not falha:
             estado.varridoAte = agora
-            estado.enviados |= {p.chave: agora for p in problemas}
+            estado.enviados |= {c: agora for p in problemas for c in (p.chave, *p.cobre)}
         gravar_configuracao(conexao, CHAVE_ALERTAS, estado, "rotina")
 
 
 def avisar(engine: Engine, settings: Settings) -> None:
-    agora, problemas = reservar(engine)
+    agora, problemas = reservar(engine, settings)
     if problemas:
         concluir(engine, agora, problemas, comunicar(settings, problemas))

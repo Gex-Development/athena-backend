@@ -1,12 +1,15 @@
-from datetime import timedelta
+import json
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from functools import partial
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
 
 from athena.config.painel import gravar_configuracao, ler_configuracao
 from athena.config.settings import Settings
-from athena.eventos import alertas
+from athena.eventos import alertas, registro
 from athena.eventos.registro import TipoEvento, registrar
 from tests import test_eventos
 
@@ -15,6 +18,7 @@ DEPOIS = text(
     "UPDATE athena.eventos SET em_utc = (SELECT min(em_utc) FROM athena.eventos) + :t "
     "WHERE id > (SELECT min(id) FROM athena.eventos)"
 )
+TEXTO = "quero o dinheiro de volta"
 
 
 def configuracao(**campos) -> Settings:
@@ -68,6 +72,13 @@ def atrasar(engine, minutos):
 
 def corpos(caixa):
     return [mensagem.get_content() for mensagem in caixa]
+
+
+def estragar(engine, chave, **valor):
+    sql = "INSERT INTO athena.configuracao (chave, valor) VALUES (:c, CAST(:v AS jsonb)) "
+    sql += "ON CONFLICT (chave) DO UPDATE SET valor = EXCLUDED.valor"
+    with engine.begin() as conexao:
+        conexao.execute(text(sql), {"c": chave, "v": json.dumps(valor or {"dias": 1})})
 
 
 def test_tres_falhas_seguidas_ou_uma_grave_avisam_e_falha_velha_nao(engine, correio):
@@ -154,8 +165,152 @@ def test_alerta_usa_uma_conexao_so_e_outra_replica_nao_avisa_junto(engine, monke
 @pytest.mark.parametrize(("minutos", "envia"), [(3 + 59 / 60, 0), (4, 1)])
 def test_envio_interrompido_sai_de_novo_depois_da_reserva(engine, correio, minutos, envia):
     falhar(engine, 3)
-    agora, problemas = alertas.reservar(engine)
+    agora, problemas = alertas.reservar(engine, configuracao())
     atrasar(engine, minutos)
     alertas.avisar(engine, configuracao())
     alertas.concluir(engine, agora, problemas, "OSError")
     assert (len(correio), estado(engine).erroDeEnvio) == (envia, None)
+
+
+@pytest.mark.parametrize("etapa", [alertas.reservar, alertas.concluir])
+def test_trava_dos_alertas_presa_alem_do_prazo_desiste_sem_gravar(engine, monkeypatch, etapa):
+    monkeypatch.setattr(alertas, "PRAZO_DA_TRAVA", "1s")
+    falhar(engine, 3)
+    agora, problemas = alertas.reservar(engine, configuracao())
+    argumentos = (configuracao(),) if etapa is alertas.reservar else (agora, problemas, None)
+    with ThreadPoolExecutor() as fios, engine.begin() as dona:
+        dona.execute(alertas.TRAVAR, {"trava": alertas.CHAVE_ALERTAS})
+        with pytest.raises(OperationalError, match="lock timeout"):
+            fios.submit(etapa, engine, *argumentos).result(5)
+    assert estado(engine).enviandoDesde == agora
+
+
+def test_comum_nao_cala_a_grave_do_mesmo_passo_mesmo_com_a_rotina_fora(engine, correio):
+    falhar(engine, 3)
+    alertas.avisar(engine, configuracao())
+    falhar(engine, erro="ErroSemSaldo", grave=True)
+    atrasar(engine, 30)
+    alertas.avisar(engine, configuracao())
+    assert "Passo redacao: 1 falha(s) grave(s)" in corpos(correio)[1]
+
+
+@pytest.mark.parametrize(
+    ("desfecho", "dados", "avisa"),
+    [
+        (None, {}, True),
+        (TipoEvento.FALHOU, {"passo": "pedido"}, True),
+        (TipoEvento.PASSO, {"passo": "pedido"}, True),
+        (TipoEvento.PASSO, {"passo": "decisao"}, False),
+        (TipoEvento.SUGERIDA, {}, False),
+        (TipoEvento.SUGERIDA, {"fila": 2}, False),
+        (TipoEvento.SUGERIDA, {"fila": 1}, True),
+        (TipoEvento.ENVIADA, {}, False),
+        (TipoEvento.BARRADA_FLOOD, {}, False),
+        (TipoEvento.DEVOLVIDA_HUMANO, {}, False),
+    ],
+)
+def test_mensagem_sem_desfecho_avisa_mesmo_sem_falha(engine, correio, desfecho, dados, avisa):
+    registrar(engine, 77, TipoEvento.SUGERIDA)
+    registrar(engine, 77, TipoEvento.RECEBIDA, dados={"fila": 2})
+    atrasar(engine, 16)
+    registrar(engine, 99, TipoEvento.RECEBIDA)
+    if desfecho:
+        registrar(engine, 77, desfecho, dados=dados)
+    alertas.avisar(engine, configuracao())
+    assert any("sem desfecho" in c and "Conversas: 77." in c for c in corpos(correio)) is avisa
+
+
+def test_paradas_saem_juntas_e_no_maximo_uma_vez_por_hora(engine, correio):
+    enviados = []
+    for conversa in range(100, 124):
+        registrar(engine, conversa, TipoEvento.RECEBIDA)
+        alertas.avisar(engine, configuracao())
+        enviados.append(len(correio))
+        atrasar(engine, 5)
+    atrasar(engine, 25)
+    alertas.avisar(engine, configuracao())
+    assert (enviados[2:4], len(correio)) == ([0, 1], 3)
+    assert [c.split(" conversa(s) ")[0] for c in corpos(correio)] == ["- 1", "- 12", "- 11"]
+
+
+def test_grave_avisada_nao_volta_quando_a_chave_dela_vence(engine, correio):
+    registrar(engine, 77, TipoEvento.RECEBIDA)
+    atrasar(engine, 11)
+    falhar(engine, erro="ErroZDR", grave=True)
+    for minutos in [5] + [60] * 47 + [57, 0]:
+        alertas.avisar(engine, configuracao())
+        atrasar(engine, minutos)
+    assert ["ErroZDR" in corpo for corpo in corpos(correio)] == [True, False]
+
+
+def test_alerta_espera_o_correio_voltar_mesmo_depois_de_dias(engine, correio):
+    correio.falha = "OSError"
+    falhar(engine, 3)
+    registrar(engine, 77, TipoEvento.RECEBIDA)
+    alertas.avisar(engine, configuracao())
+    atrasar(engine, 3 * 24 * 60)
+    correio.falha = None
+    alertas.avisar(engine, configuracao())
+    assert "- 1 conversa(s) sem desfecho há mais de 15 min" in corpos(correio)[1]
+
+
+@pytest.mark.parametrize("chave", [alertas.CHAVE_ALERTAS])
+def test_valor_ilegivel_no_banco_nao_cala_o_alerta_de_falha(engine, correio, caplog, chave):
+    estragar(engine, chave)
+    falhar(engine, 3)
+    alertas.avisar(engine, configuracao())
+    alertas.avisar(engine, configuracao())
+    (corpo,) = corpos(correio)
+    assert "Passo redacao: 3 falha(s)" in corpo
+    assert ("Estado dos alertas ilegível" in caplog.text) is ("alertas" in chave)
+
+
+def test_relogio_que_volta_nao_pula_falha_nem_com_o_correio_fora(engine, correio):
+    futuro = datetime.now(UTC) + timedelta(hours=2)
+    guardado = alertas.EstadoAlertas(varridoAte=futuro, enviados={"falha:redacao": futuro})
+    gravar_configuracao(engine, alertas.CHAVE_ALERTAS, guardado, "rotina")
+    correio.falha = "OSError"
+    falhar(engine, 3)
+    alertas.avisar(engine, configuracao())
+    assert estado(engine).varridoAte <= datetime.now(UTC)
+    atrasar(engine, 20)
+    alertas.avisar(engine, configuracao())
+    assert ["3 falha(s)" in corpo for corpo in corpos(correio)] == [True, True]
+
+
+@pytest.mark.parametrize("hora", ["0001-01-01T00:00:00Z", "0001-01-01T00:00:00+14:00"])
+def test_hora_absurda_guardada_nao_derruba_o_alerta(engine, correio, hora):
+    estragar(engine, alertas.CHAVE_ALERTAS, varridoAte=hora)
+    falhar(engine, 3)
+    alertas.avisar(engine, configuracao())
+    assert len(correio) == 1
+
+
+def test_hora_do_email_sai_em_utc_mesmo_com_o_banco_em_outro_fuso(engine, correio):
+    fuso = create_engine(engine.url, connect_args={"options": "-c timezone=America/Sao_Paulo"})
+    falhar(engine, 3)
+    alertas.avisar(fuso, configuracao())
+    fuso.dispose()
+    assert f"desde {datetime.now(UTC):%d/%m %H}:" in corpos(correio)[0]
+
+
+def test_erro_inesperado_no_envio_fica_guardado_sem_o_valor(engine, monkeypatch, caplog):
+    senha = "señal"
+
+    def entregar(*_):
+        senha.encode("ascii")
+
+    monkeypatch.setattr(alertas, "entregar", entregar)
+    falhar(engine, 3)
+    alertas.avisar(engine, configuracao())
+    assert (estado(engine).erroDeEnvio, estado(engine).enviados) == ("UnicodeEncodeError", {})
+    assert "Alerta não enviado (UnicodeEncodeError)" in caplog.text
+    assert senha not in caplog.text
+
+
+def test_email_nao_leva_texto_mesmo_com_evento_sujo(engine, correio, monkeypatch):
+    monkeypatch.setattr(registro, "preparar", json.dumps)
+    falhar(engine, 3, passo=TEXTO, erro=TEXTO)
+    alertas.avisar(engine, configuracao())
+    assert TEXTO not in corpos(correio)[0] + str(estado(engine))
+    assert "Passo desconhecido" in corpos(correio)[0]
