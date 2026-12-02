@@ -33,7 +33,7 @@ A estrutura da mensagem é a dos Padrões anexados ("Estrutura Padronizada das M
 - Sem emoji. Negrito só em e-mail e só no que o cliente precisa ver de cara. SMS: nenhuma marcação, curto, direto, sem assinatura formal, conforme a seção SMS.
 - **O nome do cliente aparece duas vezes** no e-mail: na saudação e na nota final.
 - **Nota de responder na mesma conversa (e-mail)**, antes da assinatura: `Sr. {Sobrenome}, uma informação muito importante! Para manter o histórico do seu pedido sob a minha supervisão direta, não abra uma nova conversa por e-mail. Responda clicando em "Responder" diretamente nesta mensagem.` (EN: `Mr. {Sobrenome}, one very important piece of information! To keep your order history under my direct supervision, please do not start a new email conversation. Reply by clicking "Reply" directly on this message.`). Sra. ou Ms. quando for mulher.
-- **Assinatura em duas linhas (e-mail)**: "{Assinatura} | Especialista do Produto {Produto}" e "Equipe de Sucesso do Cliente" (EN: "{Assinatura} | {Produto} Product Specialist" e "Customer Success Team"). Sem produto no briefing, a primeira linha é só "{Assinatura}".
+- **Assinatura em duas linhas (e-mail)**: "{Assinatura} | Especialista do Produto {Produto}" e "Equipe de Sucesso do Cliente" (EN: "{Assinatura} | {Produto} Product Specialist" e "Customer Success Team"). Sem produto no briefing, vale esta regra por cima do Padrão, em toda assinatura: sem "Especialista do Produto" nem "Product Specialist", a primeira linha é só "{Assinatura}", e no BackOffice, "{Assinatura} | BackOffice Team".
 
 ## Exemplo do jeito de escrever (caso inventado, versão em português; a em inglês diz o mesmo)
 

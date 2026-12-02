@@ -1,3 +1,4 @@
+import re
 from collections.abc import Sequence
 
 from athena.ferramentas.contratos import Canal, EntradaChecagem
@@ -19,6 +20,11 @@ NUMERO = (
     "briefing; não invente prazo, quantidade ou valor."
 )
 IDENTIFICADOR = "Identificadores que não estão no briefing: {}. Use só os do briefing."
+ESPECIALISTA = re.compile(r"especialista do produto|product specialist", re.I)
+SEM_PRODUTO = (
+    'Sem produto no briefing, a assinatura não cita "Especialista do Produto" nem "Product '
+    'Specialist": a primeira linha é só o nome de quem assina.'
+)
 
 
 def conferir_fatos(texto: str, briefing: Briefing, padroes: str) -> list[Problema]:
@@ -44,6 +50,8 @@ def conferir_rascunho(blocos: Sequence[str], briefing: Briefing, padroes: str) -
     if len(blocos) != 2:
         return problemas
     problemas += conferir_fatos("\n\n".join(blocos), briefing, padroes)
+    if briefing.produto is None and any(map(ESPECIALISTA.search, blocos)):
+        problemas.append(Problema("formato", SEM_PRODUTO))
     valores = valores_do_caso(briefing, padroes)
     canais, idiomas = (briefing.canal, Canal.EMAIL), ORDEM[idioma_do_cliente]
     for bloco, canal, idioma in zip(blocos, canais, idiomas, strict=True):

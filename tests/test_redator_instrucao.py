@@ -34,7 +34,8 @@ def test_prompt_so_tem_identificador_inventado():
         "Equipe de Sucesso do Cliente",
         "Exatamente **dois blocos**",
         "quem assina que não vieram não são falta",
-        'Sem produto no briefing, a primeira linha é só "{Assinatura}"',
+        "Sem produto no briefing, vale esta regra por cima do Padrão, em toda assinatura",
+        'a primeira linha é só "{Assinatura}", e no BackOffice, "{Assinatura} | BackOffice Team"',
     ],
 )
 def test_prompt_mantem_as_regras_do_dono(regra):
