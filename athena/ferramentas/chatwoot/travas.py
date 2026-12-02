@@ -116,6 +116,6 @@ def conferir_nota(texto: str, do_caso: Sequence[str] = ()) -> None:
     proibida = any(marca in comum.lower() for marca in FORA_DA_NOTA)
     if not comum.strip() or proibida or FORA_DO_BANCO.search(comum):
         raise TravaChatwoot("nota_invalida")
-    for codigo in do_caso:
-        comum = comum.replace(codigo, " ") if len(codigo) >= MIN_CODIGO else comum
+    for codigo in (c for c in do_caso if len(c) >= MIN_CODIGO):
+        comum = re.sub(rf"(?<![^\W_]){re.escape(codigo)}(?![^\W_])", " ", comum)
     _conferir_dado_pessoal(comum)

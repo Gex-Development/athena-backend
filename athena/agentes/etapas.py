@@ -137,6 +137,8 @@ class Etapas:
 
     async def redacao(self, contexto: Contexto, medicao: Medicao) -> Rascunho:
         classificacao = ler_classificacao(contexto)
+        if regras.so_humano(classificacao):
+            return Rascunho(sem_texto="so_humano")
         pedido = PedidoDeTexto(
             entrada=contexto.entrada,
             classificacao=classificacao,

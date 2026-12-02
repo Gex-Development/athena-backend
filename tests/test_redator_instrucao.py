@@ -35,6 +35,9 @@ def test_prompt_so_tem_identificador_inventado():
         "Exatamente **dois blocos**",
         "Responda a cada pedido concreto que ele fez",
         'nunca "Mr./Ms." juntos',
+        "na saudação depois do primeiro contato e na nota de responder",
+        "Sem sobrenome no briefing, use o nome no lugar dele",
+        "Sem tratamento claro, só o nome: `{Nome}, uma informação muito importante!`",
         "quem assina que não vieram não são falta",
         "Sem produto no briefing, vale esta regra por cima do Padrão, em toda assinatura",
         'a primeira linha é só "{Assinatura}", e no BackOffice, "{Assinatura} | BackOffice Team"',
@@ -79,7 +82,7 @@ def test_sistema_junta_prompt_padroes_e_personalizacao():
     [
         ("en", "EN-US primeiro, depois PT-BR"),
         ("pt", "PT-BR primeiro, depois EN-US"),
-        ("es", "espanhol primeiro, depois PT-BR"),
+        ("es", "EN-US primeiro, depois PT-BR"),
     ],
 )
 def test_pedido_leva_o_briefing_e_a_ordem_dos_idiomas(idioma, ordem):

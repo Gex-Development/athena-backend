@@ -25,7 +25,6 @@ from athena.redator.configuracao import RedatorIndisponivel, ler_configuracao_do
 from athena.redator.fatos import cortar
 from athena.redator.identificadores import sem_identificadores
 from athena.redator.oferta import valores_do_caso
-from athena.redator.pedidos import NAO_PROCURADO
 from athena.redator.redator import Escrever, Redacao, escrever_com, redigir
 from athena.sensor import estado
 from athena.sensor.catalogo import Catalogo
@@ -38,9 +37,16 @@ APRESENTACAO = re.compile(
     r"\b(?i:my name is|meu nome [ée]|me chamo|mi nombre es|me llamo)[ \t:,]+"
     rf"({PRIMEIRO_NOME})(?![\w'’-])"
 )
-NAO_E_NOME = frozenset({"Not", "The", "This", "That", "And", "Is", "Mr", "Mrs", "Ms", "Miss"})
+NAO_E_NOME = frozenset(
+    {"Not", "The", "This", "That", "And", "Is", "Mr", "Mrs", "Ms", "Miss", "Dr", "On", "In", "At"}
+    | {"Under", "Please", "Hi", "Hello", "Thanks", "Spelled", "Em", "No", "Na", "Por", "Obrigado"}
+    | {"Olá", "Hola", "Gracias"}
+)
 MAX_DO_CLIENTE = 12_000
-MAX_POR_MENSAGEM = 4_000
+COMECO_DA_MENSAGEM = 3_000
+FIM_DA_MENSAGEM = 1_000
+TRECHO_CORTADO = "[… trecho cortado …]"
+ANTIGAS_CORTADAS = "[… mensagens antigas cortadas …]"
 PRAZO_DA_FICHA = 13.0
 NOME = re.compile(r"[^\W\d_]{2,}")
 NAO = re.compile(r"\bno\b", re.I)
@@ -62,6 +68,7 @@ SEM_IDIOMA = "o idioma da mensagem, que não ficou claro"
 SEM_NOME = "o nome do cliente"
 SEM_FALA = "a mensagem do cliente veio sem texto"
 SEM_RESPOSTA = "o modelo do redator não respondeu"
+NAO_PROCURADO = "Que o pedido foi procurado, encontrado ou não encontrado."
 
 
 def idioma_de(texto: str) -> Literal["en", "pt", "es"] | None:
@@ -85,12 +92,22 @@ def nome_escrito(escrito: str) -> str | None:
     return nome_de(achados[-1]) if achados else None
 
 
+def encurtar(texto: str) -> str:
+    if len(texto) <= COMECO_DA_MENSAGEM + FIM_DA_MENSAGEM:
+        return texto
+    comeco = texto[: COMECO_DA_MENSAGEM + 1].rsplit(maxsplit=1)[0][:COMECO_DA_MENSAGEM]
+    fim = texto[-FIM_DA_MENSAGEM - 1 :].split(maxsplit=1)[-1][-FIM_DA_MENSAGEM:]
+    return f"{comeco} {TRECHO_CORTADO} {fim}"
+
+
 def o_que_o_cliente_escreveu(pedido: PedidoDeTexto, autor: str = "cliente") -> str:
     falas = (f.texto for f in pedido.entrada.falas if f.autor == autor)
-    textos = [texto[:MAX_POR_MENSAGEM] for texto in map(estado.limpar, falas) if texto]
-    while len(textos) > 1 and len("\n\n".join(textos)) > MAX_DO_CLIENTE:
+    textos = [encurtar(texto) for texto in map(estado.limpar, falas) if texto]
+    escrito = "\n\n".join(textos)
+    while len(textos) > 1 and len(escrito) > MAX_DO_CLIENTE:
         textos.pop(0)
-    return "\n\n".join(textos)[:MAX_DO_CLIENTE]
+        escrito = "\n\n".join([ANTIGAS_CORTADAS, *textos])
+    return escrito
 
 
 def objetivo_de(pedido: PedidoDeTexto, catalogo: Catalogo) -> str:
@@ -189,8 +206,7 @@ def em_rascunho(redacao: Redacao, briefing: Briefing, padroes: str) -> Rascunho:
         return sem_dado(redacao.falta)
     if redacao.texto_cliente:
         conhecidos = valores_do_caso(briefing, padroes).conhecidos
-        texto, aviso = redacao.texto_cliente, redacao.aviso
-        return Rascunho(texto=texto, valores_conhecidos=conhecidos, falta=aviso)
+        return Rascunho(texto=redacao.texto_cliente, valores_conhecidos=conhecidos)
     return Rascunho(sem_texto="reprovado", problemas=[p.detalhe for p in redacao.problemas])
 
 

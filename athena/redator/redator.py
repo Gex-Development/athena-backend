@@ -12,7 +12,7 @@ from athena.redator.conferencias import Problema, ler_blocos
 from athena.redator.configuracao import ConfiguracaoRedator
 from athena.redator.grafia import corrigir_grafia
 from athena.redator.instrucao import montar_correcao, montar_pedido, montar_sistema
-from athena.redator.pedidos import pendencia, sem_o_pedido
+from athena.redator.pedidos import pendencia
 from athena.redator.rascunho import conferir_rascunho
 
 TENTATIVAS = 2
@@ -21,6 +21,7 @@ PARADA_NORMAL = "stop"
 SINAIS = r"(?:[^\w\n]|_)*+"
 FALTA = re.compile(rf"^{SINAIS}FALTA(?:[^\w\n:]|_)*+:{SINAIS}([^\W_].*)$", re.M)
 MARCAS_DO_FIM = " \t\r*_`"
+EM_ESPANHOL = "o cliente escreveu em espanhol: a resposta precisa de uma pessoa."
 CORTADO = "O texto parou antes do fim. Escreva mais curto."
 SEM_TEXTO = "(sem texto)"
 
@@ -31,7 +32,6 @@ Escrever = Callable[[list[dict[str, str]]], TextoDoModelo]
 class Redacao:
     rascunho: tuple[str, str] | None = field(default=None, repr=False)
     falta: str | None = field(default=None, repr=False)
-    aviso: str | None = field(default=None, repr=False)
     problemas: tuple[Problema, ...] = ()
     usos: tuple[Uso, ...] = ()
     falha: ErroModelo | None = field(default=None, repr=False)
@@ -74,10 +74,7 @@ def avaliar(
     lidos = ler_blocos(resposta.conteudo)
     if falta := FALTA.search("\n".join(lidos) if lidos else resposta.conteudo):
         return Redacao(falta=falta[1].rstrip(MARCAS_DO_FIM), usos=usos)
-    blocos = [
-        corrigir_grafia(bloco, briefing.assinatura, posicao > 0 or briefing.idioma != "es")
-        for posicao, bloco in enumerate(lidos)
-    ]
+    blocos = [corrigir_grafia(bloco, briefing.assinatura) for bloco in lidos]
     problemas = conferir_rascunho(blocos, briefing, padroes)
     if resposta.motivo_parada != PARADA_NORMAL:
         problemas.append(Problema("cortado", CORTADO))
@@ -86,8 +83,8 @@ def avaliar(
 
 
 def redigir(briefing: Briefing, escrever: Escrever, padroes: str) -> Redacao:
-    if aviso := pendencia(briefing):
-        return replace(redigir(sem_o_pedido(briefing), escrever, padroes), aviso=aviso)
+    if falta := EM_ESPANHOL if briefing.idioma == "es" else pendencia(briefing):
+        return Redacao(falta=falta)
     mensagens = [
         {"role": "system", "content": montar_sistema(padroes, briefing.personalizacao)},
         {"role": "user", "content": montar_pedido(briefing)},

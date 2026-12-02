@@ -280,7 +280,7 @@ def test_texto_reprovado_duas_vezes_termina_em_nota_com_o_problema(cliente, banc
     cenario.atender()
 
     [nota] = cenario.notas
-    assert nota.endswith("não aprovado na conferência") and "Only one block" not in nota
+    assert "não há texto aprovado" in nota and "Only one block" not in nota
     assert motivos(banco) == ["checagem"]
 
 
@@ -319,7 +319,7 @@ def test_oferta_fora_da_garantia_ou_de_outro_pedido_vai_a_uma_pessoa(
     assert motivos(banco) == ([motivo] if motivo else [])
 
 
-def test_motivo_de_saude_vai_sempre_a_uma_pessoa_com_o_texto_sugerido(
+def test_motivo_de_saude_vai_sempre_a_uma_pessoa_sem_chamar_o_redator(
     cliente, banco, sem_vazamento
 ):
     saude = next(m.opcao for m in CATALOGO.motivos if m.codigo == "saude")
@@ -328,9 +328,8 @@ def test_motivo_de_saude_vai_sempre_a_uma_pessoa_com_o_texto_sugerido(
 
     cenario.atender()
 
-    [nota] = cenario.notas
-    assert "Atenção: este caso é sempre de uma pessoa\n" in nota and nota.endswith(INGLES)
-    assert (len(cenario.ia.redacoes), motivos(banco)) == (1, ["so_humano"])
+    assert (len(cenario.notas), cenario.ia.redacoes) == (1, [])
+    assert motivos(banco) == ["so_humano"]
 
 
 def test_escrita_desligada_nunca_escreve_no_chatwoot(cliente, banco, sem_vazamento):

@@ -57,10 +57,10 @@ CLIENTE_PAGA = re.compile(
 )
 BASE = (
     r"the|your|this|that|total|full|original|product|order|purchase|price|value|amount|cost|paid"
-    r"|of|for|o|a|d[eoa]s?|del|el|su|seu|sua|valor|preço|precio|produc?to|pedido|compra"
+    r"|of|for|o|a|d[eoa]s?|seu|sua|valor|preço|produto|pedido|compra"
 )
 PERCENTUAL_SOBRE = re.compile(
-    rf"({NUMERO})\s*(?:%|(?i:per ?cent|por cento))\s+(?i:of|on|over|d[eoa]|del|sobre)"
+    rf"({NUMERO})\s*(?:%|(?i:per ?cent|por cento))\s+(?i:of|on|over|d[eoa]|sobre)"
     rf"(?:[\s(]+(?:(?i:{BASE})\b|(?!(?i:and|plus|or|e|ou|mais)\b)[A-ZÀ-Ý][\w-]*)(?:'s)?)*"
     r"[\s(]+(?:US)?\$?\s*$"
 )

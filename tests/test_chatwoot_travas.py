@@ -142,3 +142,4 @@ def test_rastreio_do_caso_nao_e_telefone_e_os_outros_continuam_sendo():
     assert motivo_de(conferir_nota, so_rastreio) == "dado_pessoal"
     assert motivo_de(conferir_nota, com_telefone, do_caso) == "dado_pessoal"
     assert motivo_de(conferir_nota, so_rastreio, do_caso) is None
+    assert motivo_de(conferir_nota, "ligue 5593636464", ["59363646"]) == "dado_pessoal"
