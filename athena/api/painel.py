@@ -1,19 +1,26 @@
+import hashlib
+import logging
 from datetime import UTC, date, datetime, timedelta
 from html import escape
+from secrets import compare_digest
 from string import Template
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
-from fastapi.responses import HTMLResponse
-from sqlalchemy import Engine
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Form, Header
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import Engine, text
 
 from athena.api.agente import ler_conferencias, limites
-from athena.api.auth import exigir_admin
+from athena.api.auth import erro, exigir_admin
 from athena.config.banco import get_engine
+from athena.config.painel import ConfiguracaoInvalida, ler_configuracao
+from athena.config.settings import Settings, get_settings
 from athena.eventos import medidas
-from athena.eventos.alertas import FECHAMENTO
+from athena.eventos.alertas import CHAVE_ALERTAS, FECHAMENTO, MEMORIA, EstadoAlertas, avisar
 from athena.eventos.custo import Conferencia
+from athena.eventos.registro import TipoEvento, registrar
 
+logger = logging.getLogger("athena.alertas")
 router = APIRouter(prefix="/v1/agente", dependencies=[Depends(exigir_admin)])
 
 CABECALHOS = {
@@ -27,6 +34,20 @@ CABECALHOS = {
 }
 ILEGIVEL = '<p class="ruim">As conferências de custo guardadas estão ilegíveis.</p>'
 DIAS = 14
+PARADA = timedelta(minutes=15)
+TESTE = {"passo": medidas.PASSO_DE_TESTE, "erro": "TesteDeAlerta", "grave": True}
+TENTAR = text("SELECT pg_try_advisory_xact_lock(hashtext('painel.teste_alerta'))")
+RECENTE = text(
+    "SELECT 1 FROM athena.eventos WHERE tipo = 'falhou' AND dados->>'passo' = :passo "
+    "AND em_utc > now() - interval '1 minute'"
+)
+BOTAO = (
+    "<section><h2>Testar Alerta</h2><p>Grava uma falha de teste, que não conta nos indicadores, e "
+    "avisa os administradores por e-mail logo depois. Vale um clique por minuto, e o mesmo alerta "
+    "só sai de novo depois de uma hora.</p>"
+    '<form method="post" action="/v1/agente/painel/teste-alerta">'
+    '<input type="hidden" name="token" value="{}"><button>Testar Alerta</button></form></section>'
+)
 PARCIAL = ' <span class="ruim">(dia incompleto)</span>'
 PAGINA = Template("""<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
@@ -51,7 +72,9 @@ padding:16px 20px;min-width:0;overflow-x:auto}h2{font-size:16px;font-weight:600;
 font-weight:600}table{width:100%;border-collapse:collapse;font-size:12px}th{color:var(--texto-2);
 font-size:10.5px}th,td{padding:4px;text-align:right;border-bottom:1px solid var(--linha)}
 th:first-child,td:first-child{text-align:left}a{color:var(--link)}p{margin:0 0 8px}
-.ruim{color:var(--ruim)}.bom{color:var(--bom)}</style></head><body>
+.ruim{color:var(--ruim)}.bom{color:var(--bom)}
+button{height:36px;padding:0 16px;border:0;border-radius:10px;background:var(--acao);color:#fff;
+font:inherit;font-weight:500;cursor:pointer}</style></head><body>
 <header><h1>Painel da Athena</h1><p>Dia em UTC, que vira às 21h de Brasília.
 Atualizado em $agora UTC.</p></header><main>$corpo</main></body></html>""")
 
@@ -135,7 +158,40 @@ def por_conversa(caras: list[medidas.CustoConversa]) -> str:
     return tabela("Até 20 Conversas Mais Caras Hoje", ["Conversa", "Custo de IA"], linhas)
 
 
-def montar_pagina(engine: Engine, agora: datetime) -> str:
+def situacao_dos_alertas(engine: Engine, agora: datetime) -> tuple[EstadoAlertas | None, str]:
+    try:
+        estado = ler_configuracao(engine, CHAVE_ALERTAS, EstadoAlertas)
+    except ConfiguracaoInvalida:
+        return None, '<p class="ruim">O estado dos alertas (eventos.alertas) está ilegível.</p>'
+    if not (estado and estado.rodouEm):
+        return estado, '<p class="ruim">A rotina de alertas ainda não rodou.</p>'
+    rodou = estado.rodouEm.astimezone(UTC)
+    if agora - rodou > PARADA:
+        return (
+            estado,
+            f'<p class="ruim">A rotina de alertas não roda desde {rodou:%d/%m %H:%M} UTC.</p>',
+        )
+    return estado, f"<p>Última varredura em {rodou:%d/%m %H:%M} UTC.</p>"
+
+
+def alertas(engine: Engine, agora: datetime) -> str:
+    estado, aviso = situacao_dos_alertas(engine, agora)
+    enviados = estado.enviados if estado else {}
+    recentes = sorted((em, c) for c, em in enviados.items() if agora - em < MEMORIA)
+    linhas = [[escape(c), f"{em.astimezone(UTC):%d/%m/%Y %H:%M}"] for em, c in reversed(recentes)]
+    if estado and estado.erroDeEnvio:
+        aviso += (
+            f'<p class="ruim">O último alerta não foi enviado ({escape(estado.erroDeEnvio)}).</p>'
+        )
+    quadro = tabela("Alertas Enviados nos Últimos 2 Dias", ["Alerta", "Enviado em (UTC)"], linhas)
+    return aviso + quadro
+
+
+def ficha(sessao: str) -> str:
+    return hashlib.sha256(f"painel:{sessao}".encode()).hexdigest()
+
+
+def montar_pagina(engine: Engine, agora: datetime, sessao: str) -> str:
     hoje = agora.date()
     inicio = hoje - timedelta(days=DIAS - 1)
     totais, _ = medidas.medir_totais(engine, *limites(hoje, hoje))
@@ -147,10 +203,42 @@ def montar_pagina(engine: Engine, agora: datetime) -> str:
         por_passo(medidas.medir_passos(engine, *limites(hoje - timedelta(days=1), hoje))),
         por_dia(dias, conferencias, hoje),
         por_conversa(medidas.conversas_mais_caras(engine, *limites(hoje, hoje))),
+        alertas(engine, agora),
+        BOTAO.format(ficha(sessao)),
     ]
     return PAGINA.substitute(agora=f"{agora:%d/%m/%Y %H:%M}", corpo="".join(corpo))
 
 
 @router.get("/painel", response_class=HTMLResponse)
-def painel(engine: Annotated[Engine, Depends(get_engine)]) -> HTMLResponse:
-    return HTMLResponse(montar_pagina(engine, datetime.now(UTC)), headers=CABECALHOS)
+def painel(
+    engine: Annotated[Engine, Depends(get_engine)], athena_sessao: Annotated[str, Cookie()] = ""
+) -> HTMLResponse:
+    pagina = montar_pagina(engine, datetime.now(UTC), athena_sessao)
+    return HTMLResponse(pagina, headers=CABECALHOS)
+
+
+def avisar_agora(engine: Engine, settings: Settings) -> None:
+    try:
+        avisar(engine, settings, rotina=False)
+    except Exception as falha:
+        logger.error("Teste de alerta não rodou (%s)", type(falha).__name__)
+
+
+@router.post("/painel/teste-alerta", status_code=303, response_class=RedirectResponse)
+def testar_alerta(
+    engine: Annotated[Engine, Depends(get_engine)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    tarefas: BackgroundTasks,
+    token: Annotated[str, Form()] = "",
+    athena_sessao: Annotated[str, Cookie()] = "",
+    sec_fetch_site: Annotated[str, Header()] = "same-origin",
+) -> RedirectResponse:
+    valido = compare_digest(token.encode(), ficha(athena_sessao).encode())
+    if not valido or sec_fetch_site not in ("same-origin", "none"):
+        raise erro(403, "Pedido recusado: abra o painel de novo e clique no botão.", "forbidden")
+    with engine.begin() as conexao:
+        livre = conexao.execute(TENTAR).scalar_one()
+        if livre and not conexao.execute(RECENTE, {"passo": medidas.PASSO_DE_TESTE}).first():
+            registrar(conexao, None, TipoEvento.FALHOU, dados=TESTE)
+            tarefas.add_task(avisar_agora, engine, settings)
+    return RedirectResponse("/v1/agente/painel", status_code=303)

@@ -9,6 +9,8 @@ SEM_CUSTO = (
     f"COALESCE(trunc({NUMERO.format('semCusto')}::numeric), 0)"
     f" + (dados ? 'custoUsd' AND {CUSTO} IS NULL)::int"
 )
+PASSO_DE_TESTE = "teste_alerta"
+REAL = f"dados->>'passo' IS DISTINCT FROM '{PASSO_DE_TESTE}'"
 DO_CANAL = """AND (CAST(:canal AS text) IS NULL OR EXISTS (
           SELECT 1 FROM athena.eventos c
           WHERE c.conversa_id = {0}.conversa_id AND c.dados->>'canal' = :canal))"""
@@ -22,14 +24,14 @@ PASSOS = text(f"""
                FILTER (WHERE tipo <> 'falhou') AS "p95Ms"
     FROM athena.eventos
     WHERE em_utc >= :inicio AND em_utc < :fim AND (duracao_ms IS NOT NULL OR tipo = 'falhou')
-      {DO_CANAL.format("eventos")}
+      AND {REAL} {DO_CANAL.format("eventos")}
     GROUP BY 1
     ORDER BY 1
 """)
 TOTAIS = text(f"""
     WITH periodo AS (
         SELECT * FROM athena.eventos
-        WHERE em_utc >= :inicio AND em_utc < :fim
+        WHERE em_utc >= :inicio AND em_utc < :fim AND {REAL}
     ),
     e AS (
         SELECT *, (em_utc AT TIME ZONE 'UTC')::date AS dia FROM periodo

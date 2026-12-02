@@ -62,6 +62,7 @@ paths:
   /sugestoes/{id}/feedback: { $ref: "caminhos/conversa.yaml#/feedback" }
   /agente/indicadores: { $ref: "caminhos/command-center.yaml#/indicadores" }
   /agente/painel: { $ref: "caminhos/command-center.yaml#/painel" }
+  /agente/painel/teste-alerta: { $ref: "caminhos/command-center.yaml#/testeAlerta" }
   /agente/fila: { $ref: "caminhos/command-center.yaml#/fila" }
   /agente/eventos: { $ref: "caminhos/command-center.yaml#/eventos" }
   /agente/motivos: { $ref: "caminhos/controle.yaml#/motivos" }

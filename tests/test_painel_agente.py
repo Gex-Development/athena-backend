@@ -1,21 +1,23 @@
 import re
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta, timezone
 
 import pytest
 from sqlalchemy import text
 
-from athena.api import painel
+from athena.api import auth, painel
 from athena.api.app import app
+from athena.config import settings as modulo_settings
 from athena.config.banco import get_engine
 from athena.config.painel import gravar_configuracao
-from athena.eventos import custo
+from athena.eventos import alertas, custo
 from athena.eventos.medicao import Medicao, Passo, gravar_medicao
-from athena.eventos.registro import TipoEvento, registrar
+from athena.eventos.registro import TipoEvento, listar, registrar
 from tests import test_alertas, test_indicadores
 
 banco_limpo, engine = test_alertas.banco_limpo, test_alertas.engine
 entrar, visitante = test_indicadores.cliente, test_indicadores.visitante
-precisa_banco = test_indicadores.precisa_banco
+precisa_banco, correio = test_indicadores.precisa_banco, test_alertas.correio
+BOTAO = "/v1/agente/painel/teste-alerta"
 ATRASAR = text("UPDATE athena.eventos SET em_utc = em_utc - :d WHERE conversa_id = :c")
 INSERIR = text("INSERT INTO athena.eventos (conversa_id, tipo, em_utc) VALUES (:c, :t, :em)")
 
@@ -44,6 +46,10 @@ def semear(engine, conferencias):
     medir(engine, 80, 4, 10)
 
 
+def ficha(cliente):
+    return re.search(r'name="token" value="(\w+)"', cliente.get("/v1/agente/painel").text)[1]
+
+
 def test_numeros_no_padrao_brasileiro():
     assert painel.numero(1234567.891, 2) == "1.234.567,89"
     assert painel.dolar(0.0002, 4) == "US$ 0,0002"
@@ -57,7 +63,7 @@ def test_painel_vazio_abre_sem_inventar_numero_e_com_os_dois_temas(cliente):
     hoje, ontem = datetime.now(UTC).date(), datetime.now(UTC).date() - timedelta(days=1)
     assert resposta.status_code == 200
     assert resposta.headers["content-type"].startswith("text/html")
-    assert resposta.text.count("Sem dado no período.") == 2
+    assert resposta.text.count("Sem dado no período.") == 3
     assert "prefers-color-scheme:light" in resposta.text
     assert "Custo no OpenRouter</span><b>—</b>" in resposta.text
     assert "ilegíveis" not in resposta.text
@@ -185,3 +191,112 @@ def test_painel_abre_com_conferencia_ilegivel(cliente, engine):
 
     assert resposta.status_code == 200
     assert "As conferências de custo guardadas estão ilegíveis." in resposta.text
+
+
+@precisa_banco
+def test_alertas_mostram_so_os_2_ultimos_dias_em_utc_e_o_erro_de_envio(cliente, engine):
+    agora = datetime.now(UTC)
+    enviado = (agora - timedelta(hours=1)).astimezone(timezone(timedelta(hours=-3)))
+    enviados = {"falha:redacao": enviado, "falha:pedido": agora - timedelta(days=3)}
+    estado = alertas.EstadoAlertas(varridoAte=agora, rodouEm=agora, enviados=enviados)
+    estado.erroDeEnvio = "<b>x"
+    gravar_configuracao(engine, alertas.CHAVE_ALERTAS, estado, "teste")
+
+    pagina = cliente.get("/v1/agente/painel").text
+
+    assert f"<td>falha:redacao</td><td>{enviado.astimezone(UTC):%d/%m/%Y %H:%M}</td>" in pagina
+    assert "falha:pedido" not in pagina
+    assert "O último alerta não foi enviado (&lt;b&gt;x)." in pagina
+    assert f"<p>Última varredura em {agora:%d/%m %H:%M} UTC.</p>" in pagina
+
+
+@precisa_banco
+@pytest.mark.parametrize(
+    ("estado", "aviso"),
+    [
+        ({"a": 1}, "O estado dos alertas (eventos.alertas) está ilegível."),
+        (None, "A rotina de alertas ainda não rodou."),
+        ({"varridoAte": "2026-11-28T10:00Z", "rodouEm": "2026-11-28T10:00Z"}, "desde 28/11 10:00"),
+    ],
+)
+def test_alertas_avisam_estado_ilegivel_ausente_ou_rotina_parada(cliente, engine, estado, aviso):
+    if estado:
+        test_alertas.estragar(engine, alertas.CHAVE_ALERTAS, **estado)
+
+    assert re.search(
+        f'<p class="ruim">[^<]*{re.escape(aviso)}', cliente.get("/v1/agente/painel").text
+    )
+
+
+@precisa_banco
+def test_so_a_rotina_grava_a_ultima_varredura(cliente, engine, correio):
+    cliente.post(BOTAO, data={"token": ficha(cliente)}, follow_redirects=False)
+    assert "A rotina de alertas ainda não rodou." in cliente.get("/v1/agente/painel").text
+
+    alertas.avisar(engine, test_alertas.configuracao())
+
+    rodou = test_alertas.estado(engine).rodouEm.astimezone(UTC)
+    assert abs(datetime.now(UTC) - rodou) < timedelta(minutes=1)
+    pagina = cliente.get("/v1/agente/painel").text
+    assert f"<p>Última varredura em {rodou:%d/%m %H:%M} UTC.</p>" in pagina
+
+
+@precisa_banco
+def test_botao_avisa_uma_vez_por_minuto_e_nao_conta_como_falha(
+    cliente, engine, correio, monkeypatch
+):
+    monkeypatch.setenv("ATHENA_SMTP_USUARIO", "athena@exemplo.com")
+    modulo_settings.get_settings.cache_clear()
+    token, hoje = ficha(cliente), datetime.now(UTC).date()
+
+    resposta = cliente.post(BOTAO, data={"token": token}, follow_redirects=False)
+    cliente.post(BOTAO, data={"token": token}, follow_redirects=False)
+
+    assert (resposta.status_code, resposta.headers["location"]) == (303, "/v1/agente/painel")
+    assert [(e.conversaId, e.tipo) for e in listar(engine)] == [(None, TipoEvento.FALHOU)]
+    (mensagem,) = correio
+    assert mensagem["To"] == "chefe@gexcorp.com.br"
+    assert "Passo teste_alerta: 1 falha(s) grave(s)" in mensagem.get_content()
+    pagina = cliente.get("/v1/agente/painel").text
+    assert "<td>falha:teste_alerta:grave</td>" in pagina and "<td>teste_alerta</td>" not in pagina
+    assert "Falhas Hoje</span><b>0</b>" in pagina
+    indicadores = cliente.get(f"/v1/agente/indicadores?de={hoje}&ate={hoje}").json()
+    assert (indicadores["totais"]["falhas"], indicadores["porPasso"]) == (0, [])
+
+
+@precisa_banco
+@pytest.mark.parametrize(
+    ("dados", "cabecalhos"),
+    [({}, {}), ({"token": "outro"}, {}), (None, {"Sec-Fetch-Site": "same-site"}), ("Outro", {})],
+)
+def test_botao_recusa_pedido_sem_o_token_do_painel_ou_de_outro_site(
+    cliente, engine, dados, cabecalhos
+):
+    outra = auth.emitir_sessao(modulo_settings.get_settings(), "chefe@gexcorp.com.br", "Outro")
+    dados = {"token": ficha(cliente)} if dados is None else dados
+    dados = {"token": painel.ficha(outra)} if dados == "Outro" else dados
+
+    resposta = cliente.post(BOTAO, data=dados, headers=cabecalhos, follow_redirects=False)
+
+    assert (resposta.status_code, listar(engine)) == (403, [])
+
+
+@precisa_banco
+def test_botao_nao_espera_nem_grava_com_outro_clique_em_andamento(cliente, engine):
+    token = ficha(cliente)
+    with engine.begin() as outro:
+        outro.execute(text("SELECT pg_advisory_xact_lock(hashtext('painel.teste_alerta'))"))
+        resposta = cliente.post(BOTAO, data={"token": token}, follow_redirects=False)
+
+    assert (resposta.status_code, listar(engine)) == (303, [])
+
+
+@precisa_banco
+def test_aviso_que_estoura_vai_para_o_log_sem_o_texto_do_erro(cliente, monkeypatch, caplog):
+    monkeypatch.setattr(painel, "avisar", lambda *_, **__: int("secreta"))
+
+    resposta = cliente.post(BOTAO, data={"token": ficha(cliente)}, follow_redirects=False)
+
+    assert resposta.is_redirect
+    assert "Teste de alerta não rodou (ValueError)" in caplog.text
+    assert "secreta" not in caplog.text
