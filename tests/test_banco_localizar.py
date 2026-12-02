@@ -107,7 +107,7 @@ def test_teto_de_linhas_sai_com_aviso_e_nao_nega_o_valor_que_nao_coube():
     saida = usar(com_linhas(*[{"id_transacao": "XY99"}] * 41), valores=["XY99", "ZZ11"])
 
     assert saida["encontrados"][0]["rowCount"] == 40
-    assert "Há mais de 40 linhas" in saida["nota"] and NAO_NEGUE in saida["nota"]
+    assert "o limite de 40:" in saida["nota"] and NAO_NEGUE in saida["nota"]
     assert saida["dica"] == DICA
 
 

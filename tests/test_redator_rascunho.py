@@ -131,6 +131,18 @@ def test_cada_bloco_e_conferido_no_seu_formato_e_sem_os_dois_nada_mais_e_conferi
     assert [p.codigo for p in conferir_rascunho(["Só 47 blocos"], caso, "")] == ["formato"]
 
 
+def test_sem_produto_a_assinatura_e_so_o_nome_de_quem_assina():
+    sem = {"produto": None, "ficha_do_produto": None}
+    so_nome = (
+        INGLES.replace(" | Vita Exemplo Product Specialist", ""),
+        PORTUGUES.replace(" | Especialista do Produto Vita Exemplo", " | BackOffice Team"),
+    )
+
+    assert [p.codigo for p in problemas(**sem)] == ["formato"]
+    assert [p.codigo for p in problemas(so_nome[0], PORTUGUES, **sem)] == ["formato"]
+    assert problemas(*so_nome, **sem) == []
+
+
 def test_problema_repetido_aparece_uma_vez_e_o_repr_nao_mostra_o_caso():
     achados = problemas(INGLES + "\nThe upsell", PORTUGUES + "\nO upsell")
     assert [p.codigo for p in achados] == ["checagem"]

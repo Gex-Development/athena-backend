@@ -1,7 +1,9 @@
 import logging
+import math
 import time
 from collections.abc import Callable, Sequence
 from contextlib import suppress
+from contextvars import ContextVar, copy_context
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -28,6 +30,7 @@ RESPOSTA_ILEGIVEL = (AttributeError, KeyError, TypeError, ValueError, ResponsePa
 LEU_DEMAIS = "a consulta passou do teto de bytes"
 
 Linha = dict[str, str | None]
+FIM: ContextVar[float] = ContextVar("fim_das_consultas", default=math.inf)
 
 
 class FalhaLake(Exception):
@@ -88,8 +91,9 @@ class ExecutorAthena:
         max_linhas: int = MAX_LINHAS,
         prazo: float = PRAZO,
     ) -> ResultadoLake:
+        limite = min(self.relogio() + prazo, FIM.get())
         try:
-            return self.consultar(sql, parametros, max_linhas, self.relogio() + prazo)
+            return self.consultar(sql, parametros, max_linhas, limite)
         except FalhaLake as falha:
             causa = str(falha)
         except (*FALHAS_AWS, *RESPOSTA_ILEGIVEL) as falha:
@@ -100,6 +104,7 @@ class ExecutorAthena:
     def consultar(
         self, sql: str, parametros: Sequence[str], max_linhas: int, limite: float
     ) -> ResultadoLake:
+        self.conferir_prazo(limite)
         consulta = self.comecar(sql, parametros)
         execucao = self.aguardar(consulta, limite)
         self.conferir(execucao)
@@ -176,6 +181,12 @@ class ExecutorAthena:
         if brutas[:1] != [colunas]:
             raise FalhaLake("o lake respondeu sem o cabeçalho")
         return [dict(zip(colunas, linha, strict=True)) for linha in brutas[1:]]
+
+
+def ate[**P, R](fim: float, funcao: Callable[P, R], *args: P.args, **campos: P.kwargs) -> R:
+    contexto = copy_context()
+    contexto.run(FIM.set, fim)
+    return contexto.run(funcao, *args, **campos)
 
 
 def nome_da(falha: Exception) -> str:

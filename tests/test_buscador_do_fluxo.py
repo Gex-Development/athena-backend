@@ -12,13 +12,14 @@ import pytest
 from athena.agentes.etapas import Etapas
 from athena.agentes.medidor import contar, medido
 from athena.agentes.nota import PEDIDO as SITUACOES
-from athena.agentes.pedido import Buscador, Fontes
+from athena.agentes.pedido import PRAZO, Buscador, Fontes
 from athena.agentes.regras import pedido_incerto
 from athena.eventos.medicao import Medicao, Passo
-from athena.ferramentas.contratos import Rastreio
+from athena.ferramentas.contratos import Rastreio, SaidaRastreio
 from athena.fila import MAX_TENTATIVAS
 from athena.ia.openrouter import ErroFormato, ErroModelo, ErroSemSaldo, ErroTempo
 from athena.identificacao.pedidos import Item
+from athena.lake.executor import FIM
 from athena.sensor.jev import MODELO
 from tests.fluxo_falso import AGORA, entrada, fala
 from tests.jev_falso import JevFalso, escolha
@@ -48,7 +49,7 @@ class LakeQueCai(LakeFalso):
 
 class Rastreios:
     def rastreios(self, codigo, plataforma):
-        return [Rastreio(codigo_rastreio=f"{plataforma}-{codigo}")]
+        return SaidaRastreio(rastreios=[Rastreio(codigo_rastreio=f"{plataforma}-{codigo}")])
 
 
 def completo(codigo="AAAA1111", email=ANA, **campos):
@@ -93,6 +94,34 @@ def test_pedido_achado_pelo_contato_traz_ficha_e_rastreio():
     assert not pedido_incerto(saida)
 
 
+def test_ficha_rastreio_e_resumo_sao_consultados_ao_mesmo_tempo_no_prazo_da_busca():
+    class Juntas(LakeFalso):
+        def buscar(self, chaves):
+            if self.pedidos:
+                juntos.wait(5)
+            return super().buscar(chaves)
+
+    class RastreiosJuntos(Rastreios):
+        def rastreios(self, codigo, plataforma):
+            juntos.wait(5)
+            vistos.append(FIM.get())
+            return super().rastreios(codigo, plataforma)
+
+    class VendasJuntas(VendasFalsas):
+        def buscar(self, grupos, clientes):
+            juntos.wait(5)
+            return super().buscar(grupos, clientes)
+
+    juntos, vistos, antes = threading.Barrier(3), [], time.monotonic()
+    lake, vendas = Juntas(completo()), VendasJuntas()
+
+    saida = buscar(lake, rastreios=RastreiosJuntos(), vendas=vendas)
+
+    assert saida.ficha and saida.rastreios and saida.resumo
+    assert not juntos.broken
+    assert antes + PRAZO <= vistos[0] <= time.monotonic() + PRAZO
+
+
 def test_codigo_incerto_nao_traz_ficha_nem_rastreio_e_pede_uma_pessoa():
     duas = completo(codigos=("AAAA1111", "BBBB2222"))
 
@@ -108,7 +137,19 @@ def test_ficha_rastreio_e_resumo_que_caem_nao_apagam_o_pedido(caplog):
         saida = buscar(lake, rastreios=LakeCaido(), vendas=LakeCaido())
 
     assert (len(saida.pedidos), saida.ficha, saida.rastreios, saida.resumo) == (1, None, [], None)
+    assert saida.nao_consultados == ["ficha", "rastreio", "resumo"] and pedido_incerto(saida)
     assert SEGREDO not in caplog.text
+
+
+@pytest.mark.parametrize("situacao", ["pedido_nao_achado", "dois_clientes"])
+def test_rastreio_sem_pedido_ou_de_dois_clientes_sai_como_nao_consultado(situacao):
+    class RastreiosIncertos:
+        def rastreios(self, codigo, plataforma):
+            return SaidaRastreio(situacao=situacao)
+
+    saida = buscar(LakeFalso(completo()), rastreios=RastreiosIncertos())
+
+    assert (saida.rastreios, saida.nao_consultados, bool(saida.ficha)) == ([], ["rastreio"], True)
 
 
 def test_plataforma_em_branco_no_lake_deixa_a_ficha_e_o_rastreio_vazios():
@@ -301,7 +342,7 @@ def test_contato_que_nao_esta_no_lake_nao_vira_conversa_sem_contato_na_nota():
     saida = buscar(LakeFalso(completo(email="bia@exemplo.com")), cliente=modelo_que_le(lidos))
 
     assert (saida.situacao, saida.pedidos) == ("sem_chave", [])
-    assert SITUACOES[saida.situacao] == "nenhuma compra achada pelos dados da conversa"
+    assert SITUACOES[saida.situacao].startswith("nenhuma compra achada pelos dados da conversa")
 
 
 @pytest.mark.parametrize("com_vinculo", [True, False])
