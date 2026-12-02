@@ -1,5 +1,7 @@
 import logging
 import re
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -20,8 +22,10 @@ from athena.identificacao.janela import NOVA_YORK
 from athena.redator.briefing import Briefing, PedidoDoBriefing
 from athena.redator.conferencias import contar_marcas
 from athena.redator.configuracao import RedatorIndisponivel, ler_configuracao_do_redator
+from athena.redator.fatos import cortar
 from athena.redator.identificadores import sem_identificadores
 from athena.redator.oferta import valores_do_caso
+from athena.redator.pedidos import NAO_PROCURADO
 from athena.redator.redator import Escrever, Redacao, escrever_com, redigir
 from athena.sensor import estado
 from athena.sensor.catalogo import Catalogo
@@ -29,7 +33,22 @@ from athena.sensor.catalogo import Catalogo
 logger = logging.getLogger("athena.fluxo")
 
 ASSINATURA = "[nome do analista]"
+PRIMEIRO_NOME = r"[A-ZÀ-ÖØ-Ý][a-zß-öø-ÿ]*(?:['’-][A-ZÀ-ÖØ-Ýa-zß-öø-ÿ][a-zß-öø-ÿ]+)*"
+APRESENTACAO = re.compile(
+    r"\b(?i:my name is|meu nome [ée]|me chamo|mi nombre es|me llamo)[ \t:,]+"
+    rf"({PRIMEIRO_NOME})(?![\w'’-])"
+)
+NAO_E_NOME = frozenset(
+    {"Not", "The", "This", "That", "And", "Is", "Mr", "Mrs", "Ms", "Miss", "Dr", "On", "In", "At"}
+    | {"Under", "Please", "Hi", "Hello", "Thanks", "Spelled", "Em", "No", "Na", "Por", "Obrigado"}
+    | {"Olá", "Hola", "Gracias"}
+)
 MAX_DO_CLIENTE = 12_000
+COMECO_DA_MENSAGEM = 3_000
+FIM_DA_MENSAGEM = 1_000
+TRECHO_CORTADO = "[… trecho cortado …]"
+ANTIGAS_CORTADAS = "[… mensagens antigas cortadas …]"
+PRAZO_DA_FICHA = 13.0
 NOME = re.compile(r"[^\W\d_]{2,}")
 NAO = re.compile(r"\bno\b", re.I)
 PORTUGUES = re.compile(
@@ -50,7 +69,6 @@ SEM_IDIOMA = "o idioma da mensagem, que não ficou claro"
 SEM_NOME = "o nome do cliente"
 SEM_FALA = "a mensagem do cliente veio sem texto"
 SEM_RESPOSTA = "o modelo do redator não respondeu"
-NAO_PROCURADO = "Que o pedido foi procurado, encontrado ou não encontrado."
 
 
 def idioma_de(texto: str) -> Literal["en", "pt", "es"] | None:
@@ -69,9 +87,27 @@ def nome_de(contato: str | None) -> str | None:
     return nome if NOME.search(nome) and "@" not in nome else None
 
 
-def o_que_o_cliente_escreveu(pedido: PedidoDeTexto) -> str:
-    falas = (f.texto for f in pedido.entrada.falas if f.autor == "cliente")
-    return "\n\n".join(filter(None, map(estado.limpar, falas)))[-MAX_DO_CLIENTE:]
+def nome_escrito(escrito: str) -> str | None:
+    achados = [nome for nome in APRESENTACAO.findall(escrito) if nome not in NAO_E_NOME]
+    return nome_de(achados[-1]) if achados else None
+
+
+def encurtar(texto: str) -> str:
+    if len(texto) <= COMECO_DA_MENSAGEM + FIM_DA_MENSAGEM:
+        return texto
+    comeco = texto[: COMECO_DA_MENSAGEM + 1].rsplit(maxsplit=1)[0][:COMECO_DA_MENSAGEM]
+    fim = texto[-FIM_DA_MENSAGEM - 1 :].split(maxsplit=1)[-1][-FIM_DA_MENSAGEM:]
+    return f"{comeco} {TRECHO_CORTADO} {fim}"
+
+
+def o_que_o_cliente_escreveu(pedido: PedidoDeTexto, autor: str = "cliente") -> str:
+    falas = (f.texto for f in pedido.entrada.falas if f.autor == autor)
+    textos = [encurtar(texto) for texto in map(estado.limpar, falas) if texto]
+    escrito = "\n\n".join(textos)
+    while len(textos) > 1 and len(escrito) > MAX_DO_CLIENTE:
+        textos.pop(0)
+        escrito = "\n\n".join([ANTIGAS_CORTADAS, *textos])
+    return escrito
 
 
 def objetivo_de(pedido: PedidoDeTexto, catalogo: Catalogo) -> str:
@@ -106,7 +142,7 @@ def pedido_do_briefing(pedido: PedidoDeTexto, achado: PedidoEncontrado) -> Pedid
 
 def montar_briefing(pedido: PedidoDeTexto, catalogo: Catalogo) -> Briefing | str:
     entrada, escrito = pedido.entrada, o_que_o_cliente_escreveu(pedido)
-    nome = nome_de(entrada.nome)
+    nome = nome_de(entrada.nome) or nome_escrito(escrito)
     if nome is None:
         return SEM_NOME
     if not estado.limpar(entrada.mensagem.texto) or not escrito:
@@ -124,6 +160,7 @@ def montar_briefing(pedido: PedidoDeTexto, catalogo: Catalogo) -> Briefing | str
         cliente=nome,
         objetivo=objetivo_de(pedido, catalogo),
         mensagens_do_cliente=escrito,
+        respostas_da_equipe=o_que_o_cliente_escreveu(pedido, "agente") or None,
         primeiro_contato=(
             entrada.recusas_anteriores is not None
             and not any(fala.autor == "agente" for fala in entrada.falas)
@@ -138,6 +175,14 @@ def montar_briefing(pedido: PedidoDeTexto, catalogo: Catalogo) -> Briefing | str
         oferta=oferta,
         nao_dizer=NAO_PROCURADO if incerto else None,
     )
+
+
+def no_prazo[T](usar: Callable[[], T], segundos: float) -> T:
+    fio = ThreadPoolExecutor(1)
+    try:
+        return fio.submit(usar).result(segundos)
+    finally:
+        fio.shutdown(wait=False)
 
 
 def padroes_com(trechos: list[TrechoConhecimento]) -> str:
@@ -157,12 +202,14 @@ def sem_resposta(pedido: PedidoDeTexto, falha: ErroModelo) -> Rascunho:
 
 
 def em_rascunho(redacao: Redacao, briefing: Briefing, padroes: str) -> Rascunho:
+    aviso = redacao.aviso
     if redacao.falta:
-        return sem_dado(redacao.falta)
+        return sem_dado(" ".join(filter(None, (redacao.falta, aviso))))
     if redacao.texto_cliente:
         conhecidos = valores_do_caso(briefing, padroes).conhecidos
-        return Rascunho(texto=redacao.texto_cliente, valores_conhecidos=conhecidos)
-    return Rascunho(sem_texto="reprovado", problemas=[p.detalhe for p in redacao.problemas])
+        return Rascunho(texto=redacao.texto_cliente, valores_conhecidos=conhecidos, falta=aviso)
+    problemas = [p.detalhe for p in redacao.problemas]
+    return Rascunho(sem_texto="reprovado", problemas=problemas, falta=aviso)
 
 
 @dataclass(frozen=True)
@@ -171,6 +218,18 @@ class Redator:
     catalogo: Catalogo
     chave: str | None = field(repr=False)
     cliente: httpx.Client | None = None
+    ficha: Callable[[str], str] | None = field(default=None, repr=False)
+
+    def com_ficha(self, briefing: Briefing) -> Briefing:
+        buscar, produto = self.ficha, briefing.produto
+        if buscar is None or produto is None:
+            return briefing
+        try:
+            texto = no_prazo(lambda: buscar(produto), PRAZO_DA_FICHA)
+        except Exception as falha:
+            logger.warning("Ficha do produto fora (%s)", type(falha).__name__)
+            return briefing
+        return briefing.model_copy(update={"ficha_do_produto": cortar(texto) or None})
 
     def __call__(self, pedido: PedidoDeTexto, medicao: Medicao) -> Rascunho:
         briefing = montar_briefing(pedido, self.catalogo)
@@ -181,6 +240,7 @@ class Redator:
         except RedatorIndisponivel as falha:
             logger.warning("Redator fora: %s", falha)
             return sem_dado(str(falha))
+        briefing = self.com_ficha(briefing)
         padroes = padroes_com(pedido.trechos)
         try:
             redacao = redigir(briefing, escrever, padroes)

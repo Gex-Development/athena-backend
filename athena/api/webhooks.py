@@ -12,6 +12,7 @@ from athena.config.banco import get_engine
 from athena.config.settings import Settings, get_settings
 from athena.eventos.registro import TipoEvento, registrar
 from athena.fila import enfileirar
+from athena.sensor.catalogo import VERSAO_CATALOGO
 
 router = APIRouter(prefix="/v1/webhooks")
 
@@ -44,12 +45,20 @@ async def corpo_assinado(pedido: Request, segredo: str | None) -> bytes:
 
 
 def receber(engine: Engine, mensagem: MensagemRecebida) -> None:
+    inicio = time.monotonic()
     conversa, caixa = mensagem.conversation.id, mensagem.inbox.id
     with engine.begin() as conexao:
         item = enfileirar(conexao, mensagem_id=mensagem.id, conversa_id=conversa, caixa_id=caixa)
         if item is not None:
             dados = {"fila": item, "caixa": caixa}
-            registrar(conexao, conversa, TipoEvento.RECEBIDA, dados=dados)
+            registrar(
+                conexao,
+                conversa,
+                TipoEvento.RECEBIDA,
+                versao_catalogo=VERSAO_CATALOGO,
+                duracao_ms=round((time.monotonic() - inicio) * 1000),
+                dados=dados,
+            )
 
 
 @router.post("/chatwoot")

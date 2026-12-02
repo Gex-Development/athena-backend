@@ -1,5 +1,6 @@
 import re
 from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network, ip_address, ip_network
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 
@@ -102,9 +103,33 @@ def conferir_host(host: str) -> str:
     return limpo
 
 
+def sem_pontos(caminho: str) -> str:
+    saida: list[str] = []
+    for segmento in caminho.split("/")[1:]:
+        ponto = segmento.lower().replace("%2e", ".")
+        if ponto == "..":
+            saida = saida[:-1]
+        elif ponto != ".":
+            saida.append(segmento)
+    if ponto in (".", ".."):
+        saida.append("")
+    return "/" + "/".join(saida)
+
+
+def juntar(base: str, destino: str) -> str:
+    origem, alvo = urlsplit(base), urlsplit(destino)
+    relativo = alvo.path and not alvo.netloc and alvo.scheme in ("", origem.scheme)
+    if not origem.netloc or not relativo:
+        return urljoin(base, destino)
+    pasta = "" if alvo.path.startswith("/") else origem.path.rpartition("/")[0] + "/"
+    vazia = "?" if not alvo.query and destino.partition("#")[0].endswith("?") else ""
+    caminho = sem_pontos(pasta + alvo.path) + vazia
+    return alvo._replace(scheme=origem.scheme, netloc=origem.netloc, path=caminho).geturl()
+
+
 def conferir_url(texto: str, base: httpx.URL | None = None) -> httpx.URL:
     try:
-        url = base.join(texto.strip()) if base else httpx.URL(texto.strip())
+        url = httpx.URL(juntar(str(base), texto.strip()) if base else texto.strip())
         host = url.host
     except URL_INVALIDA:
         raise EnderecoRecusado("invalido") from None

@@ -46,7 +46,7 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 |---|---|---|---|---|---|
 | `ATHENA_CHATWOOT_API_URL` | Endereço do Chatwoot | api, worker | Sim | Backend | Chatwoot |
 | `ATHENA_CHATWOOT_CONTA` | Número da conta; a conta 2 é recusada | api, worker | Sim | Backend | Chatwoot |
-| `ATHENA_CHATWOOT_API_TOKEN` | Acesso do usuário do agente, com papel de agente; sem ele, o worker fica parado | api, worker | Quando o token existir | Backend | Perfil do usuário no Chatwoot |
+| `ATHENA_CHATWOOT_API_TOKEN` | Acesso do usuário do agente, com papel de agente; sem ele, o worker fica parado | api, worker | Para ler e atender mensagens | Backend | Perfil do usuário no Chatwoot |
 | `ATHENA_CHATWOOT_WEBHOOK_SECRET` | Confere a assinatura do webhook; vazio recusa toda entrega | api | Para receber mensagens | Backend | Gerado pelo Chatwoot |
 | `ATHENA_CHATWOOT_CAIXAS` | Caixas que as ferramentas podem ler, separadas por vírgula; vazia não libera nenhuma; o serviço recusa subir se uma caixa de `ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO` não estiver nela | api, worker | Para receber e atender mensagens | Backend | Dokploy |
 | `ATHENA_CHATWOOT_CAIXAS_ATENDIMENTO` | Caixas que o webhook aceita, o worker atende e a escrita alcança; vazia não libera nenhuma e deixa o worker parado, e todas precisam estar em `ATHENA_CHATWOOT_CAIXAS` | api, worker | Para receber e atender mensagens | Backend | Dokploy |
@@ -59,19 +59,18 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 
 ## Lake
 
-O container recebe um usuário do IAM só de leitura, pelas variáveis do Dokploy: o servidor fica fora da AWS e não existe role. `AWS_PROFILE` impede o serviço de subir fora do ambiente `local`. A região é `us-east-1`, e o workgroup já impõe o bucket de saída.
+O container recebe um usuário do IAM só de leitura, pelas variáveis do Dokploy. A região é `us-east-1`, e o workgroup já impõe o bucket de saída.
 
-Reservadas: por enquanto, só o comando de saúde consulta o lake. A busca de pedidos do worker ainda não tem consulta ao lake: todo pedido sai como não consultado e o caso vai para uma pessoa.
+O worker busca pedido, estorno, disputa e rastreio só na prata (`gex_db_prod_silver`). Sem a chave, o segredo ou o workgroup, ou se o cliente da AWS não puder ser criado, ele sobe do mesmo jeito: todo pedido sai como não consultado e o caso vai para uma pessoa. O comando de saúde também usa estas variáveis.
 
 | Variável | Função | Serviço | Obrigatória | Dono | Origem |
 |---|---|---|---|---|---|
-| `AWS_REGION` | Região do lake | reservada | Padrão `us-east-1` | Dados | AWS |
-| `AWS_ACCESS_KEY_ID` | Usuário só de leitura | reservada | Para o comando de saúde | Dados | AWS IAM |
-| `AWS_SECRET_ACCESS_KEY` | Usuário só de leitura | reservada | Para o comando de saúde | Dados | AWS IAM |
-| `ATHENA_WORKGROUP` | Workgroup das consultas | reservada | Para o comando de saúde | Dados | Amazon Athena |
-| `ATHENA_OUTPUT` | Bucket dos resultados; dispensável, o workgroup impõe a saída | reservada | Não | Dados | S3 |
-| `ATHENA_LAKE_TETO_BYTES` | Teto de bytes lidos por consulta; passou, a consulta é cancelada | reservada | Padrão 5 GiB | Backend | Código |
-| `AWS_PROFILE` | Proibida fora do ambiente local | nenhum | Não | Dados | Máquina local |
+| `AWS_REGION` | Região do lake | worker | Padrão `us-east-1` | Dados | AWS |
+| `AWS_ACCESS_KEY_ID` | Usuário só de leitura | worker | Para consultar pedidos | Dados | AWS IAM |
+| `AWS_SECRET_ACCESS_KEY` | Usuário só de leitura | worker | Para consultar pedidos | Dados | AWS IAM |
+| `ATHENA_WORKGROUP` | Workgroup das consultas | worker | Para consultar pedidos | Dados | Amazon Athena |
+| `ATHENA_OUTPUT` | Bucket dos resultados; dispensável, o workgroup impõe a saída | worker | Não | Dados | S3 |
+| `ATHENA_LAKE_TETO_BYTES` | Teto de bytes lidos por consulta; passou, a consulta é cancelada; o workgroup corta em 10 GB | worker | Padrão 5 GiB | Backend | Código |
 
 ## O que ligar no Dokploy, em ordem
 
@@ -81,19 +80,6 @@ Reservadas: por enquanto, só o comando de saúde consulta o lake. A busca de pe
 4. Só no worker, `ATHENA_CHATWOOT_ESCRITA`, quando o dono autorizar. O token precisa ser de um usuário membro só das caixas de atendimento.
 5. Só na API, `ATHENA_CHATWOOT_WEBHOOK_SECRET`, por último. O webhook do Chatwoot assina `message_created` e aponta para `/v1/webhooks/chatwoot`. Com o webhook ligado e o worker parado, as mensagens esperam na fila.
 
+As planilhas não são variáveis. No Google Cloud, a URL de retorno do cliente é `ATHENA_URL_PUBLICA` mais `/v1/integracoes/planilhas/callback`. As APIs do Google Sheets e do Google Drive ficam ativadas no projeto. Um admin abre `/v1/integracoes/planilhas/iniciar` para autorizar a leitura das planilhas e do Drive e envia os IDs em `PUT /v1/integracoes/planilhas`. Sem isso, nenhuma planilha é lida.
+
 O modelo do redator não é variável: fica em `athena.configuracao`, na chave `redator`, criada pela migration. Com `ligado` em `false`, a nota sai sem texto sugerido.
-
-## Embedder da base de conhecimento
-
-O embedder não tem variável própria. Quando a base for montada, ele usa `ATHENA_OPENROUTER_API_KEY`, com ZDR exigido por requisição. O modelo é escolhido na montagem da base de conhecimento e não é variável.
-
-## O que veio da V1 e da POC
-
-- **Ficaram:** `OPENROUTER_API_KEY`, `INTEGRATIONS_KEY` e `LOG_LEVEL`, com o prefixo `ATHENA_`; `AWS_REGION`, `ATHENA_OUTPUT` e `ATHENA_WORKGROUP`, com o mesmo nome.
-- **Mudaram de nome:** `ALLOWED_EMAIL_DOMAINS` virou `ATHENA_DOMINIOS_PERMITIDOS`, e `ALLOWED_ORIGINS` virou `ATHENA_ORIGENS_PERMITIDAS`.
-- **Saíram por decisão da task:** `APPWRITE_*`, `VAPID_*`, `TRACK17_API_KEY`, as conexões do MySQL de pedidos e as do Postgres do Chatwoot, incluindo `CHATWOOT_DSN` e `GEX_ATENDIMENTO_DSN`.
-- **Saiu de produção:** `AWS_PROFILE`.
-- **Sem equivalente na V2:** `PORT`, `NODE_ENV`, `ALLOWED_EMAILS`, `OPENROUTER_BASE_URL`, `OPENROUTER_DATA_COLLECTION`, `RATE_LIMIT_PER_MIN`, `MAX_HISTORY_MESSAGES` e as `LLM_*` e `GUARD_*` opcionais. O ZDR substitui `OPENROUTER_DATA_COLLECTION`.
-- **Modelos de IA:** `AI_MODEL`, `VISION_MODEL`, `TRANSCRIBE_MODEL`, `TITLE_MODEL` e `WRITER_MODEL` não existem como variável. O modelo do redator fica em `athena.configuracao`; os da extração e da classificação ainda ficam no código.
-
-O `athena-front` não usa variável de ambiente.

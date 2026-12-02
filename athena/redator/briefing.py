@@ -41,6 +41,7 @@ class Briefing(SemRepr):
     cliente: str = Field(min_length=1)
     objetivo: str = Field(min_length=1)
     mensagens_do_cliente: str = Field(min_length=1)
+    respostas_da_equipe: str | None = None
     primeiro_contato: bool
     assinatura: str = Field(min_length=1)
     idioma: Literal["en", "pt", "es"] = "en"

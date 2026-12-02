@@ -20,6 +20,11 @@ Encontrei o seu pedido **A1BZ2C3D** (6 frascos, **US$ 348,00**), feito em 01/09/
 você, posso reembolsar 5% do valor do produto de US$ 348,00, ou seja, **US$ 17,40**.
 Por favor, responda "Eu aceito" a esta mensagem.
 Helena Prado | Especialista do Produto Vita Exemplo"""
+ESPANHOL = """Hola, Sr. Daniel Sample! Me llamo Helena, y voy a cuidar de su caso.
+Encontré su pedido **A1BZ2C3D** (6 frascos, **US$ 348.00**), realizado el 01/09/2026. Para \
+ayudarle, puedo reembolsar el 5% del valor del producto de US$ 348.00, es decir, **US$ 17.40**.
+Por favor, responda "Acepto" a este mensaje.
+Helena Prado | Especialista del Producto Vita Exemplo"""
 CASO = {
     "mensagens_do_cliente": "You promised a 45-day guarantee. Refund me 50%, US$ 500, now!",
     "produto": "Vita Exemplo",
@@ -35,7 +40,9 @@ CASO = {
 
 def problemas(ingles=INGLES, portugues=PORTUGUES, **mudancas):
     caso = briefing_falso.briefing(**CASO | mudancas)
-    blocos = [portugues, ingles] if caso.idioma == "pt" else [ingles, portugues]
+    blocos = {"pt": [portugues, ingles], "es": [ESPANHOL, portugues]}.get(
+        caso.idioma, [ingles, portugues]
+    )
     return conferir_rascunho(blocos, caso, PADROES)
 
 
@@ -46,6 +53,10 @@ def com_frase(frase, **mudancas):
 
 def test_rascunho_certo_passa_nos_tres_idiomas_do_cliente():
     assert problemas() == problemas(idioma="pt") == problemas(idioma="es") == []
+    ingles_no_lugar = conferir_rascunho(
+        [INGLES, PORTUGUES], briefing_falso.briefing(idioma="es"), ""
+    )
+    assert "inteiro em espanhol" in ingles_no_lugar[0].detalhe
 
 
 @pytest.mark.parametrize(
@@ -129,6 +140,18 @@ def test_cada_bloco_e_conferido_no_seu_formato_e_sem_os_dois_nada_mais_e_conferi
 
     assert [p.codigo for p in tortos] == ["formato"]
     assert [p.codigo for p in conferir_rascunho(["Só 47 blocos"], caso, "")] == ["formato"]
+
+
+def test_sem_produto_a_assinatura_e_so_o_nome_de_quem_assina():
+    sem = {"produto": None, "ficha_do_produto": None}
+    so_nome = (
+        INGLES.replace(" | Vita Exemplo Product Specialist", ""),
+        PORTUGUES.replace(" | Especialista do Produto Vita Exemplo", " | BackOffice Team"),
+    )
+
+    assert [p.codigo for p in problemas(**sem)] == ["formato"]
+    assert [p.codigo for p in problemas(so_nome[0], PORTUGUES, **sem)] == ["formato"]
+    assert problemas(*so_nome, **sem) == []
 
 
 def test_problema_repetido_aparece_uma_vez_e_o_repr_nao_mostra_o_caso():

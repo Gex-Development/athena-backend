@@ -1,13 +1,15 @@
 import logging
 import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 
 from athena.agentes.medidor import Gasto, contar, gasto_da_falha, medido
-from athena.agentes.modelos import Entrada, SaidaPedido
+from athena.agentes.modelos import Entrada, Falta, SaidaPedido
 from athena.eventos.medicao import Medicao
 from athena.ferramentas.contratos import (
     EntradaBuscaPedido,
@@ -28,18 +30,24 @@ from athena.identificacao.identificar import Conversa, Identificacao, Vinculo
 from athena.identificacao.pedidos import Chaves, FontePedidos, Grupo
 from athena.identificacao.resumo import FonteVendas, montar_resumo
 from athena.identificacao.vinculo import perguntar_vinculo
+from athena.lake.executor import ate
 from athena.sensor.consulta import Sensor
 from athena.sensor.estado import Msg
 
 logger = logging.getLogger("athena.fluxo")
 
 PRAZO = 36.0
+CONSULTAS_JUNTAS = 3
 TENTATIVAS = 2
 ESPERA = 12.0
 FORA = SaidaPedido(situacao="indisponivel")
 
 
 class LakeForaDoAr(Exception):
+    pass
+
+
+class RastreioIncerto(Exception):
     pass
 
 
@@ -62,11 +70,12 @@ class FonteVigiada:
             raise LakeForaDoAr from None
 
 
-def ou_nada[T](nome: str, consultar: Callable[[], T], padrao: T) -> T:
+def ou_nada[T](nome: Falta, consultar: Callable[[], T], padrao: T, faltas: list[Falta]) -> T:
     try:
         return consultar()
     except Exception as falha:
-        logger.warning("%s fora do ar (%s)", nome, type(falha).__name__)
+        logger.warning("Pedido sem %s consultado (%s)", nome, type(falha).__name__)
+        faltas.append(nome)
         return padrao
 
 
@@ -87,12 +96,16 @@ class Buscador:
     cliente: httpx.Client | None = None
 
     def __call__(self, entrada: Entrada, medicao: Medicao) -> SaidaPedido:
+        fim = time.monotonic() + PRAZO
+        return ate(fim, self.buscar, entrada, medicao, fim)
+
+    def buscar(self, entrada: Entrada, medicao: Medicao, fim: float) -> SaidaPedido:
         if self.fontes.pedidos is None:
             return FORA
         busca = chaves_da_busca(entrada)
         if busca is None:
             return SaidaPedido(situacao="sem_chave")
-        fonte, fim = FonteVigiada(self.fontes.pedidos), time.monotonic() + PRAZO
+        fonte = FonteVigiada(self.fontes.pedidos)
         falhas: list[ErroModelo] = []
         try:
             saida, identificacao, conversa = procurar(
@@ -111,12 +124,18 @@ class Buscador:
                 raise
             logger.warning("Busca de pedidos sem o modelo (%s)", type(falha).__name__)
             return FORA
+        faltas: list[Falta] = []
+        with ThreadPoolExecutor(CONSULTAS_JUNTAS) as fios:
+            ficha = fios.submit(copy_context().run, self.ficha, saida.pedidos, fonte, faltas)
+            rastreios = fios.submit(copy_context().run, self.rastreios, saida.pedidos, faltas)
+            resumo = fios.submit(copy_context().run, self.resumo, identificacao, conversa, faltas)
         return SaidaPedido(
             situacao=saida.status,
             pedidos=saida.pedidos,
-            ficha=self.ficha(saida.pedidos, fonte),
-            rastreios=self.rastreios(saida.pedidos),
-            resumo=self.resumo(identificacao, conversa),
+            ficha=ficha.result(),
+            rastreios=rastreios.result(),
+            nao_consultados=sorted(faltas),
+            resumo=resumo.result(),
         )
 
     def sem_tempo(self, _: Entrada, __: Medicao) -> SaidaPedido:
@@ -149,7 +168,9 @@ class Buscador:
 
         return contar(medicao, MODELOS[0], chamar, gasto_de)
 
-    def ficha(self, pedidos: Sequence[PedidoEncontrado], fonte: FontePedidos) -> FichaPedido | None:
+    def ficha(
+        self, pedidos: Sequence[PedidoEncontrado], fonte: FontePedidos, faltas: list[Falta]
+    ) -> FichaPedido | None:
         if len(pedidos) != 1 or pedidos[0].codigo_incerto:
             return None
         codigo, plataforma = pedidos[0].codigo, pedidos[0].plataforma
@@ -158,23 +179,26 @@ class Buscador:
             pedido = EntradaFicha(codigo=codigo, plataforma=plataforma)
             return lake_ficha_pedido(pedido, fonte).ficha
 
-        return ou_nada("Ficha do pedido", ler, None)
+        return ou_nada("ficha", ler, None, faltas)
 
-    def rastreios(self, pedidos: Sequence[PedidoEncontrado]) -> list[Rastreio]:
+    def rastreios(self, pedidos: Sequence[PedidoEncontrado], faltas: list[Falta]) -> list[Rastreio]:
         fonte = self.fontes.rastreios
         if fonte is None or len(pedidos) != 1 or pedidos[0].codigo_incerto:
             return []
         codigo, plataforma = pedidos[0].codigo, pedidos[0].plataforma
 
         def ler() -> list[Rastreio]:
-            pedido = EntradaRastreio(codigo=codigo, plataforma=plataforma)
-            return lake_rastreio(pedido, fonte).rastreios
+            saida = lake_rastreio(EntradaRastreio(codigo=codigo, plataforma=plataforma), fonte)
+            if saida.situacao != "pedido_achado":
+                raise RastreioIncerto
+            return saida.rastreios
 
-        return ou_nada("Rastreio", ler, [])
+        return ou_nada("rastreio", ler, [], faltas)
 
-    def resumo(self, identificacao: Identificacao, conversa: Conversa) -> dict[str, Any] | None:
+    def resumo(
+        self, identificacao: Identificacao, conversa: Conversa, faltas: list[Falta]
+    ) -> dict[str, Any] | None:
         fonte, inicio = self.fontes.vendas, conversa.primeira_mensagem
         if fonte is None:
             return None
-        nome = "Resumo do pedido"
-        return ou_nada(nome, lambda: montar_resumo(identificacao, inicio, fonte), None)
+        return ou_nada("resumo", lambda: montar_resumo(identificacao, inicio, fonte), None, faltas)

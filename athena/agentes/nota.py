@@ -1,22 +1,26 @@
 from athena.agentes.modelos import Decisao
 from athena.agentes.regras import Caso, motivo_confirmado, oferta_de_uma_pessoa, pedido_incerto
 from athena.ferramentas.contratos import Classificacao
+from athena.lake.compras import DIAS
 
-COM_TEXTO = {"ok", "sem_confianca", "oferta", "pedido"}
 PEDIDO = {
     "encontrado": "encontrado",
     "ambiguo": "mais de um cliente possível",
-    "sem_chave": "nenhuma compra achada pelos dados da conversa",
+    "sem_chave": (
+        "nenhuma compra achada pelos dados da conversa; a busca cobre as compras da prata"
+        f" dos últimos {DIAS} dias, carregadas até o dia anterior"
+    ),
     "sem_grupo_na_janela": "nenhuma compra no período do caso",
     "indisponivel": "não consultado, a base de pedidos está fora",
 }
 RAZAO = {
     "so_humano": "este caso é sempre de uma pessoa",
     "falta_dado": "falta dado para escrever",
-    "checagem": "não há texto aprovado na conferência",
+    "checagem": "não aprovado na conferência",
     "sem_confianca": "o motivo precisa ser confirmado",
     "oferta": "a oferta precisa de uma pessoa",
     "pedido": "o pedido precisa ser confirmado",
+    "aviso": "revise o aviso antes de enviar",
 }
 CORTADA = "Atenção: a nota completa foi recusada, e parte dela ficou de fora"
 
@@ -28,12 +32,11 @@ def descrever_motivo(lida: Classificacao) -> str:
     return f"{nome}, {'confirmado' if motivo_confirmado(lida) else 'a confirmar'}"
 
 
-def detalhes(caso: Caso, decisao: Decisao) -> list[str]:
+def detalhes(caso: Caso) -> list[str]:
     rascunho = caso.rascunho
-    itens = {"falta_dado": [rascunho.falta or ""], "checagem": caso.checagem.problemas}
-    ditos = [" ".join(item.split()) for item in itens.get(decisao.motivo, [])]
-    linhas = [f"- {dito}" for dito in ditos if dito]
-    if rascunho.texto and caso.checagem.aprovada and decisao.motivo in COM_TEXTO:
+    dito = " ".join((rascunho.falta or "").split())
+    linhas = [f"- {dito}"] if dito else []
+    if rascunho.texto and caso.checagem.aprovada:
         linhas += ["", "Texto sugerido:", rascunho.texto]
     return linhas
 
@@ -41,7 +44,9 @@ def detalhes(caso: Caso, decisao: Decisao) -> list[str]:
 def montar_nota(caso: Caso, decisao: Decisao, completa: bool = True) -> str:
     risco, oferta = caso.avaliacao.risco, caso.oferta
     incerto = caso.pedido.pedidos and pedido_incerto(caso.pedido, caso.citados)
+    faltas = ", ".join(caso.pedido.nao_consultados)
     duvida = ", a confirmar" if incerto else ""
+    duvida += f"; não consultado: {faltas}" if faltas else ""
     sugestao = completa and decisao.motivo == "ok"
     linhas = [
         "Athena: sugestão de resposta" if sugestao else "Athena: caso para revisar",
@@ -54,7 +59,7 @@ def montar_nota(caso: Caso, decisao: Decisao, completa: bool = True) -> str:
         linhas.append(f"Oferta: {oferta.percentual:.0%}, US$ {oferta.valor_usd:.2f}{pessoa}")
     if decisao.motivo in RAZAO:
         linhas.append(f"Atenção: {RAZAO[decisao.motivo]}")
-    linhas += detalhes(caso, decisao) if completa else [CORTADA]
+    linhas += detalhes(caso) if completa else [CORTADA]
     return "\n".join(linhas)
 
 

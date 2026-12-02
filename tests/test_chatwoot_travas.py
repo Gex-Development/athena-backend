@@ -116,7 +116,9 @@ def test_nota(texto, motivo):
     + ["99999-8888", "555.123.4567", "+55    11    99999    8888", "+33 6 12 34 56 78"]
     + ["11\u00ad99999\u00ad8888", "\u202a11\u202c 9999\u200e9 8888", "+ 33 6 12 34 56 78"]
     + ["06 12 34 56 78", "1 1 9 9 9 9 9 8 8 8 8", "2026-11-28 11/99999/8888"]
-    + ["11\ufe0f99999\ufe0f8888", "9\ufe0f\u20e3" * 10],
+    + ["11\ufe0f99999\ufe0f8888", "9\ufe0f\u20e3" * 10, "Tel5593636464", "whatsapp5511987654321"]
+    + ["5593636464ok", "5593636464 5593636465", "5593636464 / 5593636465"]
+    + ["+55 11 98765-4321 123456", "11 99999-8888 | 11 98888-7777"],
 )
 def test_telefone_em_qualquer_forma_fica_fora(telefone):
     assert motivo_de(conferir_nota, f"ligue {telefone} hoje") == "dado_pessoal"
@@ -130,3 +132,14 @@ def test_telefone_em_qualquer_forma_fica_fora(telefone):
 )
 def test_data_lista_e_valor_nao_sao_telefone(numeros):
     assert motivo_de(conferir_nota, f"veja {numeros}.") is None
+
+
+def test_rastreio_do_caso_nao_e_telefone_e_os_outros_continuam_sendo():
+    so_rastreio = "Rastreio UUS6C16710552397280."
+    com_telefone = f"{so_rastreio} Ligue 11 99999-8888."
+    do_caso = ["UUS6C16710552397280"]
+
+    assert motivo_de(conferir_nota, so_rastreio) == "dado_pessoal"
+    assert motivo_de(conferir_nota, com_telefone, do_caso) == "dado_pessoal"
+    assert motivo_de(conferir_nota, so_rastreio, do_caso) is None
+    assert motivo_de(conferir_nota, "ligue 5593636464", ["59363646"]) == "dado_pessoal"

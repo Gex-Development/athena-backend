@@ -10,6 +10,7 @@ from athena.sensor.catalogo import Catalogo
 from athena.sensor.encolher import decidir_com_corte
 from athena.sensor.faixas import Cortes, faixa
 from athena.sensor.marcas import Marca, PerguntaJev
+from athena.sensor.memoria import Memoria, chave_da
 
 TENTATIVAS = 2
 ESPERA = 12.0
@@ -29,12 +30,25 @@ class Sensor:
     ler_cortes: Callable[[], Mapping[str, Cortes]]
     chave: str | None = field(repr=False)
     cliente: httpx.Client | None = None
+    memoria: Memoria | None = None
 
     def abrir(self, conversa_id: int, estado: dict[str, Any]) -> Consulta:
         prazo = time.monotonic() + ORCAMENTO
         return Consulta(self, f"conv-{conversa_id}", estado, self.ler_cortes(), prazo)
 
     def ler(
+        self, codigo: str, pergunta: PerguntaJev, estado: dict[str, Any], sessao: str, prazo: float
+    ) -> tuple[Marca, float | None]:
+        memoria = self.memoria
+        chave = chave_da(self.catalogo.versao, codigo, pergunta, estado) if memoria else ""
+        if memoria and (guardada := memoria.lembrar(chave)):
+            return guardada, 0.0
+        marca, custo = self.ler_no_modelo(codigo, pergunta, estado, sessao, prazo)
+        if memoria and marca.descarte is None:
+            marca = memoria.guardar(chave, marca)
+        return marca, custo
+
+    def ler_no_modelo(
         self, codigo: str, pergunta: PerguntaJev, estado: dict[str, Any], sessao: str, prazo: float
     ) -> tuple[Marca, float | None]:
         leitura = decidir_com_corte(

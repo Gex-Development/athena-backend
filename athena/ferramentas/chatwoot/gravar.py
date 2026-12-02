@@ -133,7 +133,9 @@ class Gravacao:
             sha256 = resumo_da_nota(texto)
             self._guardar(mensagem, sha256)
             nota_id = self._escrever(
-                lambda: self.cliente.nota_privada(alvo, texto, self.prazo),
+                lambda: self.cliente.nota_privada(
+                    alvo, texto, self.prazo, self.entrada.rastreios_do_caso
+                ),
                 lambda lido: self._achar(lido, mensagem, sha256),
             )
             self._guardar(mensagem, sha256, nota_id)
@@ -147,7 +149,7 @@ def chatwoot_gravar(
     travas.conferir_etiquetas(entrada.etiquetas)
     nota, mensagem = entrada.nota_privada, entrada.mensagem_id
     if nota:
-        travas.conferir_nota(nota)
+        travas.conferir_nota(nota, entrada.rastreios_do_caso)
         if mensagem is None:
             raise TravaChatwoot("nota_sem_mensagem")
     time = cliente.time_da(entrada.celula) if entrada.celula else None
