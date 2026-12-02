@@ -3,7 +3,6 @@ from athena.agentes.regras import Caso, motivo_confirmado, oferta_de_uma_pessoa,
 from athena.ferramentas.contratos import Classificacao
 from athena.lake.compras import DIAS
 
-COM_TEXTO = {"ok", "sem_confianca", "oferta", "pedido"}
 PEDIDO = {
     "encontrado": "encontrado",
     "ambiguo": "mais de um cliente possível",
@@ -17,10 +16,11 @@ PEDIDO = {
 RAZAO = {
     "so_humano": "este caso é sempre de uma pessoa",
     "falta_dado": "falta dado para escrever",
-    "checagem": "não há texto aprovado na conferência",
+    "checagem": "não aprovado na conferência",
     "sem_confianca": "o motivo precisa ser confirmado",
     "oferta": "a oferta precisa de uma pessoa",
     "pedido": "o pedido precisa ser confirmado",
+    "aviso": "revise o aviso antes de enviar",
 }
 CORTADA = "Atenção: a nota completa foi recusada, e parte dela ficou de fora"
 
@@ -32,12 +32,11 @@ def descrever_motivo(lida: Classificacao) -> str:
     return f"{nome}, {'confirmado' if motivo_confirmado(lida) else 'a confirmar'}"
 
 
-def detalhes(caso: Caso, decisao: Decisao) -> list[str]:
+def detalhes(caso: Caso) -> list[str]:
     rascunho = caso.rascunho
-    itens = {"falta_dado": [rascunho.falta or ""], "checagem": caso.checagem.problemas}
-    ditos = [" ".join(item.split()) for item in itens.get(decisao.motivo, [])]
-    linhas = [f"- {dito}" for dito in ditos if dito]
-    if rascunho.texto and caso.checagem.aprovada and decisao.motivo in COM_TEXTO:
+    dito = " ".join((rascunho.falta or "").split())
+    linhas = [f"- {dito}"] if dito else []
+    if rascunho.texto and caso.checagem.aprovada:
         linhas += ["", "Texto sugerido:", rascunho.texto]
     return linhas
 
@@ -60,7 +59,7 @@ def montar_nota(caso: Caso, decisao: Decisao, completa: bool = True) -> str:
         linhas.append(f"Oferta: {oferta.percentual:.0%}, US$ {oferta.valor_usd:.2f}{pessoa}")
     if decisao.motivo in RAZAO:
         linhas.append(f"Atenção: {RAZAO[decisao.motivo]}")
-    linhas += detalhes(caso, decisao) if completa else [CORTADA]
+    linhas += detalhes(caso) if completa else [CORTADA]
     return "\n".join(linhas)
 
 

@@ -7,8 +7,12 @@ from athena.ferramentas.regras import limpar
 from athena.redator.identificadores import sem_identificadores
 from athena.redator.leitura import visivel
 
-Idioma = Literal["en", "pt"]
-ORDEM: dict[Idioma, tuple[str, str]] = {"en": ("EN-US", "PT-BR"), "pt": ("PT-BR", "EN-US")}
+Idioma = Literal["en", "pt", "es"]
+ORDEM: dict[Idioma, tuple[str, str]] = {
+    "en": ("EN-US", "PT-BR"),
+    "pt": ("PT-BR", "EN-US"),
+    "es": ("espanhol", "PT-BR"),
+}
 CERCA = re.compile(r"```([^\n]*)")
 ROTULO = r"(?:en(?:-us)?|pt(?:-br)?)"
 ABERTURA = re.compile(rf"resposta(?:\s*\({ROTULO}\)|\s+{ROTULO})?", re.I)

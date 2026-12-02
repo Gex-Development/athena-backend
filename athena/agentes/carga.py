@@ -26,6 +26,10 @@ class MensagemNaoAchada(Exception):
 
 
 def canal_da(conversa: Conversa) -> Canal:
+    contato = conversa.contato
+    so_telefone = contato is not None and bool(contato.telefone) and not contato.email
+    if conversa.canal == "Channel::Api" and so_telefone:
+        return Canal.SMS
     return CANAIS.get(conversa.canal or "", Canal.EMAIL)
 
 

@@ -31,7 +31,7 @@ def montar_sistema(padroes: str, personalizacao: str | None) -> str:
 def montar_pedido(briefing: Briefing) -> str:
     fatos = json.dumps(dados_para_o_modelo(briefing), ensure_ascii=False, indent=1)
     dados = fatos.translate(QUEBRAS_FORA_DO_JSON)
-    primeiro, segundo = ORDEM["pt" if briefing.idioma == "pt" else "en"]
+    primeiro, segundo = ORDEM[briefing.idioma]
     return (
         f"BRIEFING (única fonte dos fatos do caso):\n```json\n{dados}\n```\n\n"
         "Escreva agora a resposta ao cliente do briefing: dois blocos ```resposta "

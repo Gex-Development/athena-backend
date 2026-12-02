@@ -124,8 +124,10 @@ class ClienteEscrita:
         if self.abrir(alvo.conversa, prazo).time != time:
             raise FalhaChatwoot("resposta_invalida")
 
-    def nota_privada(self, alvo: Alvo, texto: str, prazo: Prazo) -> int:
-        travas.conferir_nota(texto)
+    def nota_privada(
+        self, alvo: Alvo, texto: str, prazo: Prazo, do_caso: Sequence[str] = ()
+    ) -> int:
+        travas.conferir_nota(texto, do_caso)
         corpo = {"content": texto, **NOTA_PRIVADA}
         resposta = self._postar(alvo, "messages", corpo, prazo)
         if not isinstance(resposta, dict) or resposta.get("private") is not True:

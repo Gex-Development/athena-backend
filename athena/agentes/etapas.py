@@ -137,8 +137,6 @@ class Etapas:
 
     async def redacao(self, contexto: Contexto, medicao: Medicao) -> Rascunho:
         classificacao = ler_classificacao(contexto)
-        if regras.so_humano(classificacao):
-            return Rascunho(sem_texto="so_humano")
         pedido = PedidoDeTexto(
             entrada=contexto.entrada,
             classificacao=classificacao,
@@ -167,6 +165,9 @@ class Etapas:
                 mensagem_id=contexto.entrada.mensagem_id,
                 atributos=campos,
                 nota_privada=montar_nota(caso, decisao, completa=saida is decisao),
+                rastreios_do_caso=[
+                    r.codigo_rastreio for r in caso.pedido.rastreios if r.codigo_rastreio
+                ],
             )
             try:
                 feita = await self.portas.gravar(gravacao)

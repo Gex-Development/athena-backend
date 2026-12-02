@@ -94,8 +94,10 @@ def na_mesma_caixa(escrita: str, certa: str) -> str:
     return certa.capitalize() if escrita[0].isupper() else certa
 
 
-def corrigir_grafia(texto: str, assinatura: str) -> str:
+def corrigir_grafia(texto: str, assinatura: str, palavras: bool = True) -> str:
     texto = corrigir_nome(texto, partes_do_nome(assinatura))
+    if not palavras:
+        return texto
     for achado in reversed([*PALAVRA.finditer(cobrir_identificadores(texto))]):
         escrita = achado[0].lower()
         certa = "senior" if escrita == "senor" and achado[1] else CERTAS.get(escrita)

@@ -130,13 +130,14 @@ def test_conhecimento_procura_pela_mensagem_e_pelo_motivo_mesmo_so_provavel():
     assert (pedido.pergunta, pedido.motivo) == (TEXTO, "entrega_pedido")
 
 
-def test_redator_recebe_o_caso_inteiro_e_nao_e_chamado_em_motivo_de_uma_pessoa():
+def test_redator_recebe_o_caso_inteiro_e_escreve_tambem_em_motivo_de_uma_pessoa():
     falsas, contexto = PortasFalsas(), ContextoFalso()
     rodar("redacao", falsas, contexto)
     de_pessoa = rodar("redacao", falsas, ContextoFalso(classificacao=classe("saude")))
 
-    assert (de_pessoa.texto, de_pessoa.sem_texto) == (None, "so_humano")
-    [pedido] = falsas.pedidos["redigir"]
+    assert (de_pessoa.texto, de_pessoa.sem_texto) == ("Dear customer, we can help.", None)
+    [pedido, de_saude] = falsas.pedidos["redigir"]
+    assert de_saude.classificacao == classe("saude")
     caso = {"pedido": ACHADO, "avaliacao": avaliacao(), "oferta": OFERTA, "trechos": [TRECHO]}
     assert pedido == PedidoDeTexto(entrada=contexto.entrada, classificacao=classe(), **caso)
 
