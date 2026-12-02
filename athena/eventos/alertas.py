@@ -1,6 +1,5 @@
 import json
 import logging
-import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
@@ -20,12 +19,12 @@ JANELA = timedelta(minutes=15)
 FALHAS_PARA_AVISAR = 3
 INTERVALO_MINIMO = timedelta(hours=1)
 MEMORIA = timedelta(days=2)
+RESERVA = timedelta(minutes=4)
 NUNCA = datetime.min.replace(tzinfo=UTC)
-CODIGO = re.compile(r"[A-Za-z_]{1,60}")
 FALHAS = text(r"""
     WITH falhas AS (
-        SELECT id, em_utc, conversa_id, COALESCE(dados->>'erro', 'desconhecido') AS erro,
-               COALESCE(dados->'grave' = 'true'::jsonb, FALSE) AS grave,
+        SELECT id, em_utc, conversa_id, COALESCE(dados->'grave' = 'true'::jsonb, FALSE) AS grave,
+               COALESCE(substring(dados->>'erro' FROM '^[A-Za-z_]{1,60}$'), 'desconhecido') AS erro,
                COALESCE(substring(COALESCE(dados->>'passo', 'sem_passo') FROM '^[A-Za-z_]{1,60}$'),
                         'desconhecido') AS passo
         FROM athena.eventos
@@ -41,11 +40,9 @@ FALHAS = text(r"""
         FROM medidas WINDOW ordem AS (PARTITION BY passo, grave ORDER BY em_utc, id)
     )
     SELECT passo, grave, count(*) AS total, min(em_utc) AS primeira,
-           array_agg(DISTINCT erro) AS erros,
-           array_agg(conversa_id ORDER BY em_utc DESC, id DESC)
+           array_agg(DISTINCT erro) AS erros, array_agg(conversa_id ORDER BY em_utc DESC, id DESC)
                FILTER (WHERE conversa_id IS NOT NULL) AS conversas
-    FROM rajadas WHERE nova AND (grave OR rajada) GROUP BY passo, grave
-    ORDER BY passo, grave
+    FROM rajadas WHERE nova AND (grave OR rajada) GROUP BY passo, grave ORDER BY passo, grave
 """)
 
 
@@ -63,12 +60,7 @@ class EstadoAlertas(BaseModel):
 
 
 def ler_estado(banco: Engine | Connection, agora: datetime) -> EstadoAlertas:
-    guardado = ler_configuracao(banco, CHAVE_ALERTAS, EstadoAlertas)
-    return guardado or EstadoAlertas(varridoAte=agora)
-
-
-def limpar(valor: str) -> str:
-    return valor if CODIGO.fullmatch(valor) else "desconhecido"
+    return ler_configuracao(banco, CHAVE_ALERTAS, EstadoAlertas) or EstadoAlertas(varridoAte=agora)
 
 
 def exemplos(conversas: list[int] | None) -> str:
@@ -86,7 +78,7 @@ def achar_falhas(conexao: Connection, varrido: datetime, avisos: dict) -> list[P
             f"falha:{linha.passo}" + ":grave" * linha.grave,
             f"Passo {linha.passo}: {linha.total} falha(s){' grave(s)' * linha.grave} "
             f"desde {linha.primeira.astimezone(UTC):%d/%m %H:%M} UTC. "
-            f"Erro: {', '.join(sorted({limpar(e) for e in linha.erros}))}. "
+            f"Erro: {', '.join(sorted(linha.erros))}. "
             f"Conversas: {exemplos(linha.conversas)}.",
         )
         for linha in conexao.execute(FALHAS, parametros)
@@ -117,10 +109,9 @@ def reservar(engine: Engine) -> tuple[datetime, list[Problema]]:
         conexao.execute(TRAVAR, {"trava": CHAVE_ALERTAS})
         agora = datetime.now(UTC)
         estado = ler_estado(conexao, agora)
-        if estado.enviandoDesde:
+        if estado.enviandoDesde and abs(agora - estado.enviandoDesde) < RESERVA:
             return agora, []
-        avisos = {c: em for c, em in estado.enviados.items() if agora - em < MEMORIA}
-        estado.enviados = avisos
+        estado.enviados = avisos = {c: e for c, e in estado.enviados.items() if agora - e < MEMORIA}
         achados = achar_falhas(conexao, estado.varridoAte, avisos)
         problemas = [p for p in achados if agora - avisos.get(p.chave, NUNCA) >= INTERVALO_MINIMO]
         estado.enviandoDesde = agora if problemas else None
