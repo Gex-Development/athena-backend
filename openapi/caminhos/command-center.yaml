@@ -51,6 +51,20 @@ indicadores:
       "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "422": { $ref: "../componentes.yaml#/components/responses/Erro" }
 
+painel:
+  get:
+    tags: [Command Center]
+    summary: Página HTML mínima de latência, custo e falhas, sem script
+    x-estabilidade: firme
+    x-implementada: true
+    x-papel: admin
+    responses:
+      "200":
+        description: Página em português, nos temas claro e escuro
+        content: { text/html: { schema: { type: string } } }
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
+
 fila:
   get:
     tags: [Command Center]
