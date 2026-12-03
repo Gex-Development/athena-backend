@@ -38,6 +38,7 @@ class Entrada(Modelo):
     recusas_anteriores: int | None = Field(default=0, ge=0)
     celula_48h: bool = False
     tem_time: bool = False
+    assinatura: str | None = Field(default=None, repr=False)
 
     @model_validator(mode="after")
     def congelada_na_mensagem(self) -> Entrada:
@@ -50,11 +51,21 @@ class Entrada(Modelo):
         return self
 
 
+MotivoDaGuarda = Literal[
+    "duplicada",
+    "rajada",
+    "rajada_contato",
+    "conversa_duplicada",
+    "teto_custo",
+    "celula_48h",
+]
+
+
 class SaidaGuarda(Modelo):
     barrada: bool
-    motivo: Literal["duplicada", "rajada", "rajada_contato", "teto_custo", "celula_48h"] | None = (
-        None
-    )
+    motivo: MotivoDaGuarda | None = None
+    assinatura: str | None = Field(default=None, repr=False)
+    original: int | None = None
 
 
 Falta = Literal["ficha", "rastreio", "resumo"]

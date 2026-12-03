@@ -1,0 +1,62 @@
+import hashlib
+from datetime import timedelta
+
+from sqlalchemy import Engine, text
+
+from athena.agentes.modelos import Entrada
+from athena.config.settings import Settings
+from athena.ferramentas.contratos import EntradaGravacao
+
+JANELA_DO_DUPLICADO = timedelta(hours=24)
+ETIQUETA_DE_DUPLICADO = "duplicado"
+PRIORIDADE_DA_RAJADA = "P0"
+SEM_DIGITO = str.maketrans("0123456789", "ghijklmnop")
+ORIGINAL = text(
+    "SELECT min(conversa_id) FROM athena.eventos WHERE dados->>'contato' = :contato"
+    " AND dados->>'assinatura' = :assinatura AND conversa_id < :conversa AND em_utc >= :inicio"
+)
+DUPLICADA = (
+    "O mesmo contato abriu outra conversa com o mesmo assunto e a mesma primeira mensagem"
+    " nas últimas 24 horas."
+)
+RAJADA = "Contato em rajada: abriu conversas acima do limite. Prioridade P0, para uma pessoa."
+SEM_RESPOSTA = "A Athena não classificou esta conversa nem sugeriu resposta."
+
+
+def assinar(assunto: object, primeira: str) -> str | None:
+    partes = [" ".join(str(parte or "").split()).casefold() for parte in (assunto, primeira)]
+    if not partes[1]:
+        return None
+    resumo = hashlib.sha256("\n".join(partes).encode(errors="surrogatepass")).hexdigest()
+    return resumo.translate(SEM_DIGITO)
+
+
+def conversa_original(engine: Engine, entrada: Entrada) -> int | None:
+    atual = entrada.mensagem
+    parametros = {
+        "contato": str(atual.contato_id),
+        "assinatura": entrada.assinatura,
+        "conversa": atual.conversa_id,
+        "inicio": atual.recebida_em - JANELA_DO_DUPLICADO,
+    }
+    with engine.connect() as conexao:
+        return conexao.execute(ORIGINAL, parametros).scalar_one()
+
+
+def link_da_conversa(settings: Settings, conversa_id: int) -> str:
+    base = (settings.chatwoot_api_url or "").rstrip("/")
+    return f"{base}/app/accounts/{settings.chatwoot_conta}/conversations/{conversa_id}"
+
+
+def aviso_da_barrada(entrada: Entrada, link: str | None, em_rajada: bool) -> EntradaGravacao:
+    linhas = ["Athena: conversa duplicada" if link else "Athena: contato em rajada"]
+    linhas += [DUPLICADA, f"Conversa original: {link}"] if link else []
+    linhas += [RAJADA] if em_rajada else []
+    return EntradaGravacao(
+        conversa_id=entrada.mensagem.conversa_id,
+        mensagem_id=entrada.mensagem_id,
+        atributos={"ia_prioridade": PRIORIDADE_DA_RAJADA} if em_rajada else {},
+        etiquetas=[ETIQUETA_DE_DUPLICADO] if link else [],
+        nota_privada="\n".join([*linhas, SEM_RESPOSTA]),
+        resolver=bool(link),
+    )

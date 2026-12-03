@@ -26,6 +26,8 @@ ROTAS_ESCRITA = (
     Rota("POST", "/conversations/{numero}/assignments", frozenset({"team_id"})),
     Rota("POST", "/conversations/{numero}/messages", frozenset({"content"}), NOTA_PRIVADA),
 )
+RESOLVIDA = {"status": "resolved"}
+ROTA_DE_RESOLVER = Rota("POST", "/conversations/{numero}/toggle_status", fixos=RESOLVIDA)
 
 
 def _nada() -> None:
@@ -64,7 +66,9 @@ class ClienteEscrita:
         self._caixas = settings.caixas_de_atendimento
         self._times = settings.times_do_chatwoot
         self._etiquetas_48h = settings.etiquetas_48h
-        self._transporte = Transporte(settings, ROTAS_ESCRITA, http)
+        self.resolve = settings.chatwoot_resolver_duplicado
+        rotas = (*ROTAS_ESCRITA, ROTA_DE_RESOLVER) if self.resolve else ROTAS_ESCRITA
+        self._transporte = Transporte(settings, rotas, http)
 
     def time_da(self, celula: Celula) -> int:
         if celula not in self._times:
@@ -139,6 +143,9 @@ class ClienteEscrita:
         ao_confirmar()
         if self.abrir(alvo.conversa, prazo).time != time:
             raise EscritaRecusada("resposta_invalida")
+
+    def resolver(self, alvo: Alvo, prazo: Prazo) -> None:
+        self._postar(alvo, "toggle_status", dict(RESOLVIDA), prazo)
 
     def nota_privada(
         self, alvo: Alvo, texto: str, prazo: Prazo, do_caso: Sequence[str] = ()

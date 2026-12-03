@@ -1,10 +1,12 @@
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from dataclasses import dataclass
 
 from agno.workflow import Parallel
 from pydantic import JsonValue
 
 from athena.agentes import regras
+from athena.agentes.duplicado import aviso_da_barrada
 from athena.agentes.encaminhamento import encaminhar
 from athena.agentes.modelos import (
     Avaliacao,
@@ -57,6 +59,7 @@ class Portas:
     lidos: Callable[[int], Awaitable[dict[str, str]]]
     teto_estourou: Callable[[int], Awaitable[bool]]
     em_rajada: Callable[[Mensagem], Awaitable[bool]]
+    original: Callable[[Entrada], Awaitable[tuple[int, str] | None]]
     de_sistema: Callable[[str | None], bool] = lambda _: False
 
 
@@ -112,10 +115,27 @@ class Etapas:
             return SaidaGuarda(barrada=True, motivo=flood.motivo)
         if self.portas.de_sistema(entrada.email):
             return SaidaGuarda(barrada=False)
-        if await self.portas.em_rajada(entrada.mensagem):
-            return SaidaGuarda(barrada=True, motivo="rajada_contato")
+        if repetida := await self.repetida(entrada):
+            return repetida
         estourou = await self.portas.teto_estourou(entrada.mensagem.contato_id)
-        return SaidaGuarda(barrada=estourou, motivo="teto_custo" if estourou else None)
+        motivo = "teto_custo" if estourou else None
+        return SaidaGuarda(barrada=estourou, motivo=motivo, assinatura=entrada.assinatura)
+
+    async def repetida(self, entrada: Entrada) -> SaidaGuarda | None:
+        original = await self.portas.original(entrada) if entrada.assinatura else None
+        em_rajada = await self.portas.em_rajada(entrada.mensagem)
+        if not original and not em_rajada:
+            return None
+        conversa, link = original or (None, None)
+        if not entrada.recentes:
+            with suppress(GravacaoRecusada):
+                await self.portas.gravar(aviso_da_barrada(entrada, link, em_rajada))
+        return SaidaGuarda(
+            barrada=True,
+            motivo="conversa_duplicada" if original else "rajada_contato",
+            assinatura=entrada.assinatura,
+            original=conversa,
+        )
 
     async def classificacao(self, contexto: Contexto, medicao: Medicao) -> SaidaClassificacao:
         return await self.portas.classificar(para_o_sensor(contexto.entrada), medicao)

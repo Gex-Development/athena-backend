@@ -83,6 +83,7 @@ def test_prazos_de_dentro_acabam_antes_do_passo():
     juntos = min(segundos[Passo.CLASSIFICACAO], segundos[Passo.PEDIDO])
     assert sum(segundos.values()) - juntos < PRAZO_DO_FLUXO
     assert segundos[Passo.DECISAO] > 2 * PRAZO_DA_GRAVACAO
+    assert segundos[Passo.GUARDA] > PRAZO_DA_GRAVACAO
 
 
 def test_ficha_do_redator_so_existe_com_as_planilhas_configuradas():

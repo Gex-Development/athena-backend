@@ -15,11 +15,12 @@ DEVOLVIDAS_NA_GUARDA = ("teto_custo", "celula_48h")
 
 
 def resumo_guarda(saida: SaidaGuarda) -> Resumo:
+    dados = saida.model_dump(include={"assinatura", "original"}, exclude_none=True)
     if not saida.barrada:
-        return TipoEvento.PASSO, {}
+        return TipoEvento.PASSO, dados
     devolvida = saida.motivo in DEVOLVIDAS_NA_GUARDA
     tipo = TipoEvento.DEVOLVIDA_HUMANO if devolvida else TipoEvento.BARRADA_FLOOD
-    return tipo, {"motivo": saida.motivo}
+    return tipo, dados | {"motivo": saida.motivo}
 
 
 def resumo_risco(saida: Avaliacao) -> Resumo:
@@ -59,7 +60,7 @@ def resumo_decisao(saida: Decisao) -> Resumo:
 
 def criar_fluxo(portas: Portas, execucao: Execucao) -> Workflow:
     e, montar = Etapas(portas), execucao.montar
-    guarda = Etapa(Passo.GUARDA, 5, SaidaGuarda, e.guarda, resumo_guarda, lambda s: s.barrada)
+    guarda = Etapa(Passo.GUARDA, 35, SaidaGuarda, e.guarda, resumo_guarda, lambda s: s.barrada)
     etapas = [
         Etapa(Passo.RISCO, 30, Avaliacao, e.risco, resumo_risco),
         Etapa(Passo.CONHECIMENTO, 10, SaidaConhecimento, e.conhecimento, resumo_conhecimento),

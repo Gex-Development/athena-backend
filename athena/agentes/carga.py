@@ -1,5 +1,6 @@
 from collections.abc import Sequence, Set
 
+from athena.agentes.duplicado import assinar
 from athena.agentes.modelos import Entrada, EntradaRecusada
 from athena.ferramentas.celula import reconhecer_48h
 from athena.ferramentas.chatwoot.leitura import ClienteLeitura, Pagina
@@ -103,6 +104,7 @@ def montar_entrada(
         recusas_anteriores=0 if sem_resposta else None,
         celula_48h=da_48h(conversa, ate_aqui, etiquetas_48h),
         tem_time=conversa.time is not None,
+        assinatura=assinar(conversa.assunto, do_cliente[0].texto) if lidas.completa else None,
     )
 
 
