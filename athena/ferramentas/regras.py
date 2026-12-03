@@ -136,9 +136,8 @@ def calcular_risco(entrada: EntradaRisco) -> Risco:
         if score >= 0.3
         else Prioridade.P3
     )
-    return Risco(
-        score=score, prioridade=prioridade, celula=CELULA_POR_MOTIVO.get(motivo, Celula.SAC)
-    )
+    celula = CELULA_POR_MOTIVO.get(entrada.classificacao.motivo or "", Celula.SAC)
+    return Risco(score=score, prioridade=prioridade, celula=celula)
 
 
 def definir_oferta(entrada: EntradaOferta) -> Oferta:

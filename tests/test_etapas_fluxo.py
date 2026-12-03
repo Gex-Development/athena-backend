@@ -179,6 +179,28 @@ def test_motivo_e_irritacao_que_nao_sairam_vao_vazios():
     assert vazios == {"ia_motivo", "ia_submotivo", "ia_irritacao"}
 
 
+@pytest.mark.parametrize(
+    ("confianca", "motivo", "celula", "linha"),
+    [
+        ("alta", "arrependimento", "retencao", "Motivo: arrependimento, confirmado"),
+        ("a_confirmar", None, "sac", "Motivo provável: arrependimento, a confirmar"),
+        ("indefinido", None, "sac", "Motivo: o agente não classificou esta conversa"),
+    ],
+)
+def test_cada_faixa_grava_o_motivo_a_celula_e_o_aviso_dela(confianca, motivo, celula, linha):
+    lida = classe(confianca=contratos.Confianca(confianca))
+    falsas, contexto = PortasFalsas(), ContextoFalso(classificacao=lida)
+    contexto.saidas[Passo.RISCO] = rodar("risco", falsas, contexto)
+
+    rodar("decisao", falsas, contexto)
+
+    [gravacao] = falsas.pedidos["gravar"]
+    lidos = {"ia_motivo": motivo, "ia_confianca": confianca, "ia_celula": celula}
+    assert gravacao.atributos.items() >= lidos.items()
+    assert gravacao.nota_privada.splitlines()[1:3] == [linha, f"Célula: {celula}. Prioridade: P3"]
+    assert motivo or gravacao.celula is None
+
+
 def test_nota_recusada_sai_de_novo_sem_texto_nem_atributos_e_vai_para_uma_pessoa():
     falsas = PortasFalsas(gravar=[GravacaoRecusada(), GRAVADA])
 
