@@ -277,6 +277,19 @@ def test_sem_nota_gravada_nao_ha_sugestao(respostas):
     assert len(falsas.notas) == len(respostas)
 
 
+def test_passada_sem_mudanca_com_atributos_recusados_nao_gera_nota():
+    lida = classe("ruido", contratos.Confianca.A_CONFIRMAR)
+    respostas = [GravacaoRecusada(), contratos.SaidaGravacao(gravados=[])]
+    falsas = PortasFalsas(lidos={"ia_motivo": "ruido"}, gravar=respostas)
+
+    decisao = rodar("decisao", falsas, ContextoFalso(classificacao=lida))
+
+    assert (decisao.acao, decisao.motivo) == ("sem_mudanca", "sem_confianca")
+    assert falsas.notas == [None, None]
+    cortada = falsas.pedidos["gravar"][1]
+    assert (cortada.atributos, cortada.leitura["ia_motivo"]) == ({}, "ruido")
+
+
 @pytest.mark.parametrize("numero", [0, -1, 2**63, "900", True])
 def test_gravacao_so_aceita_numero_de_mensagem_que_cabe_no_banco(numero):
     assert contratos.EntradaGravacao(conversa_id=77).mensagem_id is None

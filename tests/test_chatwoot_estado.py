@@ -291,3 +291,19 @@ def test_gravacao_inteira_no_banco_com_uma_nota_por_mensagem(motor):
     with motor.connect() as conexao:
         guardadas = ler_notas(conexao, 702)
     assert guardadas == {n: (resumo_da_nota(nota), 994 + n) for n in (7, 8)}
+
+
+@com_banco
+def test_leitura_gravada_e_relida_por_conversa(motor):
+    falso = Chatwoot([conversa(702, custom_attributes={}, labels=[])])
+
+    def gravar(leitura):
+        entrada = EntradaGravacao(conversa_id=702, leitura=leitura)
+        return chatwoot_gravar(entrada, cliente(falso), motor)
+
+    assert estado.ler_lidos(motor, 702) == {}
+    gravar({"ia_motivo": "rastreio", "ia_submotivo": None, "ia_risco": 1.0})
+    assert gravar({"ia_motivo": " garantia ", "ia_prioridade": "P2"}).gravados == []
+
+    lidos = {"ia_motivo": "garantia", "ia_submotivo": "", "ia_risco": "1", "ia_prioridade": "P2"}
+    assert (estado.ler_lidos(motor, 702), estado.ler_lidos(motor, 703)) == (lidos, {})
