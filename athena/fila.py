@@ -44,7 +44,8 @@ REIVINDICAR = text("""
               SELECT 1 FROM athena.fila o
               WHERE o.conversa_id = f.conversa_id AND o.estado IN ('pendente', 'executando')
                 AND (o.estado = 'executando' OR o.mensagem_id < f.mensagem_id
-                     OR o.criado_em > now() - make_interval(secs => :janela)
+                     OR o.disponivel_em <= now()
+                        AND o.criado_em > now() - make_interval(secs => :janela)
                         AND o.criado_em <= f.criado_em + make_interval(secs => :janela)))
         ORDER BY f.disponivel_em, f.id
         LIMIT 1
