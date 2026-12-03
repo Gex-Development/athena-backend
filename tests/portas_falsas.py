@@ -17,6 +17,7 @@ class PortasFalsas:
             "gravar": SaidaGravacao(gravados=["nota_privada"]),
             "lidos": {},
             "teto_estourou": False,
+            "em_rajada": False,
         } | trocas
         self.pedidos = {nome: [] for nome in self.respostas}
 

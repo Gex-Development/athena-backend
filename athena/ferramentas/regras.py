@@ -1,7 +1,7 @@
 import re
 import unicodedata
 from collections.abc import Mapping, Sequence, Set
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import NamedTuple
 
@@ -29,6 +29,7 @@ from athena.ferramentas.ficha import desfecho_do_valor
 JANELA_DUPLICADA = timedelta(minutes=10)
 JANELA_RAJADA = timedelta(seconds=60)
 LIMITE_RAJADA = 5
+JANELA_DE_CONVERSAS = timedelta(hours=1)
 
 MOTIVOS_SO_HUMANO = {"saude", "confianca_fraude", "compra_nao_reconhecida"}
 CELULA_POR_MOTIVO = {
@@ -140,6 +141,34 @@ def guarda_flood(entrada: EntradaFlood, recentes: list[Mensagem]) -> SaidaFlood:
     if len(na_janela) + 1 >= LIMITE_RAJADA:
         return SaidaFlood(barrada=True, motivo="rajada")
     return SaidaFlood(barrada=False)
+
+
+def rajada_de_conversas(
+    conversa_id: int,
+    agora: datetime,
+    abertas: Mapping[int, datetime],
+    por_hora: int,
+    por_dia: int,
+) -> bool:
+    todas = {conversa_id: agora} | dict(abertas)
+    dia = agora.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    for inicio, limite in ((agora - JANELA_DE_CONVERSAS, por_hora), (dia, por_dia)):
+        janela = {conversa: em for conversa, em in todas.items() if em >= inicio}
+        primeira = min(janela, key=lambda conversa: (janela[conversa], conversa), default=None)
+        if conversa_id in janela and len(janela) >= limite and conversa_id != primeira:
+            return True
+    return False
+
+
+def remetente_de_sistema(email: str | None, sistemas: Set[str]) -> bool:
+    endereco = (email or "").strip().lower()
+    dominio = endereco.rpartition("@")[2]
+    return bool(endereco) and any(
+        endereco == sistema
+        if "@" in sistema
+        else dominio == sistema or dominio.endswith(f".{sistema}")
+        for sistema in sistemas
+    )
 
 
 def calcular_risco(entrada: EntradaRisco) -> Risco:

@@ -16,6 +16,7 @@ from athena.agentes.redacao import Redator
 from athena.config.settings import Settings
 from athena.eventos.custo import teto_do_contato_estourou
 from athena.eventos.medicao import Medicao, irritacoes_anteriores
+from athena.eventos.rajada import contato_em_rajada
 from athena.ferramentas.chatwoot.escrita import NotaIncerta
 from athena.ferramentas.chatwoot.estado import ler_lidos
 from athena.ferramentas.chatwoot.gravar import gravar_com
@@ -27,12 +28,13 @@ from athena.ferramentas.conhecimento import buscar_conhecimento
 from athena.ferramentas.contratos import (
     EntradaClassificacao,
     EntradaGravacao,
+    Mensagem,
     SaidaClassificacao,
     SaidaGravacao,
 )
 from athena.ferramentas.planilhas.acervo import acervo_de
 from athena.ferramentas.planilhas.ficha import fichas_do_produto, texto_da_ficha
-from athena.ferramentas.regras import MENSAGENS_DE_IRRITACAO_SUBINDO
+from athena.ferramentas.regras import MENSAGENS_DE_IRRITACAO_SUBINDO, remetente_de_sistema
 from athena.ferramentas.sinais import medir_irritacao
 from athena.fila import Item
 from athena.lake.executor import criar_executor
@@ -127,6 +129,13 @@ class Ligador:
     def teto_estourou(self, contato_id: int) -> bool:
         return teto_do_contato_estourou(self.engine, self.settings, contato_id)
 
+    def em_rajada(self, mensagem: Mensagem) -> bool:
+        ids = mensagem.contato_id, mensagem.conversa_id
+        return contato_em_rajada(self.engine, self.settings, *ids)
+
+    def de_sistema(self, email: str | None) -> bool:
+        return remetente_de_sistema(email, self.settings.sistemas)
+
 
 def criar_sensor(engine: Engine, chave: str | None, cliente: httpx.Client | None) -> Sensor:
     lido = catalogo.carregar()
@@ -193,6 +202,8 @@ def ligar(
         gravar=em_fio(ligador.gravar),
         lidos=em_fio(ligador.lidos),
         teto_estourou=em_fio(ligador.teto_estourou),
+        em_rajada=em_fio(ligador.em_rajada),
+        de_sistema=ligador.de_sistema,
     )
     marcas = settings.etiquetas_48h, settings.caixas_de_sms
     carregar = em_fio(lambda item: carregar_do_chatwoot(leitor, item, *marcas))

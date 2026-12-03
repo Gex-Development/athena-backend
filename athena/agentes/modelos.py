@@ -52,7 +52,9 @@ class Entrada(Modelo):
 
 class SaidaGuarda(Modelo):
     barrada: bool
-    motivo: Literal["duplicada", "rajada", "teto_custo", "celula_48h"] | None = None
+    motivo: Literal["duplicada", "rajada", "rajada_contato", "teto_custo", "celula_48h"] | None = (
+        None
+    )
 
 
 Falta = Literal["ficha", "rastreio", "resumo"]

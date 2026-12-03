@@ -35,6 +35,7 @@ from athena.ferramentas.contratos import (
     EntradaConhecimento,
     EntradaFlood,
     EntradaGravacao,
+    Mensagem,
     SaidaChecagem,
     SaidaClassificacao,
     SaidaConhecimento,
@@ -55,6 +56,8 @@ class Portas:
     gravar: Callable[[EntradaGravacao], Awaitable[SaidaGravacao]]
     lidos: Callable[[int], Awaitable[dict[str, str]]]
     teto_estourou: Callable[[int], Awaitable[bool]]
+    em_rajada: Callable[[Mensagem], Awaitable[bool]]
+    de_sistema: Callable[[str | None], bool] = lambda _: False
 
 
 def para_o_sensor(
@@ -107,6 +110,10 @@ class Etapas:
         flood = guarda_flood(EntradaFlood(mensagem=entrada.mensagem), entrada.recentes)
         if flood.barrada:
             return SaidaGuarda(barrada=True, motivo=flood.motivo)
+        if self.portas.de_sistema(entrada.email):
+            return SaidaGuarda(barrada=False)
+        if await self.portas.em_rajada(entrada.mensagem):
+            return SaidaGuarda(barrada=True, motivo="rajada_contato")
         estourou = await self.portas.teto_estourou(entrada.mensagem.contato_id)
         return SaidaGuarda(barrada=estourou, motivo="teto_custo" if estourou else None)
 
