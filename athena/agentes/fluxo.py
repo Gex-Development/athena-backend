@@ -10,7 +10,7 @@ from athena.eventos.medicao import Passo
 from athena.eventos.registro import TipoEvento
 from athena.ferramentas.contratos import SaidaChecagem, SaidaConhecimento
 
-type Resultado = Literal["barrada", "sugerida", "devolvida_humano"]
+type Resultado = Literal["barrada", "sugerida", "devolvida_humano", "sem_mudanca"]
 DEVOLVIDAS_NA_GUARDA = ("teto_custo", "celula_48h")
 
 
@@ -51,6 +51,8 @@ def resumo_checagem(saida: SaidaChecagem) -> Resumo:
 
 
 def resumo_decisao(saida: Decisao) -> Resumo:
+    if saida.acao == "sem_mudanca":
+        return TipoEvento.PASSO, {"acao": saida.acao, "motivo": saida.motivo}
     return TipoEvento(saida.acao), {"motivo": saida.motivo}
 
 

@@ -122,7 +122,7 @@ class Rascunho(Modelo):
 
 
 class Decisao(Modelo):
-    acao: Literal["sugerida", "devolvida_humano"]
+    acao: Literal["sugerida", "devolvida_humano", "sem_mudanca"]
     motivo: Literal[
         "ok",
         "so_humano",

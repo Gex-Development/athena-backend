@@ -17,7 +17,7 @@ from athena.agentes.modelos import (
     SaidaOferta,
     SaidaPedido,
 )
-from athena.agentes.nota import montar_atributos, montar_nota
+from athena.agentes.nota import anotar_mudancas, listar_mudancas, montar_atributos, montar_nota
 from athena.agentes.passo import Contexto, Etapa, Execucao, Resumo
 from athena.eventos.medicao import Medicao, Passo
 from athena.eventos.registro import TipoEvento
@@ -44,6 +44,7 @@ class Portas:
     conhecimento: Callable[[EntradaConhecimento], Awaitable[SaidaConhecimento]]
     redigir: Callable[[PedidoDeTexto, Medicao], Awaitable[Rascunho]]
     gravar: Callable[[EntradaGravacao], Awaitable[SaidaGravacao]]
+    lidos: Callable[[int], Awaitable[dict[str, str]]]
     teto_estourou: Callable[[int], Awaitable[bool]]
 
 
@@ -161,12 +162,16 @@ class Etapas:
         caso = ler_caso(contexto)
         decisao = regras.decidir(caso)
         recusada = Decisao(acao="devolvida_humano", motivo="nota_recusada")
+        lidos = await self.portas.lidos(contexto.entrada.mensagem.conversa_id)
+        mudou = listar_mudancas(lidos, montar_atributos(caso))
         for saida, campos in ((decisao, montar_atributos(caso)), (recusada, {})):
+            calada = saida is decisao and mudou == []
+            nota = anotar_mudancas(montar_nota(caso, decisao, completa=saida is decisao), mudou)
             gravacao = EntradaGravacao(
                 conversa_id=contexto.entrada.mensagem.conversa_id,
                 mensagem_id=contexto.entrada.mensagem_id,
                 atributos=campos,
-                nota_privada=montar_nota(caso, decisao, completa=saida is decisao),
+                nota_privada=None if calada else nota,
                 rastreios_do_caso=[
                     r.codigo_rastreio for r in caso.pedido.rastreios if r.codigo_rastreio
                 ],
@@ -177,5 +182,7 @@ class Etapas:
                 continue
             if "nota_privada" in feita.gravados:
                 return saida
+            if calada and (feita.gravados or feita.preservados_do_humano):
+                return Decisao(acao="sem_mudanca", motivo=decisao.motivo)
             break
         return Decisao(acao="devolvida_humano", motivo="sem_nota")

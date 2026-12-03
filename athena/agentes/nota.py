@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 from athena.agentes.modelos import Decisao
 from athena.agentes.regras import Caso, motivo_confirmado, oferta_de_uma_pessoa, pedido_incerto
 from athena.ferramentas.contratos import Classificacao
@@ -23,6 +25,8 @@ RAZAO = {
     "aviso": "revise o aviso antes de enviar",
 }
 CORTADA = "Atenção: a nota completa foi recusada, e parte dela ficou de fora"
+ANOTADOS = {"ia_motivo": "motivo", "ia_celula": "célula", "ia_confianca": "confiança"}
+PRIORIDADES = ("P3", "P2", "P1", "P0")
 
 
 def descrever_motivo(lida: Classificacao) -> str:
@@ -77,3 +81,28 @@ def montar_atributos(caso: Caso) -> dict[str, str | int | float | bool | None]:
         "ia_risco": risco.score,
         "ia_irritacao": caso.avaliacao.irritacao,
     }
+
+
+def prioridade_subiu(antes: str, agora: str) -> bool:
+    nivel = {valor: n for n, valor in enumerate(PRIORIDADES)}
+    return nivel.get(agora, -1) > nivel.get(antes, -1)
+
+
+def listar_mudancas(lidos: Mapping[str, str], novos: Mapping[str, object]) -> list[str] | None:
+    nomes = ANOTADOS | {"ia_prioridade": "prioridade"}
+    vistos = [chave for chave in nomes if chave in lidos]
+    if not vistos:
+        return None
+    mudou = []
+    for chave in vistos:
+        antes, agora = lidos[chave], str(novos.get(chave) or "")
+        if antes != agora and (chave in ANOTADOS or prioridade_subiu(antes, agora)):
+            mudou.append(f"{nomes[chave]} de {antes or 'vazio'} para {agora or 'vazio'}")
+    return mudou
+
+
+def anotar_mudancas(nota: str, mudou: list[str] | None) -> str:
+    if not mudou:
+        return nota
+    titulo, _, resto = nota.partition("\n")
+    return "\n".join([titulo, f"Mudou: {'; '.join(mudou)}", resto])

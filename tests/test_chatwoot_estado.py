@@ -186,7 +186,7 @@ def test_registro_antigo_e_lido_e_passa_a_lembrar_o_que_e_do_humano(motor):
         assert ler_ultima(conexao, 702) == novo
         colunas = conexao.execute(text("SELECT atributos FROM athena.chatwoot_gravacoes"))
         lido_pelo_codigo_anterior = colunas.scalar_one()
-    listas = {"do_humano": ["celula"], "tentadas": ["email"]}
+    listas = {"do_humano": ["celula"], "tentadas": ["email"], "lidos": []}
     assert lido_pelo_codigo_anterior == {"ia_motivo": ["rastreio"]} | listas
 
 
