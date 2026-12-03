@@ -28,6 +28,12 @@ MENSAGENS_AGRUPADAS = text("""
       AND CAST(e.dados->>'atendidaPela' AS bigint) = :id
     ORDER BY 1
 """)
+HERDADAS = text("""
+    SELECT DISTINCT CAST(e.dados->>'fila' AS bigint) FROM athena.eventos e
+    WHERE e.conversa_id = :conversa AND e.tipo = 'passo' AND e.dados->>'acao' = 'agrupada'
+      AND CAST(e.dados->>'atendidaPela' AS bigint) = ANY(CAST(:ids AS bigint[]))
+    ORDER BY 1
+""")
 REIVINDICAR = text("""
     WITH lider AS (
         SELECT f.conversa_id, f.criado_em FROM athena.fila f
@@ -37,14 +43,19 @@ REIVINDICAR = text("""
           AND NOT EXISTS (
               SELECT 1 FROM athena.fila o
               WHERE o.conversa_id = f.conversa_id AND o.estado IN ('pendente', 'executando')
-                AND (o.estado = 'executando' OR o.mensagem_id < f.mensagem_id))
+                AND (o.estado = 'executando' OR o.mensagem_id < f.mensagem_id
+                     OR o.disponivel_em <= now()
+                        AND o.criado_em > now() - make_interval(secs => :janela)
+                        AND o.criado_em <= f.criado_em + make_interval(secs => :janela)))
         ORDER BY f.disponivel_em, f.id
         LIMIT 1
         FOR UPDATE OF f SKIP LOCKED
     ), juntas AS (
         SELECT f.id, f.mensagem_id = max(f.mensagem_id) OVER () AS ultima
         FROM athena.fila f JOIN lider l USING (conversa_id)
-        WHERE f.estado = 'pendente' AND f.caixa_id = ANY(CAST(:caixas AS bigint[]))
+        WHERE f.estado = 'pendente' AND f.disponivel_em <= now()
+          AND f.criado_em <= now() - make_interval(secs => :janela)
+          AND f.caixa_id = ANY(CAST(:caixas AS bigint[]))
           AND f.criado_em BETWEEN l.criado_em - make_interval(secs => :janela)
                               AND l.criado_em + make_interval(secs => :janela)
     ), agrupadas AS (
@@ -133,7 +144,9 @@ def reivindicar(engine: Engine, caixas: Collection[int], janela: int = 0) -> Ite
             if linha is None:
                 return None
             item = Item(**{**linha, "agrupadas": tuple(linha["agrupadas"])})
-            for agrupada in item.agrupadas:
+            grupo = {"conversa": item.conversa_id, "ids": list(item.agrupadas)}
+            herdadas = conexao.execute(HERDADAS, grupo).scalars().all() if item.agrupadas else []
+            for agrupada in (*item.agrupadas, *herdadas):
                 dados = AGRUPADA | {"fila": agrupada, "atendidaPela": item.id}
                 registrar(conexao, item.conversa_id, TipoEvento.PASSO, dados=dados)
             atendida = {"conversa": item.conversa_id, "id": item.id}

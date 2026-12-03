@@ -152,7 +152,7 @@ class Settings(BaseSettings):
     @field_validator("webhook_token_interno")
     @classmethod
     def exigir_token_longo(cls, valor: str | None) -> str | None:
-        if valor is not None and 0 < len(valor.strip()) < MENOR_TOKEN_INTERNO:
+        if valor and len(valor.strip()) < MENOR_TOKEN_INTERNO:
             raise ValueError(
                 f"ATHENA_WEBHOOK_TOKEN_INTERNO precisa de {MENOR_TOKEN_INTERNO} caracteres ou mais"
             )
@@ -174,8 +174,7 @@ class Settings(BaseSettings):
     @field_validator("remetentes_de_sistema")
     @classmethod
     def recusar_remetente_invalido(cls, valor: str) -> str:
-        remetentes(valor)
-        return valor
+        return valor if remetentes(valor) else cls.model_fields["remetentes_de_sistema"].default
 
     @property
     def times_do_chatwoot(self) -> dict[str, int]:

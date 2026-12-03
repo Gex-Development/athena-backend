@@ -53,10 +53,13 @@ PARADAS = text("""
       AND NOT EXISTS (
           SELECT 1 FROM athena.eventos f
           WHERE f.conversa_id = r.conversa_id AND f.id > r.id
-            AND COALESCE(f.dados->'fila' = r.dados->'fila', TRUE)
+            AND (COALESCE(f.dados->'fila' = r.dados->'fila', TRUE)
+                 OR f.dados->'fila' IN (
+                     SELECT a.dados->'atendidaPela' FROM athena.eventos a
+                     WHERE a.conversa_id = r.conversa_id AND a.tipo = 'passo'
+                       AND a.dados->>'acao' = 'agrupada' AND a.dados->'fila' = r.dados->'fila'))
             AND (f.tipo IN ('barrada_flood', 'sugerida', 'enviada', 'devolvida_humano')
-                 OR f.tipo = 'passo' AND (f.dados->>'passo' = 'decisao'
-                                          OR f.dados->>'acao' = 'agrupada')))
+                 OR f.tipo = 'passo' AND f.dados->>'passo' = 'decisao'))
     GROUP BY 1 ORDER BY desde DESC
 """)
 

@@ -172,7 +172,6 @@ def test_sem_segredo_configurado_recusa_toda_entrega(cliente, segredo):
         (TOKEN, "", 401),
         (None, f"Bearer {TOKEN}", 401),
         (None, "Bearer ", 401),
-        ("  ", "Bearer ", 401),
     ],
 )
 def test_token_interno_abre_a_rota_sem_assinatura_e_sem_ele_fica_fechada(

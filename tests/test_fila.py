@@ -197,6 +197,26 @@ def test_mensagens_seguidas_da_conversa_sao_atendidas_uma_vez_pela_ultima(engine
     assert reivindicar(engine, CAIXAS, 10).id == tardia
 
 
+def test_mensagem_no_debounce_ou_em_espera_nao_e_atendida_antes_da_hora(engine):
+    primeira, segunda = por(engine, 100), por(engine, 101)
+    mudar = text(
+        "UPDATE athena.fila SET criado_em = now() - make_interval(secs => :idade), "
+        "disponivel_em = now() + make_interval(secs => :espera) WHERE id = :id"
+    )
+    with engine.begin() as conexao:
+        conexao.execute(mudar, {"id": primeira, "idade": 11, "espera": 0})
+        conexao.execute(mudar, {"id": segunda, "idade": 5, "espera": 0})
+
+    assert reivindicar(engine, CAIXAS, 10) is None
+
+    with engine.begin() as conexao:
+        conexao.execute(mudar, {"id": segunda, "idade": 11, "espera": 60})
+    item = reivindicar(engine, CAIXAS, 10)
+
+    assert (item.id, item.agrupadas) == (primeira, ())
+    assert estados(engine) == ["executando", "pendente"]
+
+
 def test_posse_de_outro_nao_conclui(engine):
     por(engine, 100)
     item = reivindicar(engine, CAIXAS)
