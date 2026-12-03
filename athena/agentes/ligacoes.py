@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 import httpx
 from sqlalchemy import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
 from athena.agentes.carga import carregar_do_chatwoot
 from athena.agentes.etapas import Portas
@@ -14,7 +15,7 @@ from athena.agentes.pedido import PRAZO, Buscador, Fontes
 from athena.agentes.redacao import Redator
 from athena.config.settings import Settings
 from athena.eventos.custo import teto_do_contato_estourou
-from athena.eventos.medicao import Medicao
+from athena.eventos.medicao import Medicao, irritacoes_anteriores
 from athena.ferramentas.chatwoot.escrita import NotaIncerta
 from athena.ferramentas.chatwoot.estado import ler_lidos
 from athena.ferramentas.chatwoot.gravar import gravar_com
@@ -31,6 +32,7 @@ from athena.ferramentas.contratos import (
 )
 from athena.ferramentas.planilhas.acervo import acervo_de
 from athena.ferramentas.planilhas.ficha import fichas_do_produto, texto_da_ficha
+from athena.ferramentas.regras import MENSAGENS_DE_IRRITACAO_SUBINDO
 from athena.ferramentas.sinais import medir_irritacao
 from athena.fila import Item
 from athena.lake.executor import criar_executor
@@ -46,6 +48,7 @@ logger = logging.getLogger("athena.worker")
 
 PRAZO_DO_PEDIDO = PRAZO + 2.0
 PRAZO_DA_REDACAO = 111.0
+PRAZO_DAS_IRRITACOES = 3.0
 DO_CONTEUDO = {"atributo_desconhecido", "atributo_invalido", "dado_pessoal", "nota_invalida"}
 
 
@@ -91,6 +94,17 @@ class Ligador:
     def medir(self, entrada: EntradaClassificacao, medicao: Medicao) -> Irritacao:
         lida = medir_irritacao(entrada, medido(self.sensor, medicao))
         return Irritacao(irritacao=lida.irritacao, confianca=lida.confianca)
+
+    def irritacoes(self, entrada: Entrada) -> list[int | None] | None:
+        conversa, quantas = entrada.mensagem.conversa_id, MENSAGENS_DE_IRRITACAO_SUBINDO - 1
+        try:
+            return irritacoes_anteriores(self.engine, conversa, entrada.fila_id, quantas)
+        except SQLAlchemyError as falha:
+            logger.warning("Irritações anteriores não lidas (%s)", type(falha).__name__)
+            return None
+
+    def irritacoes_sem_tempo(self, entrada: Entrada) -> None:
+        logger.warning("Irritações anteriores não lidas (prazo)")
 
     def gravar(self, entrada: EntradaGravacao) -> SaidaGravacao:
         try:
@@ -171,6 +185,9 @@ def ligar(
         classificar=em_fio(ligador.classificar),
         buscar_pedido=com_prazo(buscador, PRAZO_DO_PEDIDO, buscador.sem_tempo),
         medir=em_fio(ligador.medir),
+        irritacoes=com_prazo(
+            ligador.irritacoes, PRAZO_DAS_IRRITACOES, ligador.irritacoes_sem_tempo
+        ),
         conhecimento=em_fio(buscar_conhecimento),
         redigir=com_prazo(redator, PRAZO_DA_REDACAO, redator.sem_tempo),
         gravar=em_fio(ligador.gravar),

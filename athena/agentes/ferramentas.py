@@ -117,7 +117,9 @@ class DaPergunta(Argumentos):
 class DoRisco(Argumentos):
     motivo: Motivo
     irritacao: int = Field(ge=1, le=5, description="De 1 (calmo) a 5 (furioso).")
-    mensagens_ultima_hora: int = Field(default=0, ge=0)
+    minutos_sem_resposta: float = Field(
+        default=0, ge=0, description="Minutos que o cliente espera sem resposta."
+    )
     codigo: str | None = Field(default=None, description="Código do pedido, quando houver.")
     plataforma: Plataforma | None = Field(default=None, description="Plataforma da venda.")
 
@@ -257,15 +259,15 @@ class Caixa:
         return Classificacao(motivo=motivo, confianca=Confianca.ALTA, versao_catalogo=versao)
 
     def avaliar(
-        self, motivo: str, ficha: FichaPedido | None, irritacao: int, na_hora: int = 0
+        self, motivo: str, ficha: FichaPedido | None, irritacao: int, espera: float = 0
     ) -> Avaliacao:
         medida = Irritacao(irritacao=irritacao, confianca=Confianca.ALTA)
-        return regras.avaliar(self.classe(motivo), ficha, medida, na_hora)
+        return regras.avaliar(self.classe(motivo), ficha, medida, espera)
 
     def risco(self, entrada: DoRisco) -> BaseModel:
         ficha = self.unico(entrada.codigo, entrada.plataforma)[0] if entrada.codigo else None
-        na_hora = entrada.mensagens_ultima_hora
-        return self.avaliar(entrada.motivo, ficha, entrada.irritacao, na_hora).risco
+        espera = entrada.minutos_sem_resposta
+        return self.avaliar(entrada.motivo, ficha, entrada.irritacao, espera).risco
 
     def oferta(self, entrada: DaOferta) -> SaidaOferta:
         ficha, codigos = self.unico(entrada.codigo, entrada.plataforma)
@@ -331,7 +333,7 @@ class Caixa:
             ferramenta("lake_rastreio", "Envios de um pedido.", DoEnvio, self.rastreio),
             ferramenta(
                 "calcular_risco",
-                "Risco de 0 a 1, prioridade de P0 a P3 e célula do caso.",
+                "Risco de 0 a 1, prioridade de P0 a P3, célula e fatores lidos e sem leitura.",
                 DoRisco,
                 self.risco,
             ),

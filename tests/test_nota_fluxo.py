@@ -12,7 +12,7 @@ from tests.test_regras_fluxo import ACHADO, OFERTA, REPROVADA, ajustar, caso, cl
 
 SUGESTAO = """Athena: sugestão de resposta
 Motivo: arrependimento, confirmado
-Célula: retencao. Prioridade: P3
+Célula: retencao. Prioridade: P3 (sem ler: ameaça de disputa, irritação subindo)
 Pedido: encontrado
 Oferta: 5%, US$ 4.50
 

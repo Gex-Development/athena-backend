@@ -50,7 +50,10 @@ def base_do_item(item: Item) -> Decimal:
 
 
 def desfecho_do_dinheiro(cobrado: Decimal, estornos: Sequence[Estorno]) -> Desfecho:
-    estornado = sum((e.total_usd for e in estornos), ZERO)
+    return desfecho_do_valor(cobrado, sum((e.total_usd for e in estornos), ZERO))
+
+
+def desfecho_do_valor(cobrado: Decimal, estornado: Decimal) -> Desfecho:
     parte = estornado / cobrado if cobrado > 0 else ZERO
     if parte >= PARTE_TOTAL:
         return "estorno_total"

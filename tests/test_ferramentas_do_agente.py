@@ -210,15 +210,15 @@ def test_risco_usa_a_mesma_regra_do_fluxo():
     sem = usar("calcular_risco", motivo="saude", irritacao=5)
     com = usar("calcular_risco", motivo="entrega_pedido", irritacao=1, codigo="AAAA1111")
 
-    assert (sem["score"], sem["prioridade"], sem["celula"]) == (0.9, "P0", "retencao")
-    assert (com["score"], com["celula"]) == (0.0, "sac")
+    assert (sem["score"], sem["prioridade"], sem["celula"]) == (0.15, "P3", "retencao")
+    assert (com["score"], com["celula"]) == (0.19, "sac")
 
 
-def test_risco_conta_as_mensagens_da_ultima_hora():
+def test_risco_conta_a_espera_do_cliente():
     calmo = usar("calcular_risco", motivo="entrega_pedido", irritacao=1)
-    cheio = usar("calcular_risco", motivo="entrega_pedido", irritacao=1, mensagens_ultima_hora=50)
+    parado = usar("calcular_risco", motivo="entrega_pedido", irritacao=1, minutos_sem_resposta=50)
 
-    assert cheio["score"] > calmo["score"]
+    assert (calmo["score"], parado["score"]) == (0.0, 0.1)
 
 
 def test_checagem_so_aceita_o_valor_da_oferta_recalculada():

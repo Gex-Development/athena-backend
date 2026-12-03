@@ -67,13 +67,13 @@ def test_oferta_tem_teto_de_30_por_cento():
 def test_risco_e_classificacao_validam_faixas():
     classificacao = Classificacao(motivo="cancelamento", confianca="alta", versao_catalogo="v3.4")
     entrada = EntradaRisco(
-        classificacao=classificacao, ficha=ficha(), irritacao=4, mensagens_ultima_hora=2
+        classificacao=classificacao, ficha=ficha(), irritacao=4, minutos_sem_resposta=2
     )
 
     assert Risco(score=0.8, prioridade="P1", celula=Celula.RETENCAO).celula == "retencao"
     assert entrada.irritacao == 4
     with pytest.raises(ValidationError):
-        EntradaRisco(classificacao=classificacao, irritacao=6, mensagens_ultima_hora=0)
+        EntradaRisco(classificacao=classificacao, irritacao=6)
     with pytest.raises(ValidationError):
         Risco(score=1.2, prioridade="P0", celula="sac")
 

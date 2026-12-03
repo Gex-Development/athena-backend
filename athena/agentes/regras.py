@@ -1,6 +1,6 @@
-from collections.abc import Iterable, Set
+from collections.abc import Iterable, Sequence, Set
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 from athena.agentes.modelos import Avaliacao, Decisao, Irritacao, Rascunho, SaidaOferta, SaidaPedido
 from athena.ferramentas.celula import MOTIVO_DE_ACOMPANHAMENTO
@@ -20,17 +20,18 @@ from athena.ferramentas.contratos import (
 )
 from athena.ferramentas.regras import (
     CELULA_POR_MOTIVO,
+    ETIQUETA_DE_FRAUDE,
     MOTIVOS_SO_HUMANO,
     calcular_risco,
+    caso_de_fraude,
     checar_resposta,
     definir_oferta,
+    irritacao_subindo,
 )
 from athena.identificacao.janela import normalizar_codigo
 from athena.sensor import estado
 
-HORA = timedelta(hours=1)
 IRRITACAO_ALTA = 4
-SEM_IRRITACAO_LIDA = 1
 
 
 @dataclass(frozen=True)
@@ -52,20 +53,34 @@ def motivo_confirmado(lida: Classificacao) -> bool:
     return lida.confianca == Confianca.ALTA and lida.motivo in CELULA_POR_MOTIVO
 
 
-def mensagens_na_hora(falas: Iterable[Fala], agora: datetime) -> int:
-    return sum(f.autor == "cliente" and agora - f.em_utc < HORA for f in falas)
+def minutos_sem_resposta(falas: Iterable[Fala], agora: datetime) -> float:
+    inicio = agora
+    for fala in reversed(sorted(falas, key=lambda dita: dita.em_utc)):
+        if fala.autor != "cliente":
+            break
+        inicio = fala.em_utc
+    return max((agora - inicio).total_seconds() / 60, 0.0)
+
+
+def etiquetas_de_fila(classificacao: Classificacao) -> list[str]:
+    return [ETIQUETA_DE_FRAUDE] if caso_de_fraude(classificacao) else []
 
 
 def avaliar(
-    classificacao: Classificacao, ficha: FichaPedido | None, medida: Irritacao, na_hora: int
+    classificacao: Classificacao,
+    ficha: FichaPedido | None,
+    medida: Irritacao,
+    espera: float,
+    anteriores: Sequence[int | None] | None = None,
 ) -> Avaliacao:
     lida = None if medida.confianca == Confianca.INDEFINIDO else medida.irritacao
     risco = calcular_risco(
         EntradaRisco(
             classificacao=classificacao,
             ficha=ficha,
-            irritacao=lida or SEM_IRRITACAO_LIDA,
-            mensagens_ultima_hora=na_hora,
+            irritacao=lida,
+            minutos_sem_resposta=espera,
+            irritacao_subindo=irritacao_subindo(lida, anteriores),
         )
     )
     irritado = medida.confianca == Confianca.ALTA and (lida or 0) >= IRRITACAO_ALTA

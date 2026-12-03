@@ -36,12 +36,13 @@ def msg(texto, segundos_atras=0, contato=1):
     )
 
 
-def ficha(desfecho="sem_estorno", cobrado="364.66"):
+def ficha(desfecho="sem_estorno", cobrado="364.66", estornado="0"):
     return FichaPedido(
         codigo="A2KZ8KVJ",
         plataforma="buygoods",
         valor_sem_taxas_usd=Decimal("348.00"),
         valor_cobrado_usd=Decimal(cobrado),
+        estornado_usd=Decimal(estornado),
         desfecho=desfecho,
     )
 
@@ -54,22 +55,48 @@ def test_flood_barra_duplicada_e_rajada_e_deixa_passar_o_normal():
     assert guarda_flood(EntradaFlood(mensagem=msg("oi")), outros).barrada is False
 
 
-def risco(motivo, irritacao=1, **extra):
+def risco(motivo="entrega_pedido", irritacao=1, **fatos):
     classificacao = Classificacao(motivo=motivo, confianca="alta", versao_catalogo="v3.4")
-    return calcular_risco(
-        EntradaRisco(
-            classificacao=classificacao, irritacao=irritacao, mensagens_ultima_hora=0, **extra
-        )
-    )
+    return calcular_risco(EntradaRisco(classificacao=classificacao, irritacao=irritacao, **fatos))
 
 
-def test_risco_define_prioridade_e_celula_por_regra():
-    calmo = risco("entrega_pedido")
+def test_celula_sai_do_motivo_e_o_motivo_nao_soma_no_risco():
+    calmo = risco()
     assert (calmo.score, calmo.prioridade, calmo.celula) == (0.0, "P3", "sac")
     assert risco("arrependimento", irritacao=3).celula == "retencao"
     assert risco("acompanhamento_reembolso").celula == "bko"
-    grave = risco("confianca_fraude", irritacao=5, ficha=ficha("disputa", "900"))
-    assert (grave.score, grave.prioridade) == (1.0, "P0")
+    assert risco("compra_nao_reconhecida").score == risco("saude").score == 0.0
+
+
+SEM_SINAL = {"ameaca_disputa": False, "irritacao_subindo": False, "minutos_sem_resposta": 15}
+TODOS = {"ameaca_disputa": True, "irritacao_subindo": True, "minutos_sem_resposta": 30}
+
+
+@pytest.mark.parametrize(
+    ("fatos", "score", "prioridade"),
+    [
+        ({"ficha": ficha(cobrado="425")}, 0.30, "P2"),
+        ({"ficha": ficha(cobrado="1700")}, 0.45, "P2"),
+        ({"ficha": ficha("estorno_parcial", "850")}, 0.38, "P2"),
+        ({"ficha": ficha("estorno_com_restocking", "850")}, 0.38, "P2"),
+        ({"ficha": ficha("estorno_total", "850")}, 0.30, "P2"),
+        ({"ficha": ficha("disputa", "850")}, 0.45, "P2"),
+        ({"ficha": ficha("disputa", "850", estornado="850")}, 0.30, "P2"),
+        ({"irritacao": 5}, 0.15, "P3"),
+        (SEM_SINAL, 0.0, "P3"),
+        ({"ameaca_disputa": True, "irritacao": 2}, 0.29, "P3"),
+        ({"ameaca_disputa": True, "irritacao_subindo": True}, 0.30, "P2"),
+        ({"ameaca_disputa": True, "irritacao": 5, "minutos_sem_resposta": 28.5}, 0.49, "P2"),
+        ({"ameaca_disputa": True, "irritacao": 5, "minutos_sem_resposta": 30}, 0.50, "P1"),
+        ({"ameaca_disputa": True, "ficha": ficha(cobrado="820")}, 0.69, "P1"),
+        ({"ameaca_disputa": True, "ficha": ficha(cobrado="850")}, 0.70, "P0"),
+        (TODOS | {"irritacao": 5, "ficha": ficha(cobrado="900")}, 1.0, "P0"),
+    ],
+)
+def test_risco_soma_os_seis_fatores_e_corta_as_faixas(fatos, score, prioridade):
+    saida = risco(**fatos)
+
+    assert (saida.score, saida.prioridade) == (score, prioridade)
 
 
 @pytest.mark.parametrize(

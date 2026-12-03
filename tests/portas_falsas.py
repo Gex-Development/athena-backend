@@ -11,6 +11,7 @@ class PortasFalsas:
             "classificar": SaidaClassificacao(classificacao=classe(), custo_usd=0.01),
             "buscar_pedido": ACHADO,
             "medir": irritacao(2),
+            "irritacoes": (),
             "conhecimento": SaidaConhecimento(trechos=[]),
             "redigir": TEXTO,
             "gravar": SaidaGravacao(gravados=["nota_privada"]),
