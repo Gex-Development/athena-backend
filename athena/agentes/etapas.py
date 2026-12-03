@@ -174,8 +174,8 @@ class Etapas:
         lidos = await self.portas.lidos(contexto.entrada.mensagem.conversa_id)
         leitura = montar_leitura(caso)
         mudou = listar_mudancas(lidos, leitura)
+        calada = mudou == []
         for saida, campos in ((decisao, montar_atributos(caso)), (recusada, {})):
-            calada = saida is decisao and mudou == []
             nota = anotar_mudancas(montar_nota(caso, decisao, completa=saida is decisao), mudou)
             gravacao = EntradaGravacao(
                 conversa_id=contexto.entrada.mensagem.conversa_id,
@@ -195,7 +195,7 @@ class Etapas:
                 continue
             if "nota_privada" in feita.gravados:
                 return saida
-            if calada and (feita.gravados or feita.preservados_do_humano):
+            if calada and (saida is recusada or feita.gravados or feita.preservados_do_humano):
                 return Decisao(acao="sem_mudanca", motivo=decisao.motivo)
             break
         return Decisao(acao="devolvida_humano", motivo="sem_nota")
