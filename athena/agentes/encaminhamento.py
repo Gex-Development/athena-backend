@@ -1,13 +1,13 @@
 from athena.agentes.modelos import Entrada
 from athena.agentes.regras import Caso, motivo_confirmado
 from athena.ferramentas.chatwoot.avisos import Desfecho, anotar, linha_do_time
-from athena.ferramentas.contratos import Canal, EntradaGravacao
+from athena.ferramentas.contratos import Canal, Celula, EntradaGravacao
 
 ETIQUETAS_DO_CANAL = {Canal.SMS: ["sms"], Canal.EMAIL: ["email"]}
 
 
 def razao_sem_time(entrada: Entrada, caso: Caso) -> Desfecho | None:
-    if entrada.canal == Canal.SMS:
+    if entrada.canal == Canal.SMS and caso.avaliacao.risco.celula != Celula.RETENCAO:
         return "sms"
     if entrada.tem_time:
         return "ja_tem"
