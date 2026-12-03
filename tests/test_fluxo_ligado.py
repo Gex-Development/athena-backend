@@ -58,7 +58,7 @@ TRILHA = {"recebida": 1, "classificada": 1, "pedido_buscado": 1, "passo": 6}
 
 
 class Cenario:
-    def __init__(self, engine, ia=None, fontes=None, escrita=True, **campos):
+    def __init__(self, engine, ia=None, fontes=None, escrita=True, times="", **campos):
         self.engine, self.ia = engine, ia or OpenRouterFalso()
         contato = {"id": 12, "name": "Daniel Sample", "email": CLIENTE, "phone_number": None}
         meta = {"channel": "Channel::Email", "sender": contato}
@@ -74,6 +74,7 @@ class Cenario:
             chatwoot_caixas="62,63",
             chatwoot_caixas_atendimento="62",
             chatwoot_escrita=escrita,
+            chatwoot_times=times,
             openrouter_api_key="chave-inventada",
         )
         fontes = Fontes(LakeFalso(PEDIDO)) if fontes is None else fontes
@@ -141,7 +142,7 @@ def pela_rota(cliente, monkeypatch):
 def test_da_entrega_assinada_a_uma_nota_privada_com_a_trilha_na_rota(
     cliente, banco, sem_vazamento, monkeypatch
 ):
-    cenario = Cenario(banco)
+    cenario = Cenario(banco, times="sac=3")
     assert mandar(cliente).json() == {"status": "ok"}
 
     cenario.atender()
@@ -151,8 +152,11 @@ def test_da_entrega_assinada_a_uma_nota_privada_com_a_trilha_na_rota(
     assert "Pedido: encontrado\n" in nota and nota.endswith(INGLES)
     publicas = [m for m in cenario.chatwoot.mensagens[77] if m["message_type"] == 1]
     assert [m["private"] for m in publicas] == [True]
-    assert cenario.escritas == ["custom_attributes", "messages"]
-    assert cenario.chatwoot.conversas[77]["custom_attributes"]["ia_motivo"] == "entrega_pedido"
+    assert cenario.escritas == ["custom_attributes", "labels", "assignments", "messages"]
+    gravada = cenario.chatwoot.conversas[77]
+    assert gravada["custom_attributes"]["ia_motivo"] == "entrega_pedido"
+    assert (gravada["labels"], gravada["meta"]["team"]) == (["email"], {"id": 3})
+    assert "\nTime: sac, atribuído pela Athena\n" in nota
     assert cenario.ia.perguntas == ["A4", "C1", "C2_entrega_pedido_recebido"]
 
     resposta = pela_rota(cliente, monkeypatch)
@@ -467,7 +471,7 @@ def test_nota_que_saiu_publica_para_o_item_com_alerta_grave_e_nao_sai_de_novo(
     cenario.atender("morta")
 
     assert ler(banco, "tentativas, falha_erro") == [(antes + 1, "GravacaoIncerta")]
-    assert cenario.escritas == ["custom_attributes", "messages"]
+    assert cenario.escritas == ["custom_attributes", "labels", "messages"]
     assert motivos(banco) == ["gravacao_incerta"]
     graves = [e.dados["grave"] for e in listar(banco, tipo=TipoEvento.FALHOU)]
     assert True in graves

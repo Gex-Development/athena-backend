@@ -26,10 +26,10 @@ class MensagemNaoAchada(Exception):
     pass
 
 
-def canal_da(conversa: Conversa) -> Canal:
+def canal_da(conversa: Conversa, caixas_sms: Set[int] = frozenset()) -> Canal:
     contato = conversa.contato
     so_telefone = contato is not None and bool(contato.telefone) and not contato.email
-    if conversa.canal == "Channel::Api" and so_telefone:
+    if conversa.caixa in caixas_sms or (conversa.canal == "Channel::Api" and so_telefone):
         return Canal.SMS
     return CANAIS.get(conversa.canal or "", Canal.EMAIL)
 
@@ -70,6 +70,7 @@ def montar_entrada(
     conversa: Conversa,
     lidas: Pagina[DoChatwoot],
     etiquetas_48h: Set[str] = frozenset(),
+    caixas_sms: Set[int] = frozenset(),
 ) -> Entrada:
     contato = conversa.contato
     if contato is None:
@@ -93,7 +94,7 @@ def montar_entrada(
         caixa_id=conversa.caixa,
         mensagem_id=item.mensagem_id,
         mensagem=do_cliente[-1],
-        canal=canal_da(conversa),
+        canal=canal_da(conversa, caixas_sms),
         falas=falas_de(ate_aqui),
         recentes=do_cliente[:-1],
         nome=contato.nome,
@@ -101,15 +102,19 @@ def montar_entrada(
         telefone=contato.telefone,
         recusas_anteriores=0 if sem_resposta else None,
         celula_48h=da_48h(conversa, ate_aqui, etiquetas_48h),
+        tem_time=conversa.time is not None,
     )
 
 
 def carregar_do_chatwoot(
-    leitor: ClienteLeitura, item: Item, etiquetas_48h: Set[str] = frozenset()
+    leitor: ClienteLeitura,
+    item: Item,
+    etiquetas_48h: Set[str] = frozenset(),
+    caixas_sms: Set[int] = frozenset(),
 ) -> Entrada:
     prazo = Prazo(PRAZO)
     conversa = leitor.conversa(item.conversa_id, prazo)
     if conversa is None:
         raise EntradaRecusada
     lidas = leitor.mensagens(conversa, MAX_MENSAGENS, prazo)
-    return montar_entrada(item, conversa, lidas, etiquetas_48h)
+    return montar_entrada(item, conversa, lidas, etiquetas_48h, caixas_sms)

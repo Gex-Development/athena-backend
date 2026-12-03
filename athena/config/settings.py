@@ -91,6 +91,7 @@ class Settings(BaseSettings):
     chatwoot_webhook_secret: Segredo = None
     chatwoot_caixas: str = ""
     chatwoot_caixas_atendimento: str = ""
+    chatwoot_caixas_sms: str = ""
     chatwoot_escrita: bool = False
     chatwoot_times: str = ""
     chatwoot_etiquetas_48h: str = "time-48h"
@@ -137,7 +138,7 @@ class Settings(BaseSettings):
             raise ValueError("ATHENA_CHATWOOT_CONTA aponta para uma conta proibida")
         return valor
 
-    @field_validator("chatwoot_caixas", "chatwoot_caixas_atendimento")
+    @field_validator("chatwoot_caixas", "chatwoot_caixas_atendimento", "chatwoot_caixas_sms")
     @classmethod
     def recusar_lista_invalida(cls, valor: str) -> str:
         numeros(valor)
@@ -158,6 +159,10 @@ class Settings(BaseSettings):
     @property
     def caixas_de_atendimento(self) -> frozenset[int]:
         return numeros(self.chatwoot_caixas_atendimento)
+
+    @property
+    def caixas_de_sms(self) -> frozenset[int]:
+        return numeros(self.chatwoot_caixas_sms)
 
     @model_validator(mode="after")
     def conferir_caixas(self) -> Settings:

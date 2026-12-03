@@ -5,6 +5,7 @@ from agno.workflow import Parallel
 from pydantic import JsonValue
 
 from athena.agentes import regras
+from athena.agentes.encaminhamento import encaminhar
 from athena.agentes.modelos import (
     Avaliacao,
     Decisao,
@@ -187,6 +188,7 @@ class Etapas:
                     r.codigo_rastreio for r in caso.pedido.rastreios if r.codigo_rastreio
                 ],
             )
+            gravacao = encaminhar(gravacao, contexto.entrada, caso)
             try:
                 feita = await self.portas.gravar(gravacao)
             except GravacaoRecusada:

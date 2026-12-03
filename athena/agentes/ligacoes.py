@@ -194,5 +194,6 @@ def ligar(
         lidos=em_fio(ligador.lidos),
         teto_estourou=em_fio(ligador.teto_estourou),
     )
-    carregar = em_fio(lambda item: carregar_do_chatwoot(leitor, item, settings.etiquetas_48h))
+    marcas = settings.etiquetas_48h, settings.caixas_de_sms
+    carregar = em_fio(lambda item: carregar_do_chatwoot(leitor, item, *marcas))
     return Ligacoes(portas, carregar, sensor.catalogo.versao)

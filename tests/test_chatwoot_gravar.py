@@ -17,6 +17,7 @@ from tests.test_chatwoot_escrita import cliente
 PACOTE = Path(modulo.__file__).parents[2]
 NOTA = "Sugestão da Athena."
 OUTRA = "Outra sugestão."
+COM_TIME = f"{NOTA}\nTime: sac, atribuído pela Athena"
 CONVERSA = "/conversations/702"
 COMPLETA = {
     "atributos": {"ia_motivo": "rastreio", "ia_risco": 0.4},
@@ -111,7 +112,8 @@ def perder_resposta(falso, recurso, aplicou=True, rele=True, depois=(), confirma
         raise httpx.ReadTimeout("x")
 
     falso.escrever = escrever
-    with pytest.raises(FalhaChatwoot, match="invalida|encontrado" if confirma else "tempo"):
+    falha = pytest.raises(FalhaChatwoot, match="invalida|encontrado" if confirma else "tempo")
+    with nullcontext() if confirma and rele and recurso != "custom_attributes" else falha:
         gravar(falso, **campos)
     falso.escrever = normal
     falso.fixas.clear()
@@ -123,7 +125,7 @@ def perder_resposta(falso, recurso, aplicou=True, rele=True, depois=(), confirma
 def test_tempo_esgotado_nao_vira_edicao_humana_nem_nota_repetida(falso, recurso, aplicou, rele):
     perder_resposta(falso, recurso, aplicou, rele)
     assert gravar(falso).gravados == TUDO
-    assert notas(falso) == [NOTA]
+    assert notas(falso) == [COM_TIME]
 
 
 @pytest.mark.parametrize("aplicou", [True, False])
@@ -135,7 +137,7 @@ def test_uma_nota_por_mensagem_mesmo_com_outro_texto(falso, aplicou):
     assert notas(falso) == [NOTA] * 3
 
 
-@pytest.mark.parametrize(("aplicou", "ficam"), [(True, [NOTA]), (False, [OUTRA])])
+@pytest.mark.parametrize(("aplicou", "ficam"), [(True, [COM_TIME]), (False, [OUTRA])])
 def test_texto_novo_depois_da_resposta_perdida_nao_repete_a_nota(falso, aplicou, ficam):
     perder_resposta(falso, "messages", aplicou, rele=False)
     falso.mensagens.setdefault(702, []).extend(mensagem(n) for n in range(1100, 1150))
@@ -382,7 +384,8 @@ def test_so_objeto_ou_lista_confirma_a_escrita(falso, recurso, campo, corpo):
     rota = f"POST {CONVERSA}/{recurso}"
     falso.conversas[702] |= VAZIO
     falso.fixas[rota] = httpx.Response(200, text=corpo)
-    with pytest.raises(FalhaChatwoot, match="resposta_invalida"):
+    falha = pytest.raises(FalhaChatwoot, match="resposta_invalida")
+    with nullcontext() if RESPOSTAS[corpo] and recurso != "custom_attributes" else falha:
         gravar(falso, **{pedido: PEDIDO[pedido]})
     del falso.fixas[rota]
     saida = gravar(falso, **{pedido: PEDIDO[pedido]})
@@ -544,7 +547,6 @@ def durante(falso, caminho, **campos):
     [
         ({"atributos": {"order": "x"}}, "atributo_desconhecido"),
         ({"etiquetas": ["humano"]}, "etiqueta_proibida"),
-        ({"celula": "48h"}, "celula_sem_time"),
         ({"nota_privada": "fale com ana@exemplo.com"}, "dado_pessoal"),
         ({"nota_privada": " "}, "nota_invalida"),
         ({"mensagem_id": None}, "nota_sem_mensagem"),
@@ -554,6 +556,17 @@ def test_um_campo_recusado_barra_tudo_antes_de_qualquer_pedido(falso, campos, mo
     with pytest.raises(TravaChatwoot, match=motivo):
         gravar(falso, **COMPLETA | campos)
     assert falso.pedidos == []
+
+
+def test_etiqueta_e_time_recusados_nao_derrubam_os_atributos_nem_a_nota(falso):
+    falso.fixas[f"POST {CONVERSA}/labels"] = httpx.Response(422)
+    saida = gravar(falso, **COMPLETA | {"celula": "bko"})
+    assert saida.gravados == ["ia_motivo", "ia_risco", "nota_privada"]
+    avisos = [
+        "Etiquetas não confirmadas pelo Chatwoot: ia-sugeriu",
+        "Time: não atribuído; falta um time válido para a célula bko na configuração",
+    ]
+    assert notas(falso) == ["\n".join([NOTA, *avisos])]
 
 
 def test_so_chatwoot_gravar_usa_o_cliente_de_escrita():

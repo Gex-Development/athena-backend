@@ -27,10 +27,10 @@ def chatwoot(*mensagens, **campos):
     return falso
 
 
-def carregar(*mensagens, item=ITEM, caixas="62", **campos):
+def carregar(*mensagens, item=ITEM, caixas="62", sms=frozenset(), **campos):
     ajustes = BASE | {"chatwoot_caixas": caixas, "chatwoot_caixas_atendimento": ""}
     leitor = ClienteLeitura(Settings(**ajustes), chatwoot(*mensagens, **campos).http)
-    return carregar_do_chatwoot(leitor, item)
+    return carregar_do_chatwoot(leitor, item, caixas_sms=sms)
 
 
 def do_agente(numero, **campos):
@@ -93,6 +93,11 @@ def test_caixa_de_api_com_contato_so_de_telefone_e_sms(contato, esperado):
         carregar(mensagem(900), meta={"channel": "Channel::Api", "sender": sender}).canal
         == esperado
     )
+
+
+def test_caixa_da_lista_de_sms_e_sms_mesmo_com_e_mail_no_contato():
+    assert carregar(mensagem(900)).canal == Canal.EMAIL
+    assert carregar(mensagem(900), sms={62}).canal == Canal.SMS
 
 
 @pytest.mark.parametrize(
