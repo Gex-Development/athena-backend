@@ -36,6 +36,8 @@ def motivo_de(conferir, *argumentos):
         ({"account_id": 9}, "caixa_fora_da_lista"),
         ({"labels": ["humano"]}, "conversa_protegida"),
         ({"labels": ["x", " Página Obrigado "]}, "conversa_protegida"),
+        ({"labels": ["Time_48H"]}, "conversa_protegida"),
+        ({"custom_attributes": {"celula_48h_codigo": "GMT48H"}}, "conversa_protegida"),
     ],
 )
 def test_so_escreve_na_caixa_da_lista_e_fora_de_conversa_protegida(campos, motivo):

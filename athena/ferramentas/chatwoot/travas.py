@@ -1,11 +1,12 @@
 import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 from typing import Any, Literal
 
 from pydantic import AliasPath, Field
 
 from athena.eventos.registro import EMAIL
+from athena.ferramentas.celula import ATRIBUTO_48H, reconhecer_48h
 from athena.ferramentas.chatwoot.modelos import DaApi, Id
 
 type MotivoTrava = Literal[
@@ -79,10 +80,14 @@ def _proibida(etiqueta: str) -> bool:
     return re.sub(r"[^a-z0-9]", "", simples) in ETIQUETAS_PROIBIDAS
 
 
-def conferir_alvo(alvo: Alvo, conta: int, caixas: frozenset[int]) -> None:
+def conferir_alvo(
+    alvo: Alvo, conta: int, caixas: frozenset[int], etiquetas_48h: Set[str] = frozenset()
+) -> None:
     if alvo.conta != conta or alvo.caixa not in caixas:
         raise TravaChatwoot("caixa_fora_da_lista")
     if any(map(_proibida, alvo.etiquetas)):
+        raise TravaChatwoot("conversa_protegida")
+    if reconhecer_48h((), alvo.etiquetas, alvo.atributos.get(ATRIBUTO_48H), etiquetas_48h):
         raise TravaChatwoot("conversa_protegida")
 
 

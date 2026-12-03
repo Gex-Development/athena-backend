@@ -13,6 +13,7 @@ from athena.agentes.ligacoes import ligar
 from athena.agentes.pedido import Fontes
 from athena.config.painel import gravar_configuracao
 from athena.config.settings import Settings, get_settings
+from athena.eventos.alertas import achar_paradas
 from athena.eventos.registro import TipoEvento, listar
 from athena.identificacao.pedidos import Item as ItemVendido
 from athena.redator.configuracao import CHAVE, ConfiguracaoRedator
@@ -351,6 +352,34 @@ def test_conversa_protegida_ou_movida_de_caixa_nao_recebe_nada(cliente, banco, c
     cenario.atender("morta" if "inbox_id" in campos else "concluida")
 
     assert (cenario.notas, cenario.escritas) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("campos", "texto"),
+    [
+        ({}, f"{FALA} Ref sslm48h-1"),
+        ({"additional_attributes": {"mail_subject": "Fwd: GMT48H"}}, FALA),
+        ({"custom_attributes": {"celula_48h_codigo": "RCV48H"}}, FALA),
+        ({"labels": ["time-48h"]}, FALA),
+        ({"labels": ["Produto-Inventado"]}, FALA),
+    ],
+)
+def test_conversa_da_48h_para_na_guarda_sem_gastar_ia_e_sem_escrita(
+    cliente, banco, monkeypatch, campos, texto
+):
+    monkeypatch.setenv("ATHENA_CHATWOOT_ETIQUETAS_48H", "produto-inventado")
+    cenario = Cenario(banco, **campos)
+    cenario.chatwoot.mensagens[77] = [cenario.do_cliente(900, texto)]
+    mandar(cliente)
+
+    cenario.atender()
+
+    assert (cenario.notas, cenario.escritas, cenario.ia.corpos) == ([], [], [])
+    assert motivos(banco) == ["celula_48h"]
+    assert listar(banco)[0].dados["passo"] == "guarda"
+    depois = datetime.now(UTC) + timedelta(hours=1)
+    with banco.connect() as conexao:
+        assert achar_paradas(conexao, depois, depois, {}) == []
 
 
 def test_nota_com_dado_pessoal_sai_reduzida_e_sem_o_texto(cliente, banco):

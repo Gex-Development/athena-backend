@@ -11,13 +11,14 @@ from athena.eventos.registro import TipoEvento
 from athena.ferramentas.contratos import SaidaChecagem, SaidaConhecimento
 
 type Resultado = Literal["barrada", "sugerida", "devolvida_humano"]
+DEVOLVIDAS_NA_GUARDA = ("teto_custo", "celula_48h")
 
 
 def resumo_guarda(saida: SaidaGuarda) -> Resumo:
     if not saida.barrada:
         return TipoEvento.PASSO, {}
-    no_teto = saida.motivo == "teto_custo"
-    tipo = TipoEvento.DEVOLVIDA_HUMANO if no_teto else TipoEvento.BARRADA_FLOOD
+    devolvida = saida.motivo in DEVOLVIDAS_NA_GUARDA
+    tipo = TipoEvento.DEVOLVIDA_HUMANO if devolvida else TipoEvento.BARRADA_FLOOD
     return tipo, {"motivo": saida.motivo}
 
 
@@ -85,7 +86,7 @@ async def atender(portas: Portas, execucao: Execucao, entrada: Entrada) -> Resul
         raise execucao.falha or falha
     conteudo = saida.content if saida and saida.status == RunStatus.completed else None
     if isinstance(conteudo, SaidaGuarda) and conteudo.barrada:
-        return "devolvida_humano" if conteudo.motivo == "teto_custo" else "barrada"
+        return "devolvida_humano" if conteudo.motivo in DEVOLVIDAS_NA_GUARDA else "barrada"
     if isinstance(conteudo, Decisao):
         return conteudo.acao
     raise FalhaDoPasso(Passo.FLUXO, "SemSaida")

@@ -5,6 +5,7 @@ from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import NamedTuple
 
+from athena.ferramentas.celula import devolucao_nao_lida, ja_devolveu
 from athena.ferramentas.contratos import (
     Canal,
     Celula,
@@ -35,7 +36,7 @@ CELULA_POR_MOTIVO = {
     "confianca_fraude": Celula.RETENCAO,
     "compra_nao_reconhecida": Celula.RETENCAO,
     "saude": Celula.RETENCAO,
-    "acompanhamento_reembolso": Celula.BKO,
+    "acompanhamento_reembolso": Celula.RETENCAO,
     "entrega_pedido": Celula.SAC,
     "duvida_uso": Celula.SAC,
     "compra_checkout": Celula.SAC,
@@ -136,7 +137,7 @@ def calcular_risco(entrada: EntradaRisco) -> Risco:
         if score >= 0.3
         else Prioridade.P3
     )
-    celula = CELULA_POR_MOTIVO.get(entrada.classificacao.motivo or "", Celula.SAC)
+    celula = definir_celula(entrada.classificacao.motivo, entrada.classificacao.submotivo)
     return Risco(score=score, prioridade=prioridade, celula=celula)
 
 
@@ -151,6 +152,18 @@ def definir_oferta(entrada: EntradaOferta) -> Oferta:
     return Oferta(
         percentual=faixa.percentual, valor_usd=valor, base_usd=base, precisa_humano=humano
     )
+
+
+def definir_celula(
+    motivo: str | None, submotivo: str | None = None, da_48h: bool = False
+) -> Celula:
+    if da_48h:
+        return Celula.H48
+    if ja_devolveu(motivo, submotivo) or devolucao_nao_lida(motivo, submotivo):
+        return Celula.BKO
+    if CELULA_POR_MOTIVO.get(motivo or "") == Celula.RETENCAO:
+        return Celula.RETENCAO
+    return Celula.SAC
 
 
 def ler_numero(texto: str) -> Decimal | None:

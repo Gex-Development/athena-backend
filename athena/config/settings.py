@@ -93,6 +93,7 @@ class Settings(BaseSettings):
     chatwoot_caixas_atendimento: str = ""
     chatwoot_escrita: bool = False
     chatwoot_times: str = ""
+    chatwoot_etiquetas_48h: str = "time-48h"
     openrouter_api_key: Segredo = None
     integrations_key: Segredo = None
     planilhas_client_id: str | None = None
@@ -145,6 +146,10 @@ class Settings(BaseSettings):
     @property
     def times_do_chatwoot(self) -> dict[str, int]:
         return times(self.chatwoot_times)
+
+    @property
+    def etiquetas_48h(self) -> frozenset[str]:
+        return frozenset(e.strip() for e in self.chatwoot_etiquetas_48h.split(",") if e.strip())
 
     @property
     def caixas_de_leitura(self) -> frozenset[int]:

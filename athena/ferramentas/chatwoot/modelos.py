@@ -14,6 +14,7 @@ from pydantic import (
     ValidationError,
 )
 
+from athena.ferramentas.celula import ATRIBUTO_48H
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot
 
 LIMITE_DA_DATA = 10_000_000_000
@@ -105,6 +106,13 @@ class Conversa(DaApi):
     criada_em: Data | None = Field(None, validation_alias="created_at")
     ultima_atividade: Data | None = Field(
         None, validation_alias=AliasChoices("last_activity_at", "timestamp")
+    )
+    etiquetas: tuple[str, ...] | None = Field(None, validation_alias="labels", repr=False)
+    codigo_48h: Any = Field(
+        None, validation_alias=AliasPath("custom_attributes", ATRIBUTO_48H), repr=False
+    )
+    assunto: Any = Field(
+        None, validation_alias=AliasPath("additional_attributes", "mail_subject"), repr=False
     )
 
 
