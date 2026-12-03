@@ -100,7 +100,7 @@ def montar_entrada(
         email=contato.email,
         telefone=contato.telefone,
         recusas_anteriores=0 if sem_resposta else None,
-        celula_48h=da_48h(conversa, lidas.itens, etiquetas_48h),
+        celula_48h=da_48h(conversa, ate_aqui, etiquetas_48h),
     )
 
 
