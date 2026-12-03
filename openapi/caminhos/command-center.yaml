@@ -76,8 +76,9 @@ testeAlerta:
       Evento global `falhou` grave, com `dados.passo` = `teste_alerta`, fora das contagens de falha
       dos indicadores e do painel; o alerta enviado aparece na tabela de alertas do painel, e o
       clique não conta como varredura da rotina. Exige o `token` do formulário do painel. Grava no
-      máximo um teste por minuto; o e-mail sai depois da resposta e respeita o intervalo de uma
-      hora do mesmo alerta.
+      máximo um teste por minuto; o e-mail sai depois da resposta, só para o admin da sessão e só
+      com a falha de teste, e respeita o intervalo de uma hora do mesmo alerta. A rotina nunca
+      envia a falha de teste.
     requestBody:
       required: true
       content:

@@ -75,6 +75,7 @@ class Settings(BaseSettings):
     origens_permitidas: str = ""
     dominios_permitidos: str = "gexcorp.com.br,institutoexperience.com.br"
     admins: str = ""
+    alerta_emails: str = ""
     sessao_dias: int = 30
     eventos_retencao_dias: int = Field(default=180, ge=30, le=3650)
     teto_contato_usd: Decimal = Field(default=Decimal("0.50"), gt=0)
@@ -174,6 +175,11 @@ class Settings(BaseSettings):
     @property
     def emails_admin(self) -> set[str]:
         return {e.strip().lower() for e in self.admins.split(",") if e.strip()}
+
+    @property
+    def emails_alerta(self) -> set[str]:
+        proprios = {e.strip().lower() for e in self.alerta_emails.split(",") if e.strip()}
+        return proprios or self.emails_admin
 
     @property
     def origens(self) -> list[str]:

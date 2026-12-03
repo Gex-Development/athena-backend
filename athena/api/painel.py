@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import Engine, text
 
 from athena.api.agente import ler_conferencias, limites
-from athena.api.auth import erro, exigir_admin
+from athena.api.auth import Usuario, erro, exigir_admin
 from athena.config.banco import get_engine
 from athena.config.painel import ConfiguracaoInvalida, ler_configuracao
 from athena.config.settings import Settings, get_settings
@@ -43,7 +43,7 @@ RECENTE = text(
 )
 BOTAO = (
     "<section><h2>Testar Alerta</h2><p>Grava uma falha de teste, que não conta nos indicadores, e "
-    "avisa os administradores por e-mail logo depois. Vale um clique por minuto, e o mesmo alerta "
+    "envia o alerta só para o seu e-mail logo depois. Vale um clique por minuto, e o mesmo alerta "
     "só sai de novo depois de uma hora.</p>"
     '<form method="post" action="/v1/agente/painel/teste-alerta">'
     '<input type="hidden" name="token" value="{}"><button>Testar Alerta</button></form></section>'
@@ -217,9 +217,9 @@ def painel(
     return HTMLResponse(pagina, headers=CABECALHOS)
 
 
-def avisar_agora(engine: Engine, settings: Settings) -> None:
+def avisar_agora(engine: Engine, settings: Settings, email: str) -> None:
     try:
-        avisar(engine, settings, rotina=False)
+        avisar(engine, settings, teste_para=email)
     except Exception as falha:
         logger.error("Teste de alerta não rodou (%s)", type(falha).__name__)
 
@@ -229,6 +229,7 @@ def testar_alerta(
     engine: Annotated[Engine, Depends(get_engine)],
     settings: Annotated[Settings, Depends(get_settings)],
     tarefas: BackgroundTasks,
+    usuario: Annotated[Usuario, Depends(exigir_admin)],
     token: Annotated[str, Form()] = "",
     athena_sessao: Annotated[str, Cookie()] = "",
     sec_fetch_site: Annotated[str, Header()] = "same-origin",
@@ -240,5 +241,5 @@ def testar_alerta(
         livre = conexao.execute(TENTAR).scalar_one()
         if livre and not conexao.execute(RECENTE, {"passo": medidas.PASSO_DE_TESTE}).first():
             registrar(conexao, None, TipoEvento.FALHOU, dados=TESTE)
-            tarefas.add_task(avisar_agora, engine, settings)
+            tarefas.add_task(avisar_agora, engine, settings, usuario.email)
     return RedirectResponse("/v1/agente/painel", status_code=303)
