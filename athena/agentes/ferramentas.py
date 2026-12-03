@@ -333,7 +333,7 @@ class Caixa:
             ferramenta("lake_rastreio", "Envios de um pedido.", DoEnvio, self.rastreio),
             ferramenta(
                 "calcular_risco",
-                "Risco de 0 a 1, prioridade de P0 a P3 e célula do caso.",
+                "Risco de 0 a 1, prioridade de P0 a P3, célula e fatores lidos e sem leitura.",
                 DoRisco,
                 self.risco,
             ),

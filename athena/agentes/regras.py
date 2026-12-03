@@ -1,4 +1,4 @@
-from collections.abc import Iterable, Set
+from collections.abc import Iterable, Sequence, Set
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -26,12 +26,12 @@ from athena.ferramentas.regras import (
     caso_de_fraude,
     checar_resposta,
     definir_oferta,
+    irritacao_subindo,
 )
 from athena.identificacao.janela import normalizar_codigo
 from athena.sensor import estado
 
 IRRITACAO_ALTA = 4
-SEM_IRRITACAO_LIDA = 1
 
 
 @dataclass(frozen=True)
@@ -67,15 +67,20 @@ def etiquetas_de_fila(classificacao: Classificacao) -> list[str]:
 
 
 def avaliar(
-    classificacao: Classificacao, ficha: FichaPedido | None, medida: Irritacao, espera: float
+    classificacao: Classificacao,
+    ficha: FichaPedido | None,
+    medida: Irritacao,
+    espera: float,
+    anteriores: Sequence[int | None] | None = None,
 ) -> Avaliacao:
     lida = None if medida.confianca == Confianca.INDEFINIDO else medida.irritacao
     risco = calcular_risco(
         EntradaRisco(
             classificacao=classificacao,
             ficha=ficha,
-            irritacao=lida or SEM_IRRITACAO_LIDA,
+            irritacao=lida,
             minutos_sem_resposta=espera,
+            irritacao_subindo=irritacao_subindo(lida, anteriores),
         )
     )
     irritado = medida.confianca == Confianca.ALTA and (lida or 0) >= IRRITACAO_ALTA

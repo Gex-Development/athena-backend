@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Self
 
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from athena.eventos.registro import TipoEvento, registrar
@@ -15,6 +15,12 @@ MEDIDOS = ("passo", "contato", "chamadasIa", "custoUsd", "semCusto", "modelo", "
 RECUSA = {"dadosRecusados": True}
 MAIOR_CUSTO_USD = 10_000
 NAO_E_NUMERO = (TypeError, ValueError, OverflowError)
+IRRITACOES = text(
+    "SELECT irritacao FROM (SELECT DISTINCT ON (dados->>'fila') id, dados->'irritacao' AS irritacao"
+    " FROM athena.eventos WHERE conversa_id = :conversa AND tipo = 'passo'"
+    " AND dados->>'passo' = 'risco' AND dados->>'fila' <> :fila"
+    " ORDER BY dados->>'fila', id DESC) AS por_mensagem ORDER BY id DESC LIMIT :quantas"
+)
 
 
 class Passo(StrEnum):
@@ -133,3 +139,12 @@ def gravar_medicao(engine: Engine, medicao: Medicao) -> int | None:
     except SQLAlchemyError as falha:
         logger.error("Evento do passo %s não gravado (%s)", passo, type(falha).__name__)
     return None
+
+
+def irritacoes_anteriores(
+    engine: Engine, conversa_id: int, fila_id: int, quantas: int
+) -> list[int | None]:
+    parametros = {"conversa": conversa_id, "fila": str(fila_id), "quantas": quantas}
+    with engine.connect() as conexao:
+        lidas = conexao.execute(IRRITACOES, parametros).scalars().all()
+    return [lida if isinstance(lida, int) else None for lida in lidas]

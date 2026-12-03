@@ -2,7 +2,7 @@ from collections.abc import Mapping
 
 from athena.agentes.modelos import Decisao
 from athena.agentes.regras import Caso, motivo_confirmado, oferta_de_uma_pessoa, pedido_incerto
-from athena.ferramentas.contratos import Classificacao
+from athena.ferramentas.contratos import Classificacao, Risco
 from athena.ferramentas.regras import ETIQUETA_DE_FRAUDE, caso_de_fraude
 from athena.lake.compras import DIAS
 
@@ -28,7 +28,14 @@ RAZAO = {
 CORTADA = "Atenção: a nota completa foi recusada, e parte dela ficou de fora"
 ANOTADOS = {"ia_motivo": "motivo", "ia_celula": "célula", "ia_confianca": "confiança"}
 PRIORIDADES = ("P3", "P2", "P1", "P0")
-FRAUDE = f"Atenção: caso da fila de fraude (etiqueta {ETIQUETA_DE_FRAUDE})"
+FRAUDE = f"Atenção: caso da fila de fraude; confira a etiqueta {ETIQUETA_DE_FRAUDE}"
+FATOR = {
+    "valor": "valor do pedido",
+    "ameaca_disputa": "ameaça de disputa",
+    "exposicao_reembolso": "exposição a reembolso",
+    "irritacao": "irritação",
+    "irritacao_subindo": "irritação subindo",
+}
 
 
 def descrever_motivo(lida: Classificacao) -> str:
@@ -38,6 +45,11 @@ def descrever_motivo(lida: Classificacao) -> str:
     if lida.provavel:
         return f"Motivo provável: {lida.provavel}, a confirmar"
     return "Motivo: o agente não classificou esta conversa"
+
+
+def descrever_prioridade(risco: Risco) -> str:
+    faltam = ", ".join(FATOR.get(nome, nome) for nome in risco.sem_leitura)
+    return risco.prioridade.value + (f" (sem ler: {faltam})" if faltam else "")
 
 
 def detalhes(caso: Caso) -> list[str]:
@@ -59,7 +71,7 @@ def montar_nota(caso: Caso, decisao: Decisao, completa: bool = True) -> str:
     linhas = [
         "Athena: sugestão de resposta" if sugestao else "Athena: caso para revisar",
         descrever_motivo(caso.classificacao),
-        f"Célula: {risco.celula.value}. Prioridade: {risco.prioridade.value}",
+        f"Célula: {risco.celula.value}. Prioridade: {descrever_prioridade(risco)}",
         f"Pedido: {PEDIDO[caso.pedido.situacao]}{duvida}",
     ]
     if oferta:

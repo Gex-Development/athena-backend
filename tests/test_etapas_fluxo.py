@@ -180,7 +180,7 @@ def test_compra_nao_reconhecida_vai_para_a_fila_de_fraude_pela_etiqueta_e_pela_n
     for gravacao in falsas.pedidos["gravar"]:
         assert conferir_etiquetas(gravacao.etiquetas) is None
         assert gravacao.etiquetas == ["ia-fraude"]
-        assert "Atenção: caso da fila de fraude (etiqueta ia-fraude)" in gravacao.nota_privada
+        assert "caso da fila de fraude; confira a etiqueta ia-fraude" in gravacao.nota_privada
 
 
 def test_motivo_e_irritacao_que_nao_sairam_vao_vazios():
@@ -213,7 +213,8 @@ def test_cada_faixa_grava_o_motivo_a_celula_e_o_aviso_dela(confianca, motivo, ce
     [gravacao] = falsas.pedidos["gravar"]
     lidos = {"ia_motivo": motivo, "ia_confianca": confianca, "ia_celula": celula}
     assert gravacao.atributos.items() >= lidos.items()
-    assert gravacao.nota_privada.splitlines()[1:3] == [linha, f"Célula: {celula}. Prioridade: P3"]
+    prioridade = f"Célula: {celula}. Prioridade: P3 (sem ler: ameaça de disputa)"
+    assert gravacao.nota_privada.splitlines()[1:3] == [linha, prioridade]
     assert motivo or gravacao.celula is None
 
 

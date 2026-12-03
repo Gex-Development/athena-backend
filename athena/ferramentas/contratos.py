@@ -242,7 +242,7 @@ class SaidaRastreio(Modelo):
 class EntradaRisco(Modelo):
     classificacao: Classificacao
     ficha: FichaPedido | None = None
-    irritacao: int = Field(ge=1, le=5)
+    irritacao: int | None = Field(ge=1, le=5)
     minutos_sem_resposta: float = Field(default=0, ge=0)
     ameaca_disputa: bool | None = None
     irritacao_subindo: bool | None = None
@@ -252,6 +252,8 @@ class Risco(BaseModel):
     score: float = Field(ge=0, le=1)
     prioridade: Prioridade
     celula: Celula
+    fatores: dict[str, float] = {}
+    sem_leitura: list[str] = []
 
 
 class EntradaConhecimento(Modelo):

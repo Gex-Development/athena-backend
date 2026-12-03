@@ -47,6 +47,7 @@ class Portas:
     classificar: Callable[[EntradaClassificacao, Medicao], Awaitable[SaidaClassificacao]]
     buscar_pedido: Callable[[Entrada, Medicao], Awaitable[SaidaPedido]]
     medir: Callable[[EntradaClassificacao, Medicao], Awaitable[Irritacao]]
+    irritacoes: Callable[[Entrada], Awaitable[list[int | None] | None]]
     conhecimento: Callable[[EntradaConhecimento], Awaitable[SaidaConhecimento]]
     redigir: Callable[[PedidoDeTexto, Medicao], Awaitable[Rascunho]]
     gravar: Callable[[EntradaGravacao], Awaitable[SaidaGravacao]]
@@ -125,7 +126,8 @@ class Etapas:
         pedido = contexto.ler(Passo.PEDIDO, SaidaPedido)
         medida = await self.portas.medir(para_o_sensor(entrada, pedido.resumo), medicao)
         espera = regras.minutos_sem_resposta(entrada.falas, entrada.mensagem.recebida_em)
-        return regras.avaliar(classificacao, pedido.ficha, medida, espera)
+        anteriores = await self.portas.irritacoes(entrada)
+        return regras.avaliar(classificacao, pedido.ficha, medida, espera, anteriores)
 
     async def conhecimento(self, contexto: Contexto, _: Medicao) -> SaidaConhecimento:
         classificacao = ler_classificacao(contexto)

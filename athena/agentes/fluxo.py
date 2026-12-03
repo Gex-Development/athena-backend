@@ -25,6 +25,7 @@ def resumo_guarda(saida: SaidaGuarda) -> Resumo:
 def resumo_risco(saida: Avaliacao) -> Resumo:
     risco = saida.risco
     dados = {"celula": risco.celula.value, "prioridade": risco.prioridade.value}
+    dados |= {"fatores": risco.fatores, "semLeitura": risco.sem_leitura}
     return TipoEvento.PASSO, dados | {"risco": risco.score, "irritacao": saida.irritacao}
 
 
