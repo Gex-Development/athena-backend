@@ -29,6 +29,8 @@ class OpenRouterFalso:
         if codigo == "A4":
             notas = {str(i): 0.95 if i == self.nivel else 0.0125 for i in range(5)}
             resposta = {"type": "score", "probabilities": notas, "confidence": 0.95}
+        elif codigo == "A5":
+            resposta = {"type": "noul", "noul": 0.02}
         else:
             resposta = self.respostas.get(codigo) or escolha(self.submotivo.opcao)
         return {"answers": {codigo: resposta}, "usage": {"cost": 0.01}}

@@ -93,6 +93,7 @@ class SaidaPedido(Modelo):
 class Irritacao(Modelo):
     irritacao: int | None = Field(default=None, ge=1, le=5)
     confianca: Confianca
+    ameaca_disputa: bool | None = None
 
 
 class Avaliacao(Modelo):

@@ -5,11 +5,11 @@ import httpx
 import pytest
 
 from athena.ferramentas.contratos import EntradaClassificacao, Fala
-from athena.ferramentas.sinais import medir_irritacao, mensagens_na_ultima_hora
+from athena.ferramentas.sinais import medir_irritacao, medir_sinais, mensagens_na_ultima_hora
 from athena.ia.openrouter import ErroFormato, ErroSemSaldo
 from athena.sensor.consulta import Sensor
 from athena.sensor.faixas import Cortes
-from tests.jev_falso import CATALOGO, JevFalso
+from tests.jev_falso import CATALOGO, JevFalso, escolha
 
 AGORA = datetime(2026, 11, 27, 15, 0, tzinfo=UTC)
 NIVEIS = ["calm", "slightly annoyed", "annoyed", "angry", "furious (threats, insults, caps)"]
@@ -32,6 +32,41 @@ def medir(jev, *falas, ler=dict):
         resumo_pedido={"identified": True},
     )
     return medir_irritacao(entrada, Sensor(CATALOGO, ler, "chave", jev.sensor().cliente))
+
+
+@pytest.mark.parametrize(
+    ("resposta", "lida"),
+    [
+        ({"type": "noul", "noul": 0.95}, True),
+        ({"type": "noul", "noul": 0.66}, True),
+        ({"type": "noul", "noul": 0.03}, False),
+        ({"type": "noul", "noul": 0.64}, None),
+        ({"type": "noul", "noul": 0.36}, None),
+        (None, None),
+        (escolha("true"), None),
+        (httpx.Response(402), None),
+    ],
+)
+def test_ameaca_de_disputa_vem_da_a5_e_falha_ou_incerteza_fica_sem_leitura(resposta, lida):
+    jev = JevFalso(nivel(2), resposta)
+    entrada = EntradaClassificacao(conversa_id=7, canal="email", falas=[fala(0)])
+    sensor = Sensor(CATALOGO, dict, "chave", jev.sensor().cliente)
+
+    saida = medir_sinais(entrada, sensor, True)
+
+    assert (saida.irritacao.irritacao, saida.ameaca_disputa) == (3, lida)
+    assert jev.perguntas == ["A4", "A5"]
+    assert jev.pedidos[0]["state"] == jev.pedidos[1]["state"]
+
+
+def test_leitura_da_ameaca_desligada_nao_pergunta_a_a5_e_fica_sem_leitura():
+    jev = JevFalso(nivel(2))
+    entrada = EntradaClassificacao(conversa_id=7, canal="email", falas=[fala(0)])
+
+    saida = medir_sinais(entrada, Sensor(CATALOGO, dict, "chave", jev.sensor().cliente), False)
+
+    assert (saida.irritacao.irritacao, saida.ameaca_disputa) == (3, None)
+    assert jev.perguntas == ["A4"]
 
 
 def test_os_cinco_niveis_do_catalogo_viram_irritacao_de_um_a_cinco():
