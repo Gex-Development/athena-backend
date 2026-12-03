@@ -79,6 +79,20 @@ O comando grava cada seção dos Padrões como um documento da base, com as etiq
 
 O fluxo ainda não consulta a base: `buscar_conhecimento` segue na busca por palavras.
 
+## Leva semanal das leituras incertas
+
+```bash
+uv run python -m athena.eventos.leva > leva.csv
+```
+
+O comando lê os eventos `classificada` e não chama IA, Chatwoot nem lake. Ele usa `ATHENA_DATABASE_URL` e não grava nada no banco. No container da API, o comando é `python -m athena.eventos.leva`.
+
+- **Leva:** sai na saída padrão, em CSV, com uma linha por conversa que teve leitura na faixa `a_confirmar` ou `indefinido` na semana. A linha traz a última leitura incerta da conversa: `semana`, `conversaId`, `lidaEmUtc`, `faixa`, `provavel`, `versaoCatalogo` e `leiturasIncertas` (quantas leituras incertas a conversa teve na semana). A coluna `motivoConferido` sai vazia, para quem confere preencher. O comando não envia a leva a ninguém.
+- **Sem dado pessoal:** a leva só tem número de conversa, data e códigos do catálogo. Os eventos não guardam texto de cliente.
+- **Semana:** de segunda a domingo, em UTC. Sem `--semana`, vale a última semana fechada; `--semana AAAA-MM-DD` aceita qualquer dia da semana pedida, da mais antiga ainda guardada (`ATHENA_EVENTOS_RETENCAO_DIAS`) até a semana em curso.
+- **% de leituras incertas:** sai na saída de erro, uma linha por semana, das `--semanas` (padrão 8) que terminam na semana da leva: leituras com faixa, leituras incertas, o percentual e as leituras sem faixa, que ficam fora da conta. Semana sem leitura aparece como `sem leitura`, e a semana em curso vem marcada. Quando a guarda dos eventos não alcança todas as semanas pedidas, o comando avisa quantas couberam.
+- **Falha:** semana fora dos limites, `--semanas` menor que 1 ou banco sem resposta saem com `FALHOU`, código 1 e sem CSV.
+
 ## Verificações
 
 ```bash
