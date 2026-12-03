@@ -167,7 +167,7 @@ def test_decisao_grava_uma_nota_privada_com_os_atributos_lidos():
     assert gravacao.nota_privada.endswith("Dear customer, we can help.")
     lida = {"ia_motivo": "arrependimento", "ia_submotivo": None, "ia_confianca": "alta"}
     risco = {"ia_celula": "retencao", "ia_prioridade": "P3", "ia_risco": 0.22, "ia_irritacao": 2}
-    assert gravacao.atributos == lida | risco | {"ia_versao": "v3.4"}
+    assert gravacao.atributos == lida | risco
     assert (gravacao.etiquetas, gravacao.celula) == (["email"], "retencao")
     assert "fraude" not in gravacao.nota_privada
 

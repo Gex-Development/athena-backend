@@ -91,7 +91,6 @@ def montar_atributos(caso: Caso) -> dict[str, str | int | float | bool | None]:
         "ia_motivo": lida.motivo,
         "ia_submotivo": lida.submotivo,
         "ia_confianca": lida.confianca.value,
-        "ia_versao": lida.versao_catalogo,
         "ia_celula": risco.celula.value,
         "ia_prioridade": risco.prioridade.value,
         "ia_risco": risco.score,

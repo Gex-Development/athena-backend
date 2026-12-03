@@ -24,7 +24,7 @@ type MotivoTrava = Literal[
     "mensagem_publica",
 ]
 CLASSIFICACAO = {"ia_motivo", "ia_submotivo", "ia_celula", "ia_risco", "ia_prioridade"}
-ATRIBUTOS = frozenset(CLASSIFICACAO | {"ia_irritacao", "ia_confianca", "ia_versao", "ia_pedidos"})
+ATRIBUTOS = frozenset(CLASSIFICACAO | {"ia_irritacao", "ia_confianca", "ia_pedidos"})
 MAX_ATRIBUTO = 200
 MAIOR_NUMERO = 10**15
 ETIQUETAS = frozenset(
