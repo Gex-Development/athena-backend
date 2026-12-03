@@ -1,6 +1,7 @@
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 
 from athena.agentes.modelos import Entrada, EntradaRecusada
+from athena.ferramentas.celula import reconhecer_48h
 from athena.ferramentas.chatwoot.leitura import ClienteLeitura, Pagina
 from athena.ferramentas.chatwoot.modelos import Conversa
 from athena.ferramentas.chatwoot.modelos import Mensagem as DoChatwoot
@@ -59,7 +60,17 @@ def ate_a_mensagem(mensagens: Sequence[DoChatwoot], mensagem_id: int) -> list[Do
     return publicas(congeladas)
 
 
-def montar_entrada(item: Item, conversa: Conversa, lidas: Pagina[DoChatwoot]) -> Entrada:
+def da_48h(conversa: Conversa, mensagens: Sequence[DoChatwoot], etiquetas: Set[str]) -> bool:
+    textos = (m.texto or "" for m in mensagens)
+    return reconhecer_48h(textos, conversa.etiquetas or (), conversa.codigo_48h, etiquetas)
+
+
+def montar_entrada(
+    item: Item,
+    conversa: Conversa,
+    lidas: Pagina[DoChatwoot],
+    etiquetas_48h: Set[str] = frozenset(),
+) -> Entrada:
     contato = conversa.contato
     if contato is None:
         raise EntradaRecusada
@@ -89,12 +100,16 @@ def montar_entrada(item: Item, conversa: Conversa, lidas: Pagina[DoChatwoot]) ->
         email=contato.email,
         telefone=contato.telefone,
         recusas_anteriores=0 if sem_resposta else None,
+        celula_48h=da_48h(conversa, lidas.itens, etiquetas_48h),
     )
 
 
-def carregar_do_chatwoot(leitor: ClienteLeitura, item: Item) -> Entrada:
+def carregar_do_chatwoot(
+    leitor: ClienteLeitura, item: Item, etiquetas_48h: Set[str] = frozenset()
+) -> Entrada:
     prazo = Prazo(PRAZO)
     conversa = leitor.conversa(item.conversa_id, prazo)
     if conversa is None:
         raise EntradaRecusada
-    return montar_entrada(item, conversa, leitor.mensagens(conversa, MAX_MENSAGENS, prazo))
+    lidas = leitor.mensagens(conversa, MAX_MENSAGENS, prazo)
+    return montar_entrada(item, conversa, lidas, etiquetas_48h)

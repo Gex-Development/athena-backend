@@ -17,6 +17,7 @@ from athena.ferramentas.contratos import (
 from athena.ferramentas.regras import (
     calcular_risco,
     checar_resposta,
+    definir_celula,
     definir_oferta,
     guarda_flood,
     planejar_gravacao_chatwoot,
@@ -66,9 +67,23 @@ def test_risco_define_prioridade_e_celula_por_regra():
     calmo = risco("entrega_pedido")
     assert (calmo.score, calmo.prioridade, calmo.celula) == (0.0, "P3", "sac")
     assert risco("arrependimento", irritacao=3).celula == "retencao"
-    assert risco("acompanhamento_reembolso").celula == "bko"
+    assert risco("acompanhamento_reembolso").celula == "retencao"
     grave = risco("confianca_fraude", irritacao=5, ficha=ficha("disputa", "900"))
     assert (grave.score, grave.prioridade) == (1.0, "P0")
+
+
+@pytest.mark.parametrize(
+    ("motivo", "submotivo", "da_48h", "celula"),
+    [
+        ("acompanhamento_reembolso", "informa_devolucao", True, "48h"),
+        ("acompanhamento_reembolso", "informa_devolucao", False, "bko"),
+        ("acompanhamento_reembolso", "instrucoes_devolucao", False, "retencao"),
+        ("arrependimento", None, False, "retencao"),
+        ("entrega_pedido", None, False, "sac"),
+    ],
+)
+def test_celula_segue_a_ordem_48h_backoffice_retencao_e_sac(motivo, submotivo, da_48h, celula):
+    assert definir_celula(motivo, submotivo, da_48h) == celula
 
 
 @pytest.mark.parametrize(

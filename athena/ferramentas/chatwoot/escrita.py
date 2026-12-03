@@ -58,6 +58,7 @@ class ClienteEscrita:
             raise TravaChatwoot("escrita_desligada")
         self._caixas = settings.caixas_de_atendimento
         self._times = settings.times_do_chatwoot
+        self._etiquetas_48h = settings.etiquetas_48h
         self._transporte = Transporte(settings, ROTAS_ESCRITA, http)
 
     def time_da(self, celula: Celula) -> int:
@@ -78,11 +79,11 @@ class ClienteEscrita:
         alvo = ler(Alvo, self._transporte.pedir("GET", f"/conversations/{conversa}", prazo))
         if alvo.conversa != conversa:
             raise FalhaChatwoot("resposta_invalida")
-        travas.conferir_alvo(alvo, self._transporte.conta, self._caixas)
+        travas.conferir_alvo(alvo, self._transporte.conta, self._caixas, self._etiquetas_48h)
         return alvo
 
     def _postar(self, alvo: Alvo, recurso: str, corpo: Mapping[str, object], prazo: Prazo) -> Any:
-        travas.conferir_alvo(alvo, self._transporte.conta, self._caixas)
+        travas.conferir_alvo(alvo, self._transporte.conta, self._caixas, self._etiquetas_48h)
         caminho = f"/conversations/{alvo.conversa}/{recurso}"
         return self._transporte.pedir("POST", caminho, prazo, corpo=corpo)
 
@@ -154,7 +155,7 @@ class ClienteEscrita:
     def achar_nota(
         self, alvo: Alvo, resumo: str, mensagem: int, outras: Collection[int | None], prazo: Prazo
     ) -> int | None:
-        travas.conferir_alvo(alvo, self._transporte.conta, self._caixas)
+        travas.conferir_alvo(alvo, self._transporte.conta, self._caixas, self._etiquetas_48h)
         busca = Prazo(min(PRAZO_DA_BUSCA, prazo.restante()))
         try:
             saidas = self._saidas(alvo, mensagem, busca)

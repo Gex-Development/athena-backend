@@ -92,6 +92,8 @@ class Etapas:
 
     async def guarda(self, contexto: Contexto, _: Medicao) -> SaidaGuarda:
         entrada = contexto.entrada
+        if entrada.celula_48h:
+            return SaidaGuarda(barrada=True, motivo="celula_48h")
         flood = guarda_flood(EntradaFlood(mensagem=entrada.mensagem), entrada.recentes)
         if flood.barrada:
             return SaidaGuarda(barrada=True, motivo=flood.motivo)
