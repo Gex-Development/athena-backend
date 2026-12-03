@@ -131,6 +131,8 @@ def carregar_base(base: Knowledge, pares: Pares) -> list[str]:
             gravar_secao(base, secao, etiqueta, dominio)
         except Exception as falha:
             falhas.append(f"{secao.titulo}: {explicar(falha)}")
+    if falhas:
+        return falhas
     try:
         falhas += apagar_sobras(base, titulos)
     except Exception as falha:
