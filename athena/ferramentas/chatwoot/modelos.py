@@ -111,6 +111,9 @@ class Conversa(DaApi):
     codigo_48h: Any = Field(
         None, validation_alias=AliasPath("custom_attributes", ATRIBUTO_48H), repr=False
     )
+    assunto: Any = Field(
+        None, validation_alias=AliasPath("additional_attributes", "mail_subject"), repr=False
+    )
 
 
 def ler[T: DaApi](modelo: type[T], dados: Any) -> T:

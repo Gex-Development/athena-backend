@@ -37,3 +37,7 @@ def reconhecer_48h(
 
 def ja_devolveu(motivo: str | None, submotivo: str | None) -> bool:
     return motivo == MOTIVO_DE_ACOMPANHAMENTO and submotivo in SUBMOTIVOS_DE_QUEM_DEVOLVEU
+
+
+def devolucao_nao_lida(motivo: str | None, submotivo: str | None) -> bool:
+    return motivo == MOTIVO_DE_ACOMPANHAMENTO and not submotivo

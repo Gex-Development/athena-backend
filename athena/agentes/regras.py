@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from athena.agentes.modelos import Avaliacao, Decisao, Irritacao, Rascunho, SaidaOferta, SaidaPedido
+from athena.ferramentas.celula import MOTIVO_DE_ACOMPANHAMENTO
 from athena.ferramentas.contratos import (
     Canal,
     Celula,
@@ -80,7 +81,8 @@ def escolher_oferta(
 ) -> SaidaOferta:
     if ficha is None:
         return SaidaOferta(sem_oferta="sem_ficha")
-    if not classificacao.motivo or avaliacao.risco.celula != Celula.RETENCAO:
+    sem_oferta = not classificacao.motivo or classificacao.motivo == MOTIVO_DE_ACOMPANHAMENTO
+    if sem_oferta or avaliacao.risco.celula != Celula.RETENCAO:
         return SaidaOferta(sem_oferta="motivo")
     if ficha.desfecho != "sem_estorno":
         return SaidaOferta(sem_oferta="ja_estornado")

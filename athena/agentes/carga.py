@@ -61,7 +61,7 @@ def ate_a_mensagem(mensagens: Sequence[DoChatwoot], mensagem_id: int) -> list[Do
 
 
 def da_48h(conversa: Conversa, mensagens: Sequence[DoChatwoot], etiquetas: Set[str]) -> bool:
-    textos = (m.texto or "" for m in mensagens)
+    textos = (str(conversa.assunto or ""), *(m.texto or "" for m in mensagens))
     return reconhecer_48h(textos, conversa.etiquetas or (), conversa.codigo_48h, etiquetas)
 
 

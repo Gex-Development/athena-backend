@@ -5,7 +5,7 @@ from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import NamedTuple
 
-from athena.ferramentas.celula import ja_devolveu
+from athena.ferramentas.celula import devolucao_nao_lida, ja_devolveu
 from athena.ferramentas.contratos import (
     Canal,
     Celula,
@@ -159,7 +159,7 @@ def definir_celula(
 ) -> Celula:
     if da_48h:
         return Celula.H48
-    if ja_devolveu(motivo, submotivo):
+    if ja_devolveu(motivo, submotivo) or devolucao_nao_lida(motivo, submotivo):
         return Celula.BKO
     if CELULA_POR_MOTIVO.get(motivo or "") == Celula.RETENCAO:
         return Celula.RETENCAO

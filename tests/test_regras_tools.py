@@ -67,7 +67,7 @@ def test_risco_define_prioridade_e_celula_por_regra():
     calmo = risco("entrega_pedido")
     assert (calmo.score, calmo.prioridade, calmo.celula) == (0.0, "P3", "sac")
     assert risco("arrependimento", irritacao=3).celula == "retencao"
-    assert risco("acompanhamento_reembolso").celula == "retencao"
+    assert risco("acompanhamento_reembolso").celula == "bko"
     grave = risco("confianca_fraude", irritacao=5, ficha=ficha("disputa", "900"))
     assert (grave.score, grave.prioridade) == (1.0, "P0")
 
