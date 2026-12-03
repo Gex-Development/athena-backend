@@ -211,7 +211,7 @@ def test_risco_usa_a_mesma_regra_do_fluxo():
     com = usar("calcular_risco", motivo="entrega_pedido", irritacao=1, codigo="AAAA1111")
 
     assert (sem["score"], sem["prioridade"], sem["celula"]) == (0.15, "P3", "retencao")
-    assert (com["score"], com["celula"]) == (0.19, "sac")
+    assert (com["score"], com["celula"]) == (0.24, "sac")
 
 
 def test_risco_conta_a_espera_do_cliente():

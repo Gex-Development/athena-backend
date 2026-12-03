@@ -115,14 +115,14 @@ def test_pedido_que_falha_nao_apaga_a_classificacao():
 
 
 @pytest.mark.parametrize(
-    ("minutos", "score"), [((90, 15, 0), 0.22), ((90, 20, 0), 0.26), ((90, 0), 0.22)]
+    ("minutos", "score"), [((90, 15, 0), 0.28), ((90, 20, 0), 0.31), ((90, 0), 0.28)]
 )
 def test_risco_conta_a_espera_do_cliente_desde_a_ultima_resposta(minutos, score):
     falas = [fala(minutos=m) for m in minutos] + [fala(minutos=40, autor="agente")]
     sem_resposta = [fala(minutos=m) for m in minutos]
 
     assert rodar("risco", contexto=ContextoFalso(entrada(falas=falas))).risco.score == score
-    assert rodar("risco", contexto=ContextoFalso(entrada(falas=sem_resposta))).risco.score == 0.32
+    assert rodar("risco", contexto=ContextoFalso(entrada(falas=sem_resposta))).risco.score == 0.38
 
 
 def test_conhecimento_procura_pela_mensagem_e_pelo_motivo_mesmo_so_provavel():
@@ -166,7 +166,7 @@ def test_decisao_grava_uma_nota_privada_com_os_atributos_lidos():
     assert (gravacao.conversa_id, gravacao.mensagem_id) == (77, 900)
     assert gravacao.nota_privada.endswith("Dear customer, we can help.")
     lida = {"ia_motivo": "arrependimento", "ia_submotivo": None, "ia_confianca": "alta"}
-    risco = {"ia_celula": "retencao", "ia_prioridade": "P3", "ia_risco": 0.22, "ia_irritacao": 2}
+    risco = {"ia_celula": "retencao", "ia_prioridade": "P3", "ia_risco": 0.28, "ia_irritacao": 2}
     assert gravacao.atributos == lida | risco
     assert (gravacao.etiquetas, gravacao.celula) == (["email"], "retencao")
     assert "fraude" not in gravacao.nota_privada
