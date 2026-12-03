@@ -348,7 +348,21 @@ def test_o_que_o_humano_desfez_apos_a_confirmacao_fica(
     depois = humano if antes_da_releitura else {}
     perder_resposta(falso, recurso, rele=antes_da_releitura, depois=depois, confirma=True, **novos)
     falso.conversas[702] |= humano
-    todos_preservados(falso, [nome], **novos)
+    if recurso == "labels" and antes_da_releitura:
+        assert gravar(falso, **novos).gravados == [nome]
+    else:
+        todos_preservados(falso, [nome], **novos)
+
+
+def test_etiqueta_aceita_que_a_releitura_nao_mostra_e_tentada_de_novo(falso):
+    falso.fixas[f"POST {CONVERSA}/labels"] = httpx.Response(200, text="{}")
+    for _ in range(2):
+        saida = gravar(falso, etiquetas=["email"])
+        assert (saida.gravados, saida.preservados_do_humano) == ([], [])
+    del falso.fixas[f"POST {CONVERSA}/labels"]
+    saida = gravar(falso, etiquetas=["email"])
+    assert (saida.gravados, saida.preservados_do_humano) == (["etiqueta:email"], [])
+    assert [recurso for recurso, _ in falso.corpos()] == ["labels"] * 3
 
 
 @pytest.mark.parametrize("voltou", [VAZIO, ANTIGO])
@@ -403,8 +417,9 @@ def test_so_objeto_ou_lista_confirma_a_escrita(falso, recurso, campo, corpo):
         gravar(falso, **{pedido: PEDIDO[pedido]})
     del falso.fixas[rota]
     saida = gravar(falso, **{pedido: PEDIDO[pedido]})
-    assert (saida.preservados_do_humano if RESPOSTAS[corpo] else saida.gravados) == [nome]
-    assert (falso.conversas[702][chave] == VAZIO[chave]) is RESPOSTAS[corpo]
+    fica = RESPOSTAS[corpo] and recurso != "labels"
+    assert (saida.preservados_do_humano if fica else saida.gravados) == [nome]
+    assert (falso.conversas[702][chave] == VAZIO[chave]) is fica
 
 
 def sem_prazo_depois_de(falso, monkeypatch, **campos):
