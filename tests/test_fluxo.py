@@ -37,7 +37,7 @@ def test_conversa_atravessa_todos_os_passos_e_termina_em_uma_nota_privada():
     assert (resultado, trilha.resumo) == ("sugerida", ROTA)
     assert len(falsas.notas) == 1
     dados = {m.passo.value: m.completo() for m in trilha}
-    risco = {"celula": "retencao", "prioridade": "P3", "risco": 0.22, "irritacao": 2}
+    risco = {"celula": "retencao", "prioridade": "P3", "risco": 0.28, "irritacao": 2}
     assert dados["risco"].items() >= risco.items()
     assert (dados["conhecimento"]["trechos"], dados["redacao"]["razao"]) == (0, None)
     assert (float(dados["oferta"]["percentual"]), dados["oferta"]["precisaHumano"]) == (0.05, False)

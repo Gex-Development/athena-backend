@@ -75,7 +75,7 @@ TODOS = {"ameaca_disputa": True, "irritacao_subindo": True, "minutos_sem_respost
 @pytest.mark.parametrize(
     ("fatos", "score", "prioridade"),
     [
-        ({"ficha": ficha(cobrado="425")}, 0.30, "P2"),
+        ({"ficha": ficha(cobrado="160")}, 0.30, "P2"),
         ({"ficha": ficha(cobrado="1700")}, 0.45, "P2"),
         ({"ficha": ficha("estorno_parcial", "850")}, 0.38, "P2"),
         ({"ficha": ficha("estorno_com_restocking", "850")}, 0.38, "P2"),
@@ -88,8 +88,8 @@ TODOS = {"ameaca_disputa": True, "irritacao_subindo": True, "minutos_sem_respost
         ({"ameaca_disputa": True, "irritacao_subindo": True}, 0.30, "P2"),
         ({"ameaca_disputa": True, "irritacao": 5, "minutos_sem_resposta": 28.5}, 0.49, "P2"),
         ({"ameaca_disputa": True, "irritacao": 5, "minutos_sem_resposta": 30}, 0.50, "P1"),
-        ({"ameaca_disputa": True, "ficha": ficha(cobrado="820")}, 0.69, "P1"),
-        ({"ameaca_disputa": True, "ficha": ficha(cobrado="850")}, 0.70, "P0"),
+        ({"ameaca_disputa": True, "ficha": ficha(cobrado="308")}, 0.69, "P1"),
+        ({"ameaca_disputa": True, "ficha": ficha(cobrado="320")}, 0.70, "P0"),
         (TODOS | {"irritacao": 5, "ficha": ficha(cobrado="900")}, 1.0, "P0"),
     ],
 )
