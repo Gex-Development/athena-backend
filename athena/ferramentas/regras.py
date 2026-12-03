@@ -82,7 +82,7 @@ PESOS_DO_RISCO = {
     "irritacao_subindo": Decimal("0.05"),
 }
 CORTES_DE_PRIORIDADE = {Prioridade.P0: 0.70, Prioridade.P1: 0.50, Prioridade.P2: 0.30}
-VALOR_NO_TETO_USD = Decimal(850)
+VALOR_NO_TETO_USD = Decimal(320)
 EXPOSICAO_POR_DESFECHO = {
     "sem_estorno": Decimal(1),
     "estorno_parcial": Decimal("0.5"),
