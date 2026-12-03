@@ -20,6 +20,7 @@ from tests.test_regras_fluxo import TEXTO as RASCUNHO
 TRECHO = contratos.TrechoConhecimento(titulo="Frete", texto="Prazo.", fonte="padroes.md")
 GRAVADA = contratos.SaidaGravacao(gravados=["nota_privada"])
 SEM_NOTA = contratos.SaidaGravacao(gravados=["ia_motivo"])
+CALADA = contratos.SaidaGravacao(gravados=["ia_motivo", "etiqueta:email"])
 
 
 def classificada(lida, **campos):
@@ -244,7 +245,7 @@ def test_conversa_de_sms_ou_que_ja_tem_time_nao_recebe_time(campos, etiqueta, av
 )
 def test_motivo_provavel_que_muda_gera_nota_e_o_mesmo_nao(anterior, mudou):
     lida = classe("ruido", contratos.Confianca.A_CONFIRMAR)
-    falsas = PortasFalsas(lidos={"ia_motivo": anterior}, gravar=GRAVADA if mudou else SEM_NOTA)
+    falsas = PortasFalsas(lidos={"ia_motivo": anterior}, gravar=GRAVADA if mudou else CALADA)
 
     decisao = rodar("decisao", falsas, ContextoFalso(classificacao=lida))
 
@@ -279,7 +280,7 @@ def test_sem_nota_gravada_nao_ha_sugestao(respostas):
 
 def test_passada_sem_mudanca_com_atributos_recusados_nao_gera_nota():
     lida = classe("ruido", contratos.Confianca.A_CONFIRMAR)
-    respostas = [GravacaoRecusada(), contratos.SaidaGravacao(gravados=[])]
+    respostas = [GravacaoRecusada(), contratos.SaidaGravacao(gravados=["etiqueta:email"])]
     falsas = PortasFalsas(lidos={"ia_motivo": "ruido"}, gravar=respostas)
 
     decisao = rodar("decisao", falsas, ContextoFalso(classificacao=lida))
@@ -288,6 +289,20 @@ def test_passada_sem_mudanca_com_atributos_recusados_nao_gera_nota():
     assert falsas.notas == [None, None]
     cortada = falsas.pedidos["gravar"][1]
     assert (cortada.atributos, cortada.leitura["ia_motivo"]) == ({}, "ruido")
+
+
+@pytest.mark.parametrize(
+    "respostas", [[SEM_NOTA], [GravacaoRecusada(), contratos.SaidaGravacao(gravados=[])]]
+)
+def test_passada_sem_mudanca_com_etiqueta_de_canal_recusada_vai_para_uma_pessoa(respostas):
+    lida = classe("ruido", contratos.Confianca.A_CONFIRMAR)
+    falsas = PortasFalsas(lidos={"ia_motivo": "ruido"}, gravar=[*respostas])
+
+    decisao = rodar("decisao", falsas, ContextoFalso(classificacao=lida))
+
+    assert (decisao.acao, decisao.motivo) == ("devolvida_humano", "sem_etiqueta")
+    assert falsas.pedidos["gravar"][-1].etiquetas == ["email"]
+    assert falsas.notas == [None] * len(respostas)
 
 
 @pytest.mark.parametrize("numero", [0, -1, 2**63, "900", True])
