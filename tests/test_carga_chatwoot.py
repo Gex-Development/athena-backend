@@ -130,6 +130,19 @@ def test_mensagem_so_com_anexo_entra_sem_texto_e_nao_conta_como_repetida():
     assert not guarda_flood(lida, lida.recentes).barrada
 
 
+def test_mensagens_agrupadas_pelo_item_nao_contam_na_guarda_de_flood():
+    repetidas = [mensagem(numero, content="mesmo texto") for numero in (898, 899, 900)]
+    sozinha = carregar(*repetidas)
+    em_grupo = carregar(*repetidas, item=replace(ITEM, mensagens_agrupadas=(899,)))
+
+    assert [len(lida.recentes) for lida in (sozinha, em_grupo)] == [2, 1]
+    assert guarda_flood(sozinha, sozinha.recentes).motivo == "duplicada"
+    grupo_todo = carregar(*repetidas, item=replace(ITEM, mensagens_agrupadas=(898, 899)))
+    assert grupo_todo.recentes == []
+    assert not guarda_flood(grupo_todo, grupo_todo.recentes).barrada
+    assert len(grupo_todo.falas) == 3
+
+
 @pytest.mark.parametrize(
     ("mensagens", "campos", "erro"),
     [

@@ -93,3 +93,10 @@ components:
         `sha256=<hex>`, com o HMAC-SHA256 de `"<X-Chatwoot-Timestamp>.<corpo cru>"` usando o
         secret que o Chatwoot gera para o webhook. O cabeçalho `X-Chatwoot-Timestamp` traz o
         horário Unix em segundos, e `X-Chatwoot-Delivery` identifica a entrega.
+    tokenInterno:
+      type: http
+      scheme: bearer
+      description: |
+        Token fixo dos sistemas internos, guardado em `ATHENA_WEBHOOK_TOKEN_INTERNO` e comparado
+        em tempo constante. Vale só em `/webhooks/chatwoot`. Sem a variável, todo pedido com
+        `Authorization` é recusado.

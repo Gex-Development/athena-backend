@@ -12,11 +12,13 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from athena import fila
+from athena.eventos.registro import listar
 from athena.fila import concluir, enfileirar, reivindicar
 
 URL_TESTE = os.environ.get("ATHENA_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL_TESTE, reason="sem Postgres de teste")
 CAIXAS = frozenset({62})
+PARAMETROS = {"caixas": [62], "posse": 360, "janela": 0}
 ESPERANDO = text(
     "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid) "
     "WHERE a.datname = current_database() AND l.locktype = 'transactionid' AND NOT l.granted"
@@ -106,7 +108,7 @@ def test_corrida_na_mesma_conversa_perde_sem_erro(engine):
     achados = []
     with engine.connect() as dona, engine.connect() as olheira:
         enfileirar(dona, mensagem_id=100, conversa_id=7, caixa_id=62)
-        dona.execute(fila.REIVINDICAR, {"caixas": [62], "posse": 360})
+        dona.execute(fila.REIVINDICAR, PARAMETROS)
         rival = threading.Thread(target=lambda: achados.append(reivindicar(engine, CAIXAS)))
         rival.start()
         esperando = 0
@@ -128,7 +130,7 @@ def test_dois_workers_ao_mesmo_tempo_pegam_itens_diferentes(engine):
     por(engine, 101, conversa=8)
     rival = create_engine(URL_TESTE, connect_args={"options": "-c lock_timeout=5000"})
     with engine.connect() as dona:
-        pego = dona.execute(fila.REIVINDICAR, {"caixas": [62], "posse": 360}).mappings().one()
+        pego = dona.execute(fila.REIVINDICAR, PARAMETROS).mappings().one()
         outro = reivindicar(rival, CAIXAS)
         dona.commit()
     rival.dispose()
@@ -159,6 +161,40 @@ def test_item_com_espera_fica_para_depois(engine):
         conexao.execute(text("UPDATE athena.fila SET disponivel_em = now() + interval '1 minute'"))
 
     assert reivindicar(engine, CAIXAS) is None
+
+
+def test_mensagens_seguidas_da_conversa_sao_atendidas_uma_vez_pela_ultima(engine):
+    with engine.begin() as conexao:
+        conexao.execute(text("TRUNCATE athena.eventos"))
+    primeira, segunda, ultima = por(engine, 100), por(engine, 101), por(engine, 102)
+    por(engine, 200, conversa=8)
+    assert reivindicar(engine, CAIXAS, 10) is None
+    with engine.begin() as conexao:
+        conexao.execute(text("UPDATE athena.fila SET criado_em = now() - interval '11 seconds'"))
+    tardia = por(engine, 103)
+
+    item = reivindicar(engine, CAIXAS, 10)
+    outra = reivindicar(engine, CAIXAS, 10)
+
+    assert (item.id, item.mensagem_id, item.agrupadas) == (ultima, 102, (primeira, segunda))
+    assert item.mensagens_agrupadas == (100, 101)
+    assert (outra.mensagem_id, outra.agrupadas) == (200, ())
+    assert reivindicar(engine, CAIXAS, 10) is None
+    assert estados(engine) == ["concluida", "concluida", "executando", "executando", "pendente"]
+    eventos = [(e.tipo.value, e.dados) for e in reversed(listar(engine, conversa_id=7))]
+    assert eventos == [
+        ("passo", {"passo": "entrada", "acao": "agrupada", "fila": numero, "atendidaPela": ultima})
+        for numero in (primeira, segunda)
+    ]
+    assert fila.devolver(engine, item, "fluxo", "Erro") == "pendente"
+    with engine.begin() as conexao:
+        conexao.execute(text("UPDATE athena.fila SET disponivel_em = now()"))
+    de_novo = reivindicar(engine, CAIXAS, 10)
+    assert (de_novo.id, de_novo.agrupadas, de_novo.mensagens_agrupadas) == (ultima, (), (100, 101))
+    assert concluir(engine, de_novo)
+    with engine.begin() as conexao:
+        conexao.execute(text("UPDATE athena.fila SET criado_em = now() - interval '11 seconds'"))
+    assert reivindicar(engine, CAIXAS, 10).id == tardia
 
 
 def test_posse_de_outro_nao_conclui(engine):

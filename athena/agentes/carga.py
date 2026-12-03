@@ -78,8 +78,8 @@ def montar_entrada(
         raise EntradaRecusada
     todas = ate_a_mensagem(lidas.itens, item.mensagem_id)
     ate_aqui = [m for m in todas if m is todas[-1] or texto_da(m)]
-    do_cliente = [
-        Mensagem(
+    do_cliente = {
+        m.id: Mensagem(
             conversa_id=conversa.numero,
             contato_id=contato.id,
             texto=texto_da(m),
@@ -87,24 +87,26 @@ def montar_entrada(
         )
         for m in ate_aqui
         if m.tipo == DO_CLIENTE
-    ]
+    }
+    do_grupo = {item.mensagem_id, *item.mensagens_agrupadas}
+    primeira = next(iter(do_cliente.values()))
     sem_resposta = lidas.completa and all(m.tipo == DO_CLIENTE for m in todas)
     return Entrada(
         fila_id=item.id,
         tentativa=item.tentativas,
         caixa_id=conversa.caixa,
         mensagem_id=item.mensagem_id,
-        mensagem=do_cliente[-1],
+        mensagem=do_cliente[item.mensagem_id],
         canal=canal_da(conversa, caixas_sms),
         falas=falas_de(ate_aqui),
-        recentes=do_cliente[:-1],
+        recentes=[m for numero, m in do_cliente.items() if numero not in do_grupo],
         nome=contato.nome,
         email=contato.email,
         telefone=contato.telefone,
         recusas_anteriores=0 if sem_resposta else None,
         celula_48h=da_48h(conversa, ate_aqui, etiquetas_48h),
         tem_time=conversa.time is not None,
-        assinatura=assinar(conversa.assunto, do_cliente[0].texto) if lidas.completa else None,
+        assinatura=assinar(conversa.assunto, primeira.texto) if lidas.completa else None,
     )
 
 

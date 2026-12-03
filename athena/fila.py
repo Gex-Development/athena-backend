@@ -1,12 +1,14 @@
 import re
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 from uuid import UUID
 
 from psycopg.errors import UniqueViolation
 from sqlalchemy import Connection, Engine, TextClause, text
 from sqlalchemy.exc import IntegrityError
+
+from athena.eventos.registro import TipoEvento, registrar
 
 POSSE_SEGUNDOS = 360
 MAX_TENTATIVAS = 4
@@ -18,13 +20,19 @@ ENFILEIRAR = text("""
     ON CONFLICT (mensagem_id) DO NOTHING
     RETURNING id
 """)
+AGRUPADA = {"passo": "entrada", "acao": "agrupada"}
+MENSAGENS_AGRUPADAS = text("""
+    SELECT f.mensagem_id FROM athena.eventos e
+    JOIN athena.fila f ON f.id = CAST(e.dados->>'fila' AS bigint)
+    WHERE e.conversa_id = :conversa AND e.tipo = 'passo' AND e.dados->>'acao' = 'agrupada'
+      AND CAST(e.dados->>'atendidaPela' AS bigint) = :id
+    ORDER BY 1
+""")
 REIVINDICAR = text("""
-    UPDATE athena.fila
-    SET estado = 'executando', tentativas = tentativas + 1, posse = gen_random_uuid(),
-        posse_ate = now() + make_interval(secs => :posse)
-    WHERE id = (
-        SELECT f.id FROM athena.fila f
+    WITH lider AS (
+        SELECT f.conversa_id, f.criado_em FROM athena.fila f
         WHERE f.estado = 'pendente' AND f.disponivel_em <= now()
+          AND f.criado_em <= now() - make_interval(secs => :janela)
           AND f.caixa_id = ANY(CAST(:caixas AS bigint[]))
           AND NOT EXISTS (
               SELECT 1 FROM athena.fila o
@@ -32,8 +40,24 @@ REIVINDICAR = text("""
                 AND (o.estado = 'executando' OR o.mensagem_id < f.mensagem_id))
         ORDER BY f.disponivel_em, f.id
         LIMIT 1
-        FOR UPDATE OF f SKIP LOCKED)
-    RETURNING id, mensagem_id, conversa_id, caixa_id, tentativas, posse
+        FOR UPDATE OF f SKIP LOCKED
+    ), juntas AS (
+        SELECT f.id, f.mensagem_id = max(f.mensagem_id) OVER () AS ultima
+        FROM athena.fila f JOIN lider l USING (conversa_id)
+        WHERE f.estado = 'pendente' AND f.caixa_id = ANY(CAST(:caixas AS bigint[]))
+          AND f.criado_em BETWEEN l.criado_em - make_interval(secs => :janela)
+                              AND l.criado_em + make_interval(secs => :janela)
+    ), agrupadas AS (
+        UPDATE athena.fila f SET estado = 'concluida'
+        FROM juntas j WHERE f.id = j.id AND NOT j.ultima
+        RETURNING f.id
+    )
+    UPDATE athena.fila f
+    SET estado = 'executando', tentativas = f.tentativas + 1, posse = gen_random_uuid(),
+        posse_ate = now() + make_interval(secs => :posse)
+    FROM juntas j WHERE f.id = j.id AND j.ultima
+    RETURNING f.id, f.mensagem_id, f.conversa_id, f.caixa_id, f.tentativas, f.posse,
+              ARRAY(SELECT a.id FROM agrupadas a ORDER BY a.id) AS agrupadas
 """)
 CONCLUIR = text("""
     UPDATE athena.fila
@@ -86,6 +110,8 @@ class Item:
     caixa_id: int
     tentativas: int
     posse: UUID | None
+    agrupadas: tuple[int, ...] = ()
+    mensagens_agrupadas: tuple[int, ...] = ()
 
 
 def enfileirar(
@@ -95,18 +121,28 @@ def enfileirar(
     return conexao.execute(ENFILEIRAR, parametros).scalar_one_or_none()
 
 
-def reivindicar(engine: Engine, caixas: Collection[int]) -> Item | None:
+def reivindicar(engine: Engine, caixas: Collection[int], janela: int = 0) -> Item | None:
     if not all(type(caixa) is int for caixa in caixas):
         raise TypeError("As caixas precisam ser números inteiros")
-    parametros = {"caixas": sorted(caixas), "posse": POSSE_SEGUNDOS}
+    if type(janela) is not int or janela < 0:
+        raise ValueError("A janela do debounce precisa ser um inteiro a partir de zero")
+    parametros = {"caixas": sorted(caixas), "posse": POSSE_SEGUNDOS, "janela": janela}
     try:
         with engine.begin() as conexao:
             linha = conexao.execute(REIVINDICAR, parametros).mappings().one_or_none()
+            if linha is None:
+                return None
+            item = Item(**{**linha, "agrupadas": tuple(linha["agrupadas"])})
+            for agrupada in item.agrupadas:
+                dados = AGRUPADA | {"fila": agrupada, "atendidaPela": item.id}
+                registrar(conexao, item.conversa_id, TipoEvento.PASSO, dados=dados)
+            atendida = {"conversa": item.conversa_id, "id": item.id}
+            mensagens = tuple(conexao.execute(MENSAGENS_AGRUPADAS, atendida).scalars())
     except IntegrityError as falha:
         if not isinstance(falha.orig, UniqueViolation):
             raise
         return None
-    return Item(**linha) if linha else None
+    return replace(item, mensagens_agrupadas=mensagens)
 
 
 def mudar(engine: Engine, comando: TextClause, item: Item) -> bool:
