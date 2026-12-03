@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from athena.ferramentas.contratos import Canal, Celula
-from athena.ferramentas.regras import CELULA_POR_MOTIVO
+from athena.ferramentas.regras import definir_celula
 from athena.sensor.catalogo import CatalogoInvalido, carregar, ler_yaml
 
 ARQUIVO = Path(__file__).with_name("padroes-gex.md")
@@ -119,7 +119,7 @@ def etiquetar(dados: Any, motivos: Sequence[str]) -> Etiqueta:
     if not isinstance(dados, dict) or set(dados) != set(CAMPOS):
         raise ValueError(f"a etiqueta precisa de {', '.join(CAMPOS)} e de mais nada")
     escolhidos = escolher("motivos", dados["motivos"], motivos)
-    celulas = {CELULA_POR_MOTIVO[m] for m in (motivos if TODOS in escolhidos else escolhidos)}
+    celulas = {definir_celula(m) for m in (motivos if TODOS in escolhidos else escolhidos)}
     return Etiqueta(
         motivos=escolhidos,
         celulas=tuple(celula for celula in Celula if celula in celulas),
