@@ -54,6 +54,7 @@ class Oficina:
     caixas: frozenset[int]
     ligacoes: Ligacoes
     escrevendo: set[int] = field(default_factory=set)
+    janela: int = 0
 
     async def anotar(self, medicao: Medicao) -> int | None:
         return await asyncio.to_thread(gravar_medicao, self.engine, medicao)
@@ -185,9 +186,11 @@ async def encerrar(oficina: Oficina, item: Item, tarefa: asyncio.Task[None]) -> 
 
 
 async def pegar(oficina: Oficina, parar: asyncio.Event) -> bool:
-    item = await asyncio.to_thread(reivindicar, oficina.engine, oficina.caixas)
+    item = await asyncio.to_thread(reivindicar, oficina.engine, oficina.caixas, oficina.janela)
     if item is None:
         return False
+    if item.agrupadas:
+        logger.info("Item %s atende %s anterior(es) da conversa", item.id, len(item.agrupadas))
     if parar.is_set():
         await soltar_item(oficina, item)
         return False
@@ -266,7 +269,8 @@ async def servir(settings: Settings, engine: Engine, ligacoes: Ligacoes | None) 
         await parar.wait()
         return
     logger.info("Worker atende as caixas %s", sorted(settings.caixas_de_atendimento))
-    await trabalhar(Oficina(engine, settings.caixas_de_atendimento, ligacoes), parar)
+    caixas, janela = settings.caixas_de_atendimento, settings.debounce_segundos
+    await trabalhar(Oficina(engine, caixas, ligacoes, janela=janela), parar)
 
 
 def main(ligar: Callable[[Settings, Engine], Ligacoes | None] = ligar) -> None:

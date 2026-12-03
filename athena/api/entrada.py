@@ -51,6 +51,12 @@ def assinatura_valida(segredo: str, assinatura: str, instante: str, corpo: bytes
     return hmac.compare_digest(f"sha256={conta.hexdigest()}".encode(), assinatura.encode())
 
 
+def token_valido(esperado: str, cabecalho: str) -> bool:
+    esquema, _, token = cabecalho.partition(" ")
+    igual = hmac.compare_digest(esperado.encode(), token.strip().encode())
+    return bool(esperado) and esquema.lower() == "bearer" and igual
+
+
 def avisar_fora_do_formato(falha: ValidationError) -> None:
     lugares = [erro["loc"] for erro in falha.errors(include_input=False)]
     if not any(lugar and lugar[0] in DE_OUTRO_TIPO for lugar in lugares):

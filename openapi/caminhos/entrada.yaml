@@ -6,14 +6,21 @@ webhookChatwoot:
     x-estabilidade: firme
     security:
       - hmacChatwoot: []
+      - tokenInterno: []
     description: |
       Recusa timestamp com mais de 5 minutos de diferença e confere a assinatura do corpo cru
       antes de interpretar o JSON. Guarda só os ids na fila, uma vez por mensagem, e responde 200.
+      Pedido com o cabeçalho `Authorization` não passa pela assinatura: precisa trazer
+      `Bearer` e o token dos sistemas internos, com o mesmo corpo do `message_created`; token
+      errado, outro esquema ou token não configurado no backend devolve 401.
       Ignora, também com 200, o que não é mensagem de cliente numa caixa de atendimento: nota
       privada, mensagem de agente e de bot (inclui o usuário Copilot IA), outro evento, outra
       conta e outra caixa. Corpo acima de 1 MiB devolve 413. Se o banco falhar, devolve 500.
     parameters:
-      - { name: X-Chatwoot-Timestamp, in: header, required: true, schema: { type: string } }
+      - name: X-Chatwoot-Timestamp
+        in: header
+        description: Obrigatório na entrega assinada pelo Chatwoot; dispensado com o token interno.
+        schema: { type: string }
       - { name: X-Chatwoot-Delivery, in: header, schema: { type: string } }
     requestBody:
       required: true

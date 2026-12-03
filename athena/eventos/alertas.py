@@ -55,7 +55,8 @@ PARADAS = text("""
           WHERE f.conversa_id = r.conversa_id AND f.id > r.id
             AND COALESCE(f.dados->'fila' = r.dados->'fila', TRUE)
             AND (f.tipo IN ('barrada_flood', 'sugerida', 'enviada', 'devolvida_humano')
-                 OR f.tipo = 'passo' AND f.dados->>'passo' = 'decisao'))
+                 OR f.tipo = 'passo' AND (f.dados->>'passo' = 'decisao'
+                                          OR f.dados->>'acao' = 'agrupada')))
     GROUP BY 1 ORDER BY desde DESC
 """)
 

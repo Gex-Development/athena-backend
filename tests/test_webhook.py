@@ -26,6 +26,7 @@ URL_TESTE = os.environ.get("ATHENA_TEST_DATABASE_URL")
 precisa_banco = pytest.mark.skipif(not URL_TESTE, reason="sem Postgres de teste")
 ROTA = "/v1/webhooks/chatwoot"
 ENORME = b" " * (webhooks.MAIOR_CORPO + 1)
+TOKEN = "t" * 40
 CAMPOS = {
     "database_url": "postgresql://u:s@127.0.0.1:1/nada",
     "chatwoot_conta": 1,
@@ -158,6 +159,33 @@ def test_sem_segredo_configurado_recusa_toda_entrega(cliente, segredo):
     )
 
     assert resposta.status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("configurado", "cabecalho", "status"),
+    [
+        (TOKEN, f"Bearer {TOKEN}", 200),
+        (TOKEN, f"bearer {TOKEN}", 200),
+        (TOKEN, f"Bearer {TOKEN}x", 401),
+        (TOKEN, f"Basic {TOKEN}", 401),
+        (TOKEN, "Bearer", 401),
+        (TOKEN, "", 401),
+        (None, f"Bearer {TOKEN}", 401),
+        (None, "Bearer ", 401),
+        ("  ", "Bearer ", 401),
+    ],
+)
+def test_token_interno_abre_a_rota_sem_assinatura_e_sem_ele_fica_fechada(
+    cliente, configurado, cabecalho, status
+):
+    com_token = CAMPOS | {"webhook_token_interno": configurado}
+    app.dependency_overrides[get_settings] = lambda: Settings(**com_token)
+    cabecalhos = {"Authorization": cabecalho, "X-Chatwoot-Signature": None}
+
+    resposta = entregar(cliente, corpo=b"{}", **cabecalhos)
+
+    assert resposta.status_code == status
+    assert entregar(cliente, corpo=b"{}").status_code == 200
 
 
 def test_espacos_em_volta_do_segredo_sao_ignorados(cliente):

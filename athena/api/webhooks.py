@@ -7,7 +7,13 @@ from sqlalchemy import Engine
 from starlette.requests import ClientDisconnect
 
 from athena.api.auth import erro
-from athena.api.entrada import MensagemRecebida, aceitar, assinatura_valida, instante_valido
+from athena.api.entrada import (
+    MensagemRecebida,
+    aceitar,
+    assinatura_valida,
+    instante_valido,
+    token_valido,
+)
 from athena.config.banco import get_engine
 from athena.config.settings import Settings, get_settings
 from athena.eventos.registro import TipoEvento, registrar
@@ -44,6 +50,16 @@ async def corpo_assinado(pedido: Request, segredo: str | None) -> bytes:
     return corpo
 
 
+async def corpo_com_token(pedido: Request, token: str | None, cabecalho: str) -> bytes:
+    recusa = erro(401, "Token inválido.", "unauthorized")
+    if not token_valido((token or "").strip(), cabecalho):
+        raise recusa
+    try:
+        return await ler_corpo(pedido)
+    except ClientDisconnect:
+        raise recusa from None
+
+
 def receber(engine: Engine, mensagem: MensagemRecebida) -> None:
     inicio = time.monotonic()
     conversa, caixa = mensagem.conversation.id, mensagem.inbox.id
@@ -67,7 +83,11 @@ async def chatwoot(
     engine: Annotated[Engine, Depends(get_engine)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, str]:
-    corpo = await corpo_assinado(pedido, settings.chatwoot_webhook_secret)
+    cabecalho = pedido.headers.get("Authorization")
+    if cabecalho is None:
+        corpo = await corpo_assinado(pedido, settings.chatwoot_webhook_secret)
+    else:
+        corpo = await corpo_com_token(pedido, settings.webhook_token_interno, cabecalho)
     mensagem = aceitar(corpo, settings.chatwoot_conta, settings.caixas_de_atendimento)
     if mensagem:
         await run_in_threadpool(receber, engine, mensagem)

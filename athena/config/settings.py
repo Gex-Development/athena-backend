@@ -10,6 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 ROTAS_PUBLICAS_AGENTOS = ["/", "/health", "/info", "/v1/*"]
 CONTA_PROIBIDA_NO_CHATWOOT = 2
 REMETENTE = r"(?:[^@\s]+@)?[a-z0-9-]+(?:\.[a-z0-9-]+)+"
+MENOR_TOKEN_INTERNO = 32
 OBRIGATORIAS_COMUNS = (
     "chatwoot_api_url",
     "chatwoot_conta",
@@ -102,6 +103,8 @@ class Settings(BaseSettings):
     chatwoot_conta: int | None = None
     chatwoot_api_token: Segredo = None
     chatwoot_webhook_secret: Segredo = None
+    webhook_token_interno: Segredo = None
+    debounce_segundos: int = Field(default=10, ge=0, le=60)
     chatwoot_caixas: str = ""
     chatwoot_caixas_atendimento: str = ""
     chatwoot_caixas_sms: str = ""
@@ -144,6 +147,15 @@ class Settings(BaseSettings):
         if len(chave) != 32:
             raise ValueError("ATHENA_INTEGRATIONS_KEY precisa ter 32 bytes em base64")
         return base64.b64encode(chave).decode()
+
+    @field_validator("webhook_token_interno")
+    @classmethod
+    def exigir_token_longo(cls, valor: str | None) -> str | None:
+        if valor is not None and 0 < len(valor.strip()) < MENOR_TOKEN_INTERNO:
+            raise ValueError(
+                f"ATHENA_WEBHOOK_TOKEN_INTERNO precisa de {MENOR_TOKEN_INTERNO} caracteres ou mais"
+            )
+        return valor
 
     @field_validator("chatwoot_conta")
     @classmethod
