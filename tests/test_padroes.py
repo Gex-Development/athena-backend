@@ -1,6 +1,8 @@
 import pytest
 
 from athena.conhecimento.padroes import (
+    ETIQUETAS,
+    TODOS,
     Etiqueta,
     EtiquetasInvalidas,
     dividir,
@@ -9,7 +11,7 @@ from athena.conhecimento.padroes import (
     secoes_dos_padroes,
 )
 from athena.ferramentas.contratos import Canal, Celula
-from athena.sensor.catalogo import carregar
+from athena.sensor.catalogo import carregar, ler_yaml
 
 EXEMPLO = """# Título do arquivo
 Introdução.
@@ -96,23 +98,21 @@ def test_toda_secao_publicada_tem_etiqueta_com_motivo_do_catalogo():
     secoes = secoes_dos_padroes()
     motivos = [m.codigo for m in carregar().motivos]
     etiquetas = {secao.titulo: etiqueta for secao, etiqueta in padroes_etiquetados()}
-    geral = {"motivos": "todos", "canais": "todos", "plataformas": "todas"}
-    completo = {secao.titulo: geral for secao in secoes}
+    saude, sms = etiquetas["Saúde (cuidado obrigatório)"], etiquetas["SMS"]
+    sem_etiqueta = ler_etiquetas(secoes, {}, motivos)[0][1]
+    errada = {"SMS": {"motivos": ["saude", "gripe"], "canais": TODOS, "plataformas": "todas"}}
 
-    assert list(etiquetas) == [secao.titulo for secao in secoes]
-    assert all(e.motivos and set(e.motivos) <= set(motivos) for e in etiquetas.values())
-    assert etiquetas["Saúde (cuidado obrigatório)"].motivos == ("saude",)
-    assert etiquetas["Saúde (cuidado obrigatório)"].celulas == (Celula.RETENCAO,)
-    assert etiquetas["SMS"].canais == (Canal.SMS,)
-    assert ler_etiquetas(secoes, completo, motivos)[0][1] == Etiqueta(
-        motivos=tuple(motivos),
+    assert set(ler_yaml(ETIQUETAS)) == {secao.titulo for secao in secoes}
+    assert all(set(e.motivos) <= {TODOS, *motivos} for e in etiquetas.values())
+    assert (saude.motivos, saude.celulas) == (("saude",), (Celula.RETENCAO,))
+    assert saude.vale(motivo="saude", plataforma="buygoods") and not saude.vale(motivo="ruido")
+    assert sms.vale(canal=Canal.SMS) and not sms.vale(canal=Canal.EMAIL)
+    assert sem_etiqueta.vale("ruido", Canal.WHATSAPP, "qualquer")
+    assert sem_etiqueta == Etiqueta(
+        motivos=(TODOS,),
         celulas=(Celula.SAC, Celula.RETENCAO, Celula.BKO),
-        canais=tuple(Canal),
-        plataformas=("todas",),
+        canais=(TODOS,),
+        plataformas=(TODOS,),
     )
-    with pytest.raises(EtiquetasInvalidas, match="^SMS: seção sem etiqueta$"):
-        ler_etiquetas(secoes, {t: e for t, e in completo.items() if t != "SMS"}, motivos)
     with pytest.raises(EtiquetasInvalidas, match="^SMS: motivos fora do catálogo: gripe$"):
-        ler_etiquetas(secoes, completo | {"SMS": geral | {"motivos": ["saude", "gripe"]}}, motivos)
-    with pytest.raises(EtiquetasInvalidas, match="^Sumiu: etiqueta sem seção$"):
-        ler_etiquetas(secoes, completo | {"Sumiu": geral}, motivos)
+        ler_etiquetas(secoes, errada, motivos)
