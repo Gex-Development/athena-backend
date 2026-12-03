@@ -97,7 +97,7 @@ class EmbedderOpenRouter(Embedder):
         return (await self.async_get_embedding_and_usage(text))[0]
 
 
-def montar_base(engine: Engine, embedder: Embedder) -> Knowledge:
+def montar_base(engine: Engine, embedder: EmbedderOpenRouter) -> Knowledge:
     vetores = PgVector(
         table_name=TABELA_DE_VETORES,
         schema=ESQUEMA,

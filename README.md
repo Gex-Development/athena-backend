@@ -59,7 +59,7 @@ ATHENA_PAPEL=worker uv run python -m athena.worker
 - **Embedding:** `openai/text-embedding-3-large` com 1536 dimensões, pedido ao OpenRouter pelo mesmo ponto das outras chamadas de IA, com ZDR exigido por requisição. Em 03/12/2026, a chamada de prova com um trecho dos Padrões foi atendida pela Azure e custou US$ 0,00002 (157 tokens).
 - **Custo:** a cada resposta aceita do OpenRouter, o embedder passa o custo a quem o montou (`ao_gastar`). Chamada que falha não informa custo.
 - **Falha:** com texto vazio, falha do OpenRouter ou vetor de outro tamanho, o embedder levanta erro; nunca devolve vetor vazio. O Agno guarda a falha na situação do conteúdo ao inserir, e `Knowledge.search` devolve lista vazia quando o embedding da pergunta falha.
-- **Trocar o modelo ou as dimensões:** apague `ai.conhecimento_vetores` e insira tudo de novo, porque vetores de modelos diferentes não se comparam.
+- **Trocar o modelo ou as dimensões:** remova os conteúdos com `remove_all_content()`, apague `ai.conhecimento_vetores` e insira tudo de novo, porque vetores de modelos diferentes não se comparam. Sem a remoção, os registros de `ai.agno_knowledge` ficam sem vetor.
 
 O fluxo ainda não consulta a base: `buscar_conhecimento` segue na busca por palavras.
 
