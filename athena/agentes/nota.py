@@ -26,10 +26,12 @@ CORTADA = "Atenção: a nota completa foi recusada, e parte dela ficou de fora"
 
 
 def descrever_motivo(lida: Classificacao) -> str:
-    nome = lida.motivo or lida.provavel
-    if not nome:
-        return "não identificado"
-    return f"{nome}, {'confirmado' if motivo_confirmado(lida) else 'a confirmar'}"
+    if lida.motivo:
+        estado = "confirmado" if motivo_confirmado(lida) else "a confirmar"
+        return f"Motivo: {lida.motivo}, {estado}"
+    if lida.provavel:
+        return f"Motivo provável: {lida.provavel}, a confirmar"
+    return "Motivo: o agente não classificou esta conversa"
 
 
 def detalhes(caso: Caso) -> list[str]:
@@ -50,7 +52,7 @@ def montar_nota(caso: Caso, decisao: Decisao, completa: bool = True) -> str:
     sugestao = completa and decisao.motivo == "ok"
     linhas = [
         "Athena: sugestão de resposta" if sugestao else "Athena: caso para revisar",
-        f"Motivo: {descrever_motivo(caso.classificacao)}",
+        descrever_motivo(caso.classificacao),
         f"Célula: {risco.celula.value}. Prioridade: {risco.prioridade.value}",
         f"Pedido: {PEDIDO[caso.pedido.situacao]}{duvida}",
     ]

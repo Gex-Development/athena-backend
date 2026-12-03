@@ -18,6 +18,7 @@ Oferta: 5%, US$ 4.50
 
 Texto sugerido:
 Dear customer, we can help."""
+SEM_LEITURA = "Motivo: o agente não classificou esta conversa"
 
 
 def nota(motivo=None, completa=True, **campos):
@@ -56,15 +57,15 @@ def test_caso_para_revisar_diz_a_razao_e_so_traz_texto_aprovado(campos, razao, c
 @pytest.mark.parametrize(
     ("lida", "linha"),
     [
-        (classe(), "arrependimento, confirmado"),
-        (classe("ruido", Confianca.A_CONFIRMAR), "ruido, a confirmar"),
-        (classe("inventado"), "inventado, a confirmar"),
-        (classe(confianca=Confianca.INDEFINIDO), "não identificado"),
-        (classe(None), "não identificado"),
+        (classe(), "Motivo: arrependimento, confirmado"),
+        (classe("ruido", Confianca.A_CONFIRMAR), "Motivo provável: ruido, a confirmar"),
+        (classe("inventado"), "Motivo: inventado, a confirmar"),
+        (classe(confianca=Confianca.INDEFINIDO), SEM_LEITURA),
+        (classe(None), SEM_LEITURA),
     ],
 )
 def test_motivo_so_sai_confirmado_quando_a_leitura_e_certa(lida, linha):
-    assert nota(classificacao=lida).splitlines()[1] == f"Motivo: {linha}"
+    assert nota(classificacao=lida).splitlines()[1] == linha
 
 
 def test_falta_sai_em_uma_linha_e_a_conferencia_so_com_o_aviso():
