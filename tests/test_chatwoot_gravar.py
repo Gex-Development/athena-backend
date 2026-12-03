@@ -68,6 +68,20 @@ def test_grava_na_ordem_e_repetir_nao_escreve_de_novo(falso, monkeypatch):
     assert (atual["custom_attributes"]["ia_risco"], atual["meta"]["team"]["id"]) == (0.9, 4)
 
 
+def test_so_resolve_a_conversa_com_a_variavel_ligada_e_depois_da_nota(falso):
+    pedido = EntradaGravacao(conversa_id=702, mensagem_id=7, nota_privada=NOTA, resolver=True)
+
+    assert modulo.chatwoot_gravar(pedido, cliente(falso), None).gravados == ["nota_privada"]
+    assert (falso.corpos()[-1][0], falso.conversas[702]["status"]) == ("messages", "open")
+
+    ligado = cliente(falso, chatwoot_resolver_duplicado=True)
+    assert modulo.chatwoot_gravar(pedido, ligado, None).gravados == ["nota_privada", "resolvida"]
+    assert falso.corpos()[-1] == ("toggle_status", {"status": "resolved"})
+    assert falso.conversas[702]["status"] == "resolved"
+    with pytest.raises(FalhaChatwoot, match="rota_recusada"):
+        cliente(falso).resolver(ligado.abrir(702, Prazo()), Prazo())
+
+
 def anotar(falso, mensagem_id, nota):
     return gravar(falso, mensagem_id=mensagem_id, nota_privada=nota)
 

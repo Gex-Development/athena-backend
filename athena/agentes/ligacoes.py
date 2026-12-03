@@ -8,6 +8,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
 from athena.agentes.carga import carregar_do_chatwoot
+from athena.agentes.duplicado import conversa_original, link_da_conversa
 from athena.agentes.etapas import Portas
 from athena.agentes.medidor import medido
 from athena.agentes.modelos import Entrada, GravacaoIncerta, GravacaoRecusada, Irritacao
@@ -133,6 +134,10 @@ class Ligador:
         ids = mensagem.contato_id, mensagem.conversa_id
         return contato_em_rajada(self.engine, self.settings, *ids)
 
+    def original(self, entrada: Entrada) -> tuple[int, str] | None:
+        conversa = conversa_original(self.engine, entrada)
+        return (conversa, link_da_conversa(self.settings, conversa)) if conversa else None
+
     def de_sistema(self, email: str | None) -> bool:
         return remetente_de_sistema(email, self.settings.sistemas)
 
@@ -203,6 +208,7 @@ def ligar(
         lidos=em_fio(ligador.lidos),
         teto_estourou=em_fio(ligador.teto_estourou),
         em_rajada=em_fio(ligador.em_rajada),
+        original=em_fio(ligador.original),
         de_sistema=ligador.de_sistema,
     )
     marcas = settings.etiquetas_48h, settings.caixas_de_sms

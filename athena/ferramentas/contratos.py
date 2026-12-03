@@ -306,6 +306,7 @@ class EntradaGravacao(Modelo):
     celula: Celula | None = None
     rastreios_do_caso: list[str] = []
     leitura: dict[str, str | int | float | bool | None] = {}
+    resolver: bool = False
 
 
 class SaidaGravacao(Modelo):

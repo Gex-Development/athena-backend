@@ -18,6 +18,7 @@ class PortasFalsas:
             "lidos": {},
             "teto_estourou": False,
             "em_rajada": False,
+            "original": None,
         } | trocas
         self.pedidos = {nome: [] for nome in self.respostas}
 

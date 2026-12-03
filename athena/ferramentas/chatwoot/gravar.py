@@ -164,6 +164,11 @@ class Gravacao:
             self._guardar(mensagem, sha256, nota_id)
         self.gravados.append("nota_privada")
 
+    def resolver(self) -> None:
+        alvo, _ = self._abrir()
+        self._escrever(lambda: self.cliente.resolver(alvo, self.prazo))
+        self.gravados.append("resolvida")
+
     def leitura(self) -> None:
         with suppress(TravaChatwoot):
             travas.conferir_atributos(self.entrada.leitura)
@@ -194,6 +199,8 @@ def chatwoot_gravar(
         nota = nota and avisos.anotar(nota, *linhas)
         if nota and mensagem:
             gravacao.nota(nota, mensagem)
+        if entrada.resolver and cliente.resolve:
+            gravacao.resolver()
         if entrada.leitura:
             gravacao.leitura()
     return SaidaGravacao(gravados=gravacao.gravados, preservados_do_humano=gravacao.preservados)

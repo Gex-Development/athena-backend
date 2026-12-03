@@ -15,11 +15,12 @@ DEVOLVIDAS_NA_GUARDA = ("teto_custo", "celula_48h")
 
 
 def resumo_guarda(saida: SaidaGuarda) -> Resumo:
+    dados = saida.model_dump(include={"assinatura", "original"}, exclude_none=True)
     if not saida.barrada:
-        return TipoEvento.PASSO, {}
+        return TipoEvento.PASSO, dados
     devolvida = saida.motivo in DEVOLVIDAS_NA_GUARDA
     tipo = TipoEvento.DEVOLVIDA_HUMANO if devolvida else TipoEvento.BARRADA_FLOOD
-    return tipo, {"motivo": saida.motivo}
+    return tipo, dados | {"motivo": saida.motivo}
 
 
 def resumo_risco(saida: Avaliacao) -> Resumo:

@@ -106,6 +106,7 @@ class Settings(BaseSettings):
     chatwoot_caixas_atendimento: str = ""
     chatwoot_caixas_sms: str = ""
     chatwoot_escrita: bool = False
+    chatwoot_resolver_duplicado: bool = False
     chatwoot_times: str = ""
     chatwoot_etiquetas_48h: str = "time-48h"
     openrouter_api_key: Segredo = None
