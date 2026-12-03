@@ -61,6 +61,21 @@ ATHENA_PAPEL=worker uv run python -m athena.worker
 - **Falha:** com texto vazio, falha do OpenRouter ou vetor de outro tamanho, o embedder levanta erro; nunca devolve vetor vazio. O Agno guarda a falha na situação do conteúdo ao inserir, e `Knowledge.search` devolve lista vazia quando o embedding da pergunta falha.
 - **Trocar o modelo ou as dimensões:** remova os conteúdos com `remove_all_content()`, apague `ai.conhecimento_vetores` e insira tudo de novo, porque vetores de modelos diferentes não se comparam. Sem a remoção, os registros de `ai.agno_knowledge` ficam sem vetor.
 
+### Carga
+
+```bash
+uv run python -m athena.conhecimento.carga
+```
+
+O comando grava cada seção dos Padrões como um documento da base, com as etiquetas de `athena/conhecimento/etiquetas.yaml` no metadado. Ele usa `ATHENA_DATABASE_URL` e `ATHENA_OPENROUTER_API_KEY`, cria as tabelas do schema `ai` se faltarem e envia o texto das regras ao OpenRouter, uma chamada por seção. No container da API, o comando é `python -m athena.conhecimento.carga`.
+
+- **Repetir:** rodar de novo deixa a base igual. Cada seção nova é gravada antes de a versão anterior sair, e seção que saiu do arquivo ou mudou de título é apagada no fim. Se o embedding de uma seção falhar, a versão anterior dela continua na busca.
+- **Resultado:** uma linha `FALHOU` por seção que não ficou gravada, com o título e a causa, e uma linha final com o número de seções, de falhas e de chamadas respondidas e o custo. O código de saída é 0 só quando nada falhou: todas as seções gravadas, sobras apagadas e custo registrado. Arquivo sem seção, título repetido e seção sem título ou sem texto são recusados.
+- **Custo:** cada carga grava um evento `passo` de `conhecimento`, sem conversa e sem duração, com o custo somado, o número de seções e o de falhas, mesmo quando para no meio. Ele entra na conferência diária com o OpenRouter e fica fora dos tempos por passo. Chamada que falha não informa custo.
+- **Metadado:** `motivos`, `canais`, `plataformas` e `celulas`, sempre em lista. Seção marcada como `todos` leva a marca `todos` e todos os valores conhecidos do campo: os motivos do catálogo, os canais do contrato e as plataformas citadas em alguma etiqueta. `filtro(motivo, canal, plataforma)` monta o filtro da busca no mesmo formato: valor conhecido procura por ele, valor que nenhuma etiqueta cita procura pela marca `todos`.
+- **Quando rodar:** depois de mudar o arquivo dos Padrões, as etiquetas ou o catálogo de motivos. Mudança de etiqueta pede a carga inteira, porque a lista das seções gerais depende das plataformas citadas nas outras.
+- **Uma seção:** `gravar_secao(base, secao, etiqueta)` grava uma seção com a mesma regra e levanta `SecaoNaoGravada` quando ela não fica gravada.
+
 O fluxo ainda não consulta a base: `buscar_conhecimento` segue na busca por palavras.
 
 ## Verificações
