@@ -83,6 +83,11 @@ def montar_atributos(caso: Caso) -> dict[str, str | int | float | bool | None]:
     }
 
 
+def montar_leitura(caso: Caso) -> dict[str, str | int | float | bool | None]:
+    lida = caso.classificacao
+    return montar_atributos(caso) | {"ia_motivo": lida.motivo or lida.provavel}
+
+
 def prioridade_subiu(antes: str, agora: str) -> bool:
     nivel = {valor: n for n, valor in enumerate(PRIORIDADES)}
     return nivel.get(agora, -1) > nivel.get(antes, -1)

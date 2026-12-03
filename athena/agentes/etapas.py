@@ -17,7 +17,13 @@ from athena.agentes.modelos import (
     SaidaOferta,
     SaidaPedido,
 )
-from athena.agentes.nota import anotar_mudancas, listar_mudancas, montar_atributos, montar_nota
+from athena.agentes.nota import (
+    anotar_mudancas,
+    listar_mudancas,
+    montar_atributos,
+    montar_leitura,
+    montar_nota,
+)
 from athena.agentes.passo import Contexto, Etapa, Execucao, Resumo
 from athena.eventos.medicao import Medicao, Passo
 from athena.eventos.registro import TipoEvento
@@ -163,7 +169,8 @@ class Etapas:
         decisao = regras.decidir(caso)
         recusada = Decisao(acao="devolvida_humano", motivo="nota_recusada")
         lidos = await self.portas.lidos(contexto.entrada.mensagem.conversa_id)
-        mudou = listar_mudancas(lidos, montar_atributos(caso))
+        leitura = montar_leitura(caso)
+        mudou = listar_mudancas(lidos, leitura)
         for saida, campos in ((decisao, montar_atributos(caso)), (recusada, {})):
             calada = saida is decisao and mudou == []
             nota = anotar_mudancas(montar_nota(caso, decisao, completa=saida is decisao), mudou)
@@ -172,7 +179,7 @@ class Etapas:
                 mensagem_id=contexto.entrada.mensagem_id,
                 atributos=campos,
                 nota_privada=None if calada else nota,
-                leitura=montar_atributos(caso),
+                leitura=leitura,
                 rastreios_do_caso=[
                     r.codigo_rastreio for r in caso.pedido.rastreios if r.codigo_rastreio
                 ],
