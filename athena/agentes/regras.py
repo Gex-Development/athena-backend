@@ -80,6 +80,7 @@ def avaliar(
             ficha=ficha,
             irritacao=lida,
             minutos_sem_resposta=espera,
+            ameaca_disputa=medida.ameaca_disputa,
             irritacao_subindo=irritacao_subindo(lida, anteriores),
         )
     )

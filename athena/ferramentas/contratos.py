@@ -144,6 +144,11 @@ class SaidaIrritacao(Modelo):
     custo_usd: float | None
 
 
+class SaidaSinais(Modelo):
+    irritacao: SaidaIrritacao
+    ameaca_disputa: bool | None = None
+
+
 class EntradaBuscaPedido(Modelo):
     email: str | None = None
     telefone: str | None = None

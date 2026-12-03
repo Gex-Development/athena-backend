@@ -36,7 +36,7 @@ from athena.ferramentas.contratos import (
 from athena.ferramentas.planilhas.acervo import acervo_de
 from athena.ferramentas.planilhas.ficha import fichas_do_produto, texto_da_ficha
 from athena.ferramentas.regras import MENSAGENS_DE_IRRITACAO_SUBINDO, remetente_de_sistema
-from athena.ferramentas.sinais import medir_irritacao
+from athena.ferramentas.sinais import medir_sinais
 from athena.fila import Item
 from athena.lake.executor import criar_executor
 from athena.lake.pedidos import PedidosDoLake
@@ -95,8 +95,13 @@ class Ligador:
         return classificar_conversa(entrada, medido(self.sensor, medicao))
 
     def medir(self, entrada: EntradaClassificacao, medicao: Medicao) -> Irritacao:
-        lida = medir_irritacao(entrada, medido(self.sensor, medicao))
-        return Irritacao(irritacao=lida.irritacao, confianca=lida.confianca)
+        com_ameaca = self.settings.ler_ameaca_disputa
+        lida = medir_sinais(entrada, medido(self.sensor, medicao), com_ameaca)
+        return Irritacao(
+            irritacao=lida.irritacao.irritacao,
+            confianca=lida.irritacao.confianca,
+            ameaca_disputa=lida.ameaca_disputa,
+        )
 
     def irritacoes(self, entrada: Entrada) -> list[int | None] | None:
         conversa, quantas = entrada.mensagem.conversa_id, MENSAGENS_DE_IRRITACAO_SUBINDO - 1

@@ -93,6 +93,7 @@ class Settings(BaseSettings):
     remetentes_de_sistema: str = (
         "logicallcs.io,noreply@clickbank.com,support@buygoods.com,support@cartpanda.com"
     )
+    ler_ameaca_disputa: bool = True
     smtp_host: str = "mail.gexcorp.com.br"
     smtp_porta: int = 465
     smtp_usuario: str | None = None

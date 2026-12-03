@@ -21,6 +21,7 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 | `ATHENA_RAJADA_CONVERSAS_HORA` | Conversas novas do mesmo contato em 1 hora que formam rajada; a partir desse número só a primeira conversa da hora passa pelo agente, e as outras param na guarda, sem gastar IA; a conta usa os eventos da Athena, sem ler o Chatwoot | worker | Padrão 5 | Backend | Código |
 | `ATHENA_RAJADA_CONVERSAS_DIA` | Conversas novas do mesmo contato no dia UTC que formam rajada; a partir desse número só a primeira conversa do dia passa pelo agente | worker | Padrão 10 | Backend | Código |
 | `ATHENA_REMETENTES_DE_SISTEMA` | E-mails ou domínios de remetentes de sistema, separados por vírgula; o domínio vale também para os subdomínios; esses remetentes ficam fora da regra de rajada por contato e do teto de custo por contato; vazia, vale o padrão | worker | Padrão `logicallcs.io,noreply@clickbank.com,support@buygoods.com,support@cartpanda.com` | Backend | Código |
+| `ATHENA_LER_AMEACA_DISPUTA` | Liga a leitura da ameaça de disputa (pergunta A5 do catálogo) no passo de risco, na mesma consulta da irritação; custa cerca de US$ 0,0002 por mensagem e conta no teto do contato; em `false`, ou quando a leitura falha, estoura o prazo ou sai sem confiança, o fator fica sem leitura e a nota diz `sem ler: ameaça de disputa` | worker | Padrão `true` | Backend | Dokploy |
 | `ATHENA_TEST_DATABASE_URL` | Banco descartável dos testes | dev, CI | Não | Backend | Máquina local e CI |
 
 ## Login e sessão
