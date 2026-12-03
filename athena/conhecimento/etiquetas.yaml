@@ -1,82 +1,82 @@
 'Padrão de rascunho para o cliente':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'SMS':
-  {motivos: todos, canais: [sms], plataformas: todas}
+  {motivos: todos, canais: [sms], plataformas: todos}
 'Regras de ouro (prevalecem em qualquer conflito)':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Base da oferta de reembolso (regra do dono, 2026-11-26; prevalece sobre qualquer outro trecho deste arquivo, inclusive as Diretrizes)':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Ordem no primeiro contato (regra do dono, 2026-11-26; prevalece sobre as Diretrizes)':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Início do atendimento':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Garantia de Satisfação e devolução':
-  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, duvida_uso, outro], canais: todos, plataformas: todas}
+  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, duvida_uso, outro], canais: todos, plataformas: todos}
 'Retenção: sequência obrigatória':
-  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todas}
+  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todos}
 'Outras reclamações':
-  {motivos: [arrependimento, cobranca_preco, confianca_fraude, produto_nao_funcionou, compra_checkout], canais: todos, plataformas: todas}
+  {motivos: [arrependimento, cobranca_preco, confianca_fraude, produto_nao_funcionou, compra_checkout], canais: todos, plataformas: todos}
 'Chargeback (prioridade máxima)':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Saúde (cuidado obrigatório)':
-  {motivos: [saude], canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Falhas críticas que zeram a monitoria (NCG): nunca induza o analista a elas':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Células':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Diretrizes de atendimento (documentos oficiais, texto integral)':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Diretrizes · Documento 1 — Manual de Padrões e Critérios de Atendimento da IA (Suporte & Retenção)':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Diretrizes · Documento 1 · Objetivo':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Diretrizes · Documento 1 · 1. Critérios de Avaliação Interna (Checklist Pré-Resposta)':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Diretrizes · Documento 1 · A. Contexto Financeiro e Status do Pedido':
-  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, compra_checkout, outro], canais: todos, plataformas: todas}
+  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, compra_checkout, outro], canais: todos, plataformas: todos}
 'Diretrizes · Documento 1 · B. Motivação e Sensibilidade do Cliente (Gatilhos Psicológicos)':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Diretrizes · Documento 1 · C. Humanização e Personalização':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Diretrizes · Documento 1 · 2. Estrutura Padronizada das Mensagens':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Diretrizes · Documento 1 · Padrão 1: Pedido em Trânsito + Desconto Parcial (Retenção)':
-  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todas}
+  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todos}
 'Diretrizes · Documento 1 · Padrão 2: Objeção Médica / Saúde':
-  {motivos: [saude], canais: todos, plataformas: todas}
+  {motivos: [saude], canais: todos, plataformas: todos}
 'Diretrizes · Documento 1 · Padrão 3: Esclarecimento de Upgrade / Cobrança Dupla':
-  {motivos: [cobranca_preco], canais: todos, plataformas: todas}
+  {motivos: [cobranca_preco], canais: todos, plataformas: todos}
 'Diretrizes · Documento 1 · Padrão 4: Localização de Cadastro / Pedido Não Encontrado':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Diretrizes · Documento 1 · 4. Resumo dos Gatilhos de Retenção Utilizados':
-  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todas}
+  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todos}
 'Diretrizes · Documento 2 — Manual de Padrões de Atendimento e Critérios de Avaliação (IA de Retenção)':
-  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todas}
+  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todos}
 'Diretrizes · Documento 2 · 1. Padrões Principais de Mensagens (Estrutura da Macro)':
-  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todas}
+  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todos}
 'Diretrizes · Documento 2 · A. Saudação Humanizada e Apresentação VIP':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Diretrizes · Documento 2 · B. Empatia e Validação da Dor':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Diretrizes · Documento 2 · C. Valorização do Produto (Mecanismo de Ação Persuasivo)':
-  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todas}
+  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todos}
 'Diretrizes · Documento 2 · D. Transparência Estratégica (A "Dor" da Devolução Física)':
-  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todas}
+  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todos}
 'Diretrizes · Documento 2 · E. A Oferta "Irrecusável" (Solução Imediata)':
-  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todas}
+  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todos}
 'Diretrizes · Documento 2 · F. Call to Action (CTA) Simplificado e Direto':
-  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: [email], plataformas: todas}
+  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: [email], plataformas: todos}
 'Diretrizes · Documento 2 · G. Bloco de Notas Internas (Logs)':
-  {motivos: todos, canais: [email], plataformas: todas}
+  {motivos: todos, canais: [email], plataformas: todos}
 'Diretrizes · Documento 2 · 2. Critérios de Avaliação (Checklist Interno da IA Pré-Resposta)':
-  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todas}
+  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todos}
 'Diretrizes · Documento 2 · A. Estágio da Negociação (Escalonamento Financeiro)':
-  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todas}
+  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todos}
 'Diretrizes · Documento 2 · B. Status Logístico do Pedido':
-  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todas}
+  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todos}
 'Diretrizes · Documento 2 · C. Nível de Ameaça e Sentimento do Cliente':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}
 'Diretrizes · Documento 2 · D. Objeções Específicas do Cliente':
-  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todas}
+  {motivos: [cancelamento_sem_motivo, arrependimento, cobranca_preco, confianca_fraude, compra_nao_reconhecida, saude, produto_nao_funcionou, acompanhamento_reembolso, entrega_pedido, outro], canais: todos, plataformas: todos}
 'Diretrizes · Documento 2 · E. Restrições e Regras de Negócio Inegociáveis (O que a IA NÃO faz)':
-  {motivos: todos, canais: todos, plataformas: todas}
+  {motivos: todos, canais: todos, plataformas: todos}

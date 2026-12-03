@@ -98,7 +98,8 @@ def test_toda_secao_publicada_tem_etiqueta_com_motivo_do_catalogo():
     secoes = secoes_dos_padroes()
     motivos = [m.codigo for m in carregar().motivos]
     etiquetas = {secao.titulo: etiqueta for secao, etiqueta in padroes_etiquetados()}
-    saude, sms = etiquetas["Saúde (cuidado obrigatório)"], etiquetas["SMS"]
+    saude = etiquetas["Diretrizes · Documento 1 · Padrão 2: Objeção Médica / Saúde"]
+    sms = etiquetas["SMS"]
     sem_etiqueta = ler_etiquetas(secoes, {}, motivos)[0][1]
     errada = {"SMS": {"motivos": ["saude", "gripe"], "canais": TODOS, "plataformas": "todas"}}
 
