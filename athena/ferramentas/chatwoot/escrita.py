@@ -17,6 +17,7 @@ MENSAGEM_DE_SAIDA = 1
 MAX_PAGINAS = 10
 PRAZO_DA_BUSCA = 10.0
 RECUSAS = ("nao_autorizado", "nao_encontrado", "resposta_invalida")
+SEM_RELEITURA = (FalhaChatwoot, TravaChatwoot)
 ROTAS_ESCRITA = (
     Rota("GET", "/conversations/{numero}"),
     Rota("GET", "/conversations/{numero}/messages"),
@@ -130,9 +131,14 @@ class ClienteEscrita:
         travas.conferir_etiquetas(novas)
         todas = list(dict.fromkeys([*alvo.etiquetas, *novas]))
         self._postar_o_que_pode_faltar(alvo, "labels", {"labels": todas}, prazo)
-        ao_confirmar()
-        if not set(todas) <= set(self.abrir(alvo.conversa, prazo).etiquetas):
+        try:
+            lidas = self.abrir(alvo.conversa, prazo).etiquetas
+        except SEM_RELEITURA:
+            ao_confirmar()
+            raise
+        if not set(todas) <= set(lidas):
             raise EscritaRecusada("resposta_invalida")
+        ao_confirmar()
 
     def definir_time(
         self, alvo: Alvo, time: int, prazo: Prazo, ao_confirmar: Callable[[], object] = _nada
