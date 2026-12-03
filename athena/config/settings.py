@@ -9,6 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROTAS_PUBLICAS_AGENTOS = ["/", "/health", "/info", "/v1/*"]
 CONTA_PROIBIDA_NO_CHATWOOT = 2
+REMETENTE = r"(?:[^@\s]+@)?[a-z0-9-]+(?:\.[a-z0-9-]+)+"
 OBRIGATORIAS_COMUNS = (
     "chatwoot_api_url",
     "chatwoot_conta",
@@ -50,6 +51,13 @@ def times(texto: str) -> dict[str, int]:
     return por_celula
 
 
+def remetentes(texto: str) -> frozenset[str]:
+    partes = {parte.strip().lower().removeprefix("@") for parte in texto.split(",")} - {""}
+    if not all(re.fullmatch(REMETENTE, parte) for parte in partes):
+        raise ValueError("ATHENA_REMETENTES_DE_SISTEMA aceita e-mails ou domínios com ponto")
+    return frozenset(partes)
+
+
 Segredo = Annotated[str | None, Field(repr=False)]
 
 
@@ -79,6 +87,11 @@ class Settings(BaseSettings):
     sessao_dias: int = 30
     eventos_retencao_dias: int = Field(default=180, ge=30, le=3650)
     teto_contato_usd: Decimal = Field(default=Decimal("0.50"), gt=0)
+    rajada_conversas_hora: int = Field(default=5, ge=2)
+    rajada_conversas_dia: int = Field(default=10, ge=2)
+    remetentes_de_sistema: str = (
+        "logicallcs.io,noreply@clickbank.com,support@buygoods.com,support@cartpanda.com"
+    )
     smtp_host: str = "mail.gexcorp.com.br"
     smtp_porta: int = 465
     smtp_usuario: str | None = None
@@ -144,6 +157,12 @@ class Settings(BaseSettings):
         numeros(valor)
         return valor
 
+    @field_validator("remetentes_de_sistema")
+    @classmethod
+    def recusar_remetente_invalido(cls, valor: str) -> str:
+        remetentes(valor)
+        return valor
+
     @property
     def times_do_chatwoot(self) -> dict[str, int]:
         return times(self.chatwoot_times)
@@ -151,6 +170,10 @@ class Settings(BaseSettings):
     @property
     def etiquetas_48h(self) -> frozenset[str]:
         return frozenset(e.strip() for e in self.chatwoot_etiquetas_48h.split(",") if e.strip())
+
+    @property
+    def sistemas(self) -> frozenset[str]:
+        return remetentes(self.remetentes_de_sistema)
 
     @property
     def caixas_de_leitura(self) -> frozenset[int]:

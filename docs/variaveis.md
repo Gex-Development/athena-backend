@@ -18,6 +18,9 @@ Os valores de produção ficam no Dokploy, no ambiente de cada serviço, e nunca
 | `AGNO_TELEMETRY` | Desliga a telemetria do Agno | api, worker | Não | Backend | Dockerfile e Dokploy |
 | `ATHENA_EVENTOS_RETENCAO_DIAS` | Dias de guarda dos eventos, de 30 a 3650; fora do ambiente `local`, a API apaga os mais velhos na subida e a cada 5 minutos | api | Padrão 180 | Backend | Código |
 | `ATHENA_TETO_CONTATO_USD` | Teto de custo de IA por contato no dia UTC; chamada sem custo informado conta US$ 0,01; o worker consulta antes de gastar e, acima do teto, devolve a mensagem a uma pessoa | worker | Padrão 0.50 | Backend | Código |
+| `ATHENA_RAJADA_CONVERSAS_HORA` | Conversas novas do mesmo contato em 1 hora que formam rajada; a partir desse número só a primeira conversa da hora passa pelo agente, e as outras param na guarda, sem gastar IA; a conta usa os eventos da Athena, sem ler o Chatwoot | worker | Padrão 5 | Backend | Código |
+| `ATHENA_RAJADA_CONVERSAS_DIA` | Conversas novas do mesmo contato no dia UTC que formam rajada; a partir desse número só a primeira conversa do dia passa pelo agente | worker | Padrão 10 | Backend | Código |
+| `ATHENA_REMETENTES_DE_SISTEMA` | E-mails ou domínios de remetentes de sistema, separados por vírgula; o domínio vale também para os subdomínios; esses remetentes ficam fora da regra de rajada por contato e do teto de custo por contato; vazia, vale o padrão | worker | Padrão `logicallcs.io,noreply@clickbank.com,support@buygoods.com,support@cartpanda.com` | Backend | Código |
 | `ATHENA_TEST_DATABASE_URL` | Banco descartável dos testes | dev, CI | Não | Backend | Máquina local e CI |
 
 ## Login e sessão
