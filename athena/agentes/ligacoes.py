@@ -16,6 +16,7 @@ from athena.config.settings import Settings
 from athena.eventos.custo import teto_do_contato_estourou
 from athena.eventos.medicao import Medicao
 from athena.ferramentas.chatwoot.escrita import NotaIncerta
+from athena.ferramentas.chatwoot.estado import ler_lidos
 from athena.ferramentas.chatwoot.gravar import gravar_com
 from athena.ferramentas.chatwoot.leitura import ClienteLeitura
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot
@@ -106,6 +107,9 @@ class Ligador:
             raise GravacaoRecusada
         return SaidaGravacao(gravados=[])
 
+    def lidos(self, conversa_id: int) -> dict[str, str]:
+        return ler_lidos(self.engine, conversa_id)
+
     def teto_estourou(self, contato_id: int) -> bool:
         return teto_do_contato_estourou(self.engine, self.settings, contato_id)
 
@@ -170,6 +174,7 @@ def ligar(
         conhecimento=em_fio(buscar_conhecimento),
         redigir=com_prazo(redator, PRAZO_DA_REDACAO, redator.sem_tempo),
         gravar=em_fio(ligador.gravar),
+        lidos=em_fio(ligador.lidos),
         teto_estourou=em_fio(ligador.teto_estourou),
     )
     carregar = em_fio(lambda item: carregar_do_chatwoot(leitor, item, settings.etiquetas_48h))

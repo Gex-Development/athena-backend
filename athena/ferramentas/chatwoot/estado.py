@@ -1,6 +1,6 @@
 import json
 import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Annotated, Any, NamedTuple
 
@@ -14,11 +14,14 @@ from athena.ferramentas.contratos import EntradaGravacao, Modelo, so_finitos
 
 DO_HUMANO = "do_humano"
 TENTADAS = "tentadas"
+LIDOS = "lidos"
 CELULA = "celula"
 LER = text(
-    f"SELECT atributos - '{DO_HUMANO}' - '{TENTADAS}' AS atributos, etiquetas, times, "
+    f"SELECT atributos - '{DO_HUMANO}' - '{TENTADAS}' - '{LIDOS}' AS atributos, "
+    "etiquetas, times, "
     f"COALESCE(atributos -> '{DO_HUMANO}', '[]') AS {DO_HUMANO}, "
-    f"COALESCE(atributos -> '{TENTADAS}', '[]') AS {TENTADAS} "
+    f"COALESCE(atributos -> '{TENTADAS}', '[]') AS {TENTADAS}, "
+    f"COALESCE(atributos -> '{LIDOS}', '[]') AS {LIDOS} "
     "FROM athena.chatwoot_gravacoes WHERE conversa_id = :conversa"
 )
 SALVAR = text(
@@ -66,6 +69,7 @@ class UltimaGravacao(Modelo):
     times: Annotated[list[Id | None], AfterValidator(so_finitos)] = []
     do_humano: list[str] = []
     tentadas: list[str] = []
+    lidos: list[str] = []
 
 
 class Nota(NamedTuple):
@@ -88,11 +92,26 @@ def salvar(conexao: Connection, conversa: int, gravacao: UltimaGravacao) -> None
     _conferir_numeros(conversa)
     conferida = UltimaGravacao.model_validate(dict(gravacao))
     colunas = conferida.model_dump()
-    colunas["atributos"] |= {nome: colunas.pop(nome) for nome in (DO_HUMANO, TENTADAS)}
+    colunas["atributos"] |= {nome: colunas.pop(nome) for nome in (DO_HUMANO, TENTADAS, LIDOS)}
     dados = json.dumps(colunas, ensure_ascii=False)
     if FORA_DO_BANCO.search(dados.replace("\\\\", "")):
         raise ValueError("o banco não guarda caractere nulo nem incompleto")
     conexao.execute(SALVAR, {"conversa": conversa, "dados": dados})
+
+
+def lidos_de(ultima: UltimaGravacao) -> dict[str, str]:
+    pares = (item.partition("=") for item in ultima.lidos)
+    return {chave: valor for chave, _, valor in pares}
+
+
+def com_a_leitura(ultima: UltimaGravacao, atributos: Mapping[str, object]) -> UltimaGravacao:
+    lidos = lidos_de(ultima) | {chave: _normal(valor) for chave, valor in atributos.items()}
+    return ultima.model_copy(update={LIDOS: [f"{c}={valor}" for c, valor in lidos.items()]})
+
+
+def ler_lidos(engine: Engine, conversa: int) -> dict[str, str]:
+    with engine.connect() as conexao:
+        return lidos_de(ler_ultima(conexao, conversa))
 
 
 def ler_notas(conexao: Connection, conversa: int) -> dict[int, Nota]:

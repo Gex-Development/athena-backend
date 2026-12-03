@@ -42,7 +42,8 @@ TOTAIS = text(f"""
         FROM e r CROSS JOIN LATERAL (
             SELECT em_utc FROM athena.eventos
             WHERE conversa_id = r.conversa_id AND em_utc >= r.em_utc AND id > r.id
-              AND tipo IN ('sugerida', 'enviada', 'devolvida_humano')
+              AND (tipo IN ('sugerida', 'enviada', 'devolvida_humano')
+                   OR tipo = 'passo' AND dados->>'passo' = 'decisao')
             ORDER BY em_utc, id LIMIT 1
         ) f
         WHERE r.tipo = 'recebida'

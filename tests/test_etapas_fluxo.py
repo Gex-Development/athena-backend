@@ -201,6 +201,22 @@ def test_cada_faixa_grava_o_motivo_a_celula_e_o_aviso_dela(confianca, motivo, ce
     assert motivo or gravacao.celula is None
 
 
+@pytest.mark.parametrize(
+    ("anterior", "mudou"),
+    [("saude", "Mudou: motivo de saude para ruido"), ("ruido", None)],
+)
+def test_motivo_provavel_que_muda_gera_nota_e_o_mesmo_nao(anterior, mudou):
+    lida = classe("ruido", contratos.Confianca.A_CONFIRMAR)
+    falsas = PortasFalsas(lidos={"ia_motivo": anterior}, gravar=GRAVADA if mudou else SEM_NOTA)
+
+    decisao = rodar("decisao", falsas, ContextoFalso(classificacao=lida))
+
+    [gravacao] = falsas.pedidos["gravar"]
+    assert (decisao.acao == "sem_mudanca") == (mudou is None)
+    assert (gravacao.atributos["ia_motivo"], gravacao.leitura["ia_motivo"]) == (None, "ruido")
+    assert (gravacao.nota_privada or "").splitlines()[1:2] == ([mudou] if mudou else [])
+
+
 def test_nota_recusada_sai_de_novo_sem_texto_nem_atributos_e_vai_para_uma_pessoa():
     falsas = PortasFalsas(gravar=[GravacaoRecusada(), GRAVADA])
 
