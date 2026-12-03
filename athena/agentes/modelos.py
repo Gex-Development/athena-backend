@@ -135,6 +135,7 @@ class Decisao(Modelo):
         "aviso",
         "nota_recusada",
         "sem_nota",
+        "sem_etiqueta",
     ]
 
 

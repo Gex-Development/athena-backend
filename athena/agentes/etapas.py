@@ -28,6 +28,7 @@ from athena.agentes.nota import (
 from athena.agentes.passo import Contexto, Etapa, Execucao, Resumo
 from athena.eventos.medicao import Medicao, Passo
 from athena.eventos.registro import TipoEvento
+from athena.ferramentas.chatwoot.estado import nome_da_etiqueta
 from athena.ferramentas.contratos import (
     Classificacao,
     EntradaClassificacao,
@@ -195,7 +196,10 @@ class Etapas:
                 continue
             if "nota_privada" in feita.gravados:
                 return saida
-            if calada and (saida is recusada or feita.gravados or feita.preservados_do_humano):
-                return Decisao(acao="sem_mudanca", motivo=decisao.motivo)
+            feitos = {*feita.gravados, *feita.preservados_do_humano}
+            if calada and (saida is recusada or feitos):
+                if feitos.issuperset(map(nome_da_etiqueta, gravacao.etiquetas)):
+                    return Decisao(acao="sem_mudanca", motivo=decisao.motivo)
+                return Decisao(acao="devolvida_humano", motivo="sem_etiqueta")
             break
         return Decisao(acao="devolvida_humano", motivo="sem_nota")
