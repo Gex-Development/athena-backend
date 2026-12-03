@@ -239,6 +239,7 @@ def test_so_a_rotina_grava_a_ultima_varredura(cliente, engine, correio):
     assert abs(datetime.now(UTC) - rodou) < timedelta(minutes=1)
     pagina = cliente.get("/v1/agente/painel").text
     assert f"<p>Última varredura em {rodou:%d/%m %H:%M} UTC.</p>" in pagina
+    assert "teste_alerta" not in correio[-1].get_content()
 
 
 @precisa_banco
@@ -246,6 +247,8 @@ def test_botao_avisa_uma_vez_por_minuto_e_nao_conta_como_falha(
     cliente, engine, correio, monkeypatch
 ):
     monkeypatch.setenv("ATHENA_SMTP_USUARIO", "athena@exemplo.com")
+    monkeypatch.setenv("ATHENA_ADMINS", "chefe@gexcorp.com.br,dona@gexcorp.com.br")
+    monkeypatch.setenv("ATHENA_ALERTA_EMAILS", "Plantao@gexcorp.com.br")
     modulo_settings.get_settings.cache_clear()
     token, hoje = ficha(cliente), datetime.now(UTC).date()
 
@@ -256,12 +259,16 @@ def test_botao_avisa_uma_vez_por_minuto_e_nao_conta_como_falha(
     assert [(e.conversaId, e.tipo) for e in listar(engine)] == [(None, TipoEvento.FALHOU)]
     (mensagem,) = correio
     assert mensagem["To"] == "chefe@gexcorp.com.br"
-    assert "Passo teste_alerta: 1 falha(s) grave(s)" in mensagem.get_content()
+    (linha,) = mensagem.get_content().splitlines()
+    assert linha.startswith("- Passo teste_alerta: 1 falha(s) grave(s)")
     pagina = cliente.get("/v1/agente/painel").text
     assert "<td>falha:teste_alerta:grave</td>" in pagina and "<td>teste_alerta</td>" not in pagina
     assert "Falhas Hoje</span><b>0</b>" in pagina
     indicadores = cliente.get(f"/v1/agente/indicadores?de={hoje}&ate={hoje}").json()
     assert (indicadores["totais"]["falhas"], indicadores["porPasso"]) == (0, [])
+    alertas.avisar(engine, modulo_settings.get_settings())
+    assert correio[1]["To"] == "plantao@gexcorp.com.br"
+    assert "conferido nenhuma vez" in correio[1].get_content()
 
 
 @precisa_banco

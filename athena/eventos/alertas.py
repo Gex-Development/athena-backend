@@ -11,6 +11,7 @@ from athena.config.painel import ConfiguracaoInvalida, gravar_configuracao, ler_
 from athena.config.settings import Settings
 from athena.correio import entregar
 from athena.eventos.custo import LIMITAR, PRAZO_DA_TRAVA, TRAVAR, listar_conferencias
+from athena.eventos.medidas import PASSO_DE_TESTE
 
 logger = logging.getLogger("athena.alertas")
 
@@ -65,6 +66,7 @@ class Problema:
     descricao: str
     intervalo: timedelta = INTERVALO_MINIMO
     cobre: tuple[str, ...] = ()
+    teste: bool = False
 
 
 class EstadoAlertas(BaseModel):
@@ -101,6 +103,7 @@ def achar_falhas(conexao: Connection, varrido: datetime, avisos: dict) -> list[P
             f"desde {linha.primeira.astimezone(UTC):%d/%m %H:%M} UTC. "
             f"Erro: {', '.join(sorted(linha.erros))}. "
             f"Conversas: {exemplos(linha.conversas)}.",
+            teste=linha.passo == PASSO_DE_TESTE,
         )
         for linha in conexao.execute(FALHAS, parametros)
     ]
@@ -149,21 +152,21 @@ def achar_divergencias(conexao: Connection, desde: datetime, agora: datetime) ->
     return problemas
 
 
-def montar(settings: Settings, problemas: list[Problema]) -> EmailMessage:
+def montar(settings: Settings, problemas: list[Problema], para: set[str]) -> EmailMessage:
     mensagem = EmailMessage()
     mensagem["Subject"] = f"Athena: {len(problemas)} alerta(s)"
     mensagem["From"] = f"Athena · GEX <{settings.smtp_usuario}>"
-    mensagem["To"] = ", ".join(sorted(settings.emails_admin))
+    mensagem["To"] = ", ".join(sorted(para))
     mensagem.set_content("".join(f"- {p.descricao}\n" for p in problemas))
     return mensagem
 
 
-def comunicar(settings: Settings, problemas: list[Problema]) -> str | None:
+def comunicar(settings: Settings, problemas: list[Problema], para: set[str]) -> str | None:
     logger.warning("Alertas: %s", ", ".join(p.chave for p in problemas))
-    if not (settings.emails_admin and settings.smtp_usuario):
+    if not (para and settings.smtp_usuario):
         return "SemDestinatario"
     try:
-        falha = entregar(settings, montar(settings, problemas))
+        falha = entregar(settings, montar(settings, problemas, para))
     except Exception as erro:
         falha = type(erro).__name__
     if falha:
@@ -191,9 +194,10 @@ def reservar(
             *achar_paradas(conexao, inicio, agora, avisos),
             *achar_divergencias(conexao, inicio, agora),
         ]
-        problemas = [p for p in achados if agora - avisos.get(p.chave, NUNCA) >= p.intervalo]
+        vencidos = [p for p in achados if agora - avisos.get(p.chave, NUNCA) >= p.intervalo]
+        problemas = [p for p in vencidos if p.teste is not rotina]
         estado.enviandoDesde = agora if problemas else None
-        estado.varridoAte = estado.varridoAte if problemas else agora
+        estado.varridoAte = estado.varridoAte if problemas or not rotina else agora
         gravar_configuracao(conexao, CHAVE_ALERTAS, estado, "rotina")
     return agora, problemas
 
@@ -207,12 +211,13 @@ def concluir(engine: Engine, agora: datetime, problemas: list[Problema], falha: 
             return
         estado.enviandoDesde, estado.erroDeEnvio = None, falha
         if not falha:
-            estado.varridoAte = agora
+            estado.varridoAte = estado.varridoAte if any(p.teste for p in problemas) else agora
             estado.enviados |= {c: agora for p in problemas for c in (p.chave, *p.cobre)}
         gravar_configuracao(conexao, CHAVE_ALERTAS, estado, "rotina")
 
 
-def avisar(engine: Engine, settings: Settings, rotina: bool = True) -> None:
-    agora, problemas = reservar(engine, settings, rotina)
+def avisar(engine: Engine, settings: Settings, teste_para: str | None = None) -> None:
+    agora, problemas = reservar(engine, settings, rotina=teste_para is None)
     if problemas:
-        concluir(engine, agora, problemas, comunicar(settings, problemas))
+        para = settings.emails_alerta if teste_para is None else {teste_para}
+        concluir(engine, agora, problemas, comunicar(settings, problemas, para))
