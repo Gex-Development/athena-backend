@@ -1,6 +1,7 @@
 from dataclasses import replace
 
 import pytest
+from agno.knowledge.knowledge import Knowledge
 
 from athena.conhecimento import carga
 from athena.conhecimento.base import MODELO
@@ -65,3 +66,31 @@ def test_carga_repetida_nao_dobra_nem_deixa_sobra_e_o_filtro_segue_a_etiqueta(en
         "custoUsd": pytest.approx(CUSTO * len(pares)),
         "modelo": MODELO,
     }
+
+
+@test_eventos.precisa_banco
+def test_falha_na_carga_diz_a_causa_e_nao_deixa_registro_failed(engine, base, capsys, monkeypatch):
+    montada, pares = base[0], padroes_etiquetados()[:2]
+    titulos = [secao.titulo for secao, _ in pares]
+
+    assert carga.executar(engine, CHAVE, Falso(dimensoes=0).http, pares) == 1
+    saida = capsys.readouterr().out.splitlines()
+    for titulo in titulos:
+        assert f"FALHOU  {titulo}: a resposta do modelo não trouxe o vetor" in saida
+    assert montada.get_content() == ([], 0)
+
+    def quebrar(*args, **campos):
+        raise RuntimeError("o banco recusou a gravação\nlinha com o comando")
+
+    with monkeypatch.context() as troca:
+        troca.setattr(Knowledge, "insert", quebrar)
+        assert carga.executar(engine, CHAVE, Falso().http, pares) == 1
+    saida = capsys.readouterr().out.splitlines()
+    for titulo in titulos:
+        assert f"FALHOU  {titulo}: RuntimeError: o banco recusou a gravação" in saida
+
+    assert carga.executar(engine, CHAVE, Falso().http, pares) == 0
+    conteudos, total = montada.get_content()
+    assert (total, [conteudo.status for conteudo in conteudos]) == (2, ["completed"] * 2)
+    assert carga.executar(engine, CHAVE, Falso(dimensoes=0).http, pares) == 1
+    assert achados(montada, {}, carga.dominios(pares)) == sorted(titulos)

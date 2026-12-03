@@ -21,6 +21,7 @@ from athena.sensor.catalogo import VERSAO_CATALOGO, CatalogoInvalido, carregar
 
 TENTATIVAS = 4
 LIMITE_SEGUNDOS = 60.0
+LIMITE_DA_CAUSA = 200
 CAUSA = re.compile(r"Provider said: (.+)\. Retrying ", re.DOTALL)
 
 type Pares = Sequence[tuple[Secao, Etiqueta]]
@@ -99,7 +100,7 @@ def gravar_secao(
     if nova is None:
         raise SecaoNaoGravada("o conteúdo não foi registrado")
     if nova.status != ContentStatus.COMPLETED:
-        if antigas:
+        if antigas or not base.vector_db.name_exists(secao.titulo):
             base.remove_content_by_id(nova.id)
         raise SecaoNaoGravada(causa_da(nova))
     for antiga in antigas:
@@ -108,7 +109,10 @@ def gravar_secao(
 
 
 def explicar(falha: Exception) -> str:
-    return str(falha) if isinstance(falha, SecaoNaoGravada) else type(falha).__name__
+    if isinstance(falha, SecaoNaoGravada):
+        return str(falha)
+    resumo = str(falha).strip().split("\n", 1)[0][:LIMITE_DA_CAUSA].strip()
+    return f"{type(falha).__name__}: {resumo}" if resumo else type(falha).__name__
 
 
 def apagar_sobras(base: Knowledge, titulos: Counter[str]) -> list[str]:
