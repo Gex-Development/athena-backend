@@ -172,6 +172,7 @@ class Etapas:
                 mensagem_id=contexto.entrada.mensagem_id,
                 atributos=campos,
                 nota_privada=None if calada else nota,
+                leitura=montar_atributos(caso),
                 rastreios_do_caso=[
                     r.codigo_rastreio for r in caso.pedido.rastreios if r.codigo_rastreio
                 ],

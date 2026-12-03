@@ -95,7 +95,7 @@ def listar_mudancas(lidos: Mapping[str, str], novos: Mapping[str, object]) -> li
         return None
     mudou = []
     for chave in vistos:
-        antes, agora = lidos[chave], str(novos.get(chave) or "")
+        antes, agora = lidos[chave], str(novos.get(chave) or "").strip()
         if antes != agora and (chave in ANOTADOS or prioridade_subiu(antes, agora)):
             mudou.append(f"{nomes[chave]} de {antes or 'vazio'} para {agora or 'vazio'}")
     return mudou

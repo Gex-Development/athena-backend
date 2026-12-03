@@ -142,8 +142,10 @@ class Gravacao:
         self.gravados.append("nota_privada")
 
     def leitura(self) -> None:
-        ultima = estado.ler_ultima(self.conexao, self.entrada.conversa_id)
-        self._salvar(estado.com_a_leitura(ultima, self.entrada.atributos))
+        with suppress(TravaChatwoot):
+            travas.conferir_atributos(self.entrada.leitura)
+            ultima = estado.ler_ultima(self.conexao, self.entrada.conversa_id)
+            self._salvar(estado.com_a_leitura(ultima, self.entrada.leitura))
 
 
 def chatwoot_gravar(
@@ -167,7 +169,7 @@ def chatwoot_gravar(
             gravacao.celula(time)
         if nota and mensagem:
             gravacao.nota(nota, mensagem)
-        if entrada.atributos:
+        if entrada.leitura:
             gravacao.leitura()
     return SaidaGravacao(gravados=gravacao.gravados, preservados_do_humano=gravacao.preservados)
 
