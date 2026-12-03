@@ -235,6 +235,20 @@ def test_mensagem_sem_desfecho_avisa_mesmo_sem_falha(engine, correio, desfecho, 
     assert any("sem desfecho" in c and "Conversas: 77." in c for c in corpos(correio)) is avisa
 
 
+def test_mensagem_agrupada_so_tem_desfecho_quando_quem_a_atendeu_tem(engine):
+    registrar(engine, 77, TipoEvento.RECEBIDA, dados={"fila": 1})
+    agrupada = {"passo": "entrada", "acao": "agrupada", "fila": 1, "atendidaPela": 2}
+    registrar(engine, 77, TipoEvento.PASSO, dados=agrupada)
+    registrar(engine, 77, TipoEvento.DEVOLVIDA_HUMANO, dados={"fila": 3})
+    atrasar(engine, 16)
+    agora = datetime.now(UTC)
+    with engine.connect() as conexao:
+        assert len(alertas.achar_paradas(conexao, agora, agora, {})) == 1
+    registrar(engine, 77, TipoEvento.DEVOLVIDA_HUMANO, dados={"fila": 2})
+    with engine.connect() as conexao:
+        assert alertas.achar_paradas(conexao, agora, agora, {}) == []
+
+
 def test_paradas_saem_juntas_e_no_maximo_uma_vez_por_hora(engine, correio):
     enviados = []
     for conversa in range(100, 124):
