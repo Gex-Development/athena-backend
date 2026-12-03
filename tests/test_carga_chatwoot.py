@@ -67,6 +67,17 @@ def test_nota_privada_atividade_e_modelo_nao_entram_na_conversa():
     assert lida.recusas_anteriores == 0
 
 
+def test_codigo_da_48h_em_nota_privada_ou_depois_da_atendida_nao_marca_a_celula():
+    lida = carregar(
+        do_agente(899, content="Ref RCV48H", private=True),
+        mensagem(900),
+        mensagem(901, content="Ref RCV48H"),
+    )
+    marcada = carregar(mensagem(899, content="Ref RCV48H"), mensagem(900))
+
+    assert (lida.celula_48h, marcada.celula_48h) == (False, True)
+
+
 @pytest.mark.parametrize(
     ("contato", "esperado"),
     [
