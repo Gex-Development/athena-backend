@@ -16,6 +16,7 @@ NOTA_PRIVADA = {"message_type": "outgoing", "private": True}
 MENSAGEM_DE_SAIDA = 1
 MAX_PAGINAS = 10
 PRAZO_DA_BUSCA = 10.0
+RECUSAS = ("nao_autorizado", "nao_encontrado", "resposta_invalida")
 ROTAS_ESCRITA = (
     Rota("GET", "/conversations/{numero}"),
     Rota("GET", "/conversations/{numero}/messages"),
@@ -34,6 +35,10 @@ def _nada() -> None:
 class NotaIncerta(Exception):
     def __init__(self) -> None:
         super().__init__("não dá para saber se a nota desta mensagem já saiu")
+
+
+class EscritaRecusada(FalhaChatwoot):
+    pass
 
 
 class ComId(DaApi):
@@ -87,6 +92,16 @@ class ClienteEscrita:
         caminho = f"/conversations/{alvo.conversa}/{recurso}"
         return self._transporte.pedir("POST", caminho, prazo, corpo=corpo)
 
+    def _postar_o_que_pode_faltar(
+        self, alvo: Alvo, recurso: str, corpo: Mapping[str, object], prazo: Prazo
+    ) -> None:
+        try:
+            self._postar(alvo, recurso, corpo, prazo)
+        except FalhaChatwoot as falha:
+            if falha.status is None or falha.codigo not in RECUSAS:
+                raise
+            raise EscritaRecusada(falha.codigo, falha.status) from None
+
     def gravar_atributos(
         self,
         alvo: Alvo,
@@ -110,20 +125,20 @@ class ClienteEscrita:
     ) -> None:
         travas.conferir_etiquetas(novas)
         todas = list(dict.fromkeys([*alvo.etiquetas, *novas]))
-        self._postar(alvo, "labels", {"labels": todas}, prazo)
+        self._postar_o_que_pode_faltar(alvo, "labels", {"labels": todas}, prazo)
         ao_confirmar()
         if not set(todas) <= set(self.abrir(alvo.conversa, prazo).etiquetas):
-            raise FalhaChatwoot("resposta_invalida")
+            raise EscritaRecusada("resposta_invalida")
 
     def definir_time(
         self, alvo: Alvo, time: int, prazo: Prazo, ao_confirmar: Callable[[], object] = _nada
     ) -> None:
         if type(time) is not int or time not in self._times.values():
             raise TravaChatwoot("celula_sem_time")
-        self._postar(alvo, "assignments", {"team_id": time}, prazo)
+        self._postar_o_que_pode_faltar(alvo, "assignments", {"team_id": time}, prazo)
         ao_confirmar()
         if self.abrir(alvo.conversa, prazo).time != time:
-            raise FalhaChatwoot("resposta_invalida")
+            raise EscritaRecusada("resposta_invalida")
 
     def nota_privada(
         self, alvo: Alvo, texto: str, prazo: Prazo, do_caso: Sequence[str] = ()

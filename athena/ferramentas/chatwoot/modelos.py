@@ -101,6 +101,7 @@ class Conversa(DaApi):
     conta: Id = Field(validation_alias="account_id")
     caixa: Id = Field(validation_alias="inbox_id")
     status: str | None = None
+    time: Id | None = Field(None, validation_alias=AliasPath("meta", "team", "id"))
     canal: str | None = Field(None, validation_alias=AliasPath("meta", "channel"))
     contato: Contato | None = Field(None, validation_alias=AliasPath("meta", "sender"))
     criada_em: Data | None = Field(None, validation_alias="created_at")

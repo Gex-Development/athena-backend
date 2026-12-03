@@ -167,7 +167,7 @@ def test_decisao_grava_uma_nota_privada_com_os_atributos_lidos():
     lida = {"ia_motivo": "arrependimento", "ia_submotivo": None, "ia_confianca": "alta"}
     risco = {"ia_celula": "retencao", "ia_prioridade": "P3", "ia_risco": 0.22, "ia_irritacao": 2}
     assert gravacao.atributos == lida | risco | {"ia_versao": "v3.4"}
-    assert (gravacao.etiquetas, gravacao.celula) == ([], None)
+    assert (gravacao.etiquetas, gravacao.celula) == (["email"], "retencao")
     assert "fraude" not in gravacao.nota_privada
 
 
@@ -179,7 +179,7 @@ def test_compra_nao_reconhecida_vai_para_a_fila_de_fraude_pela_etiqueta_e_pela_n
 
     for gravacao in falsas.pedidos["gravar"]:
         assert conferir_etiquetas(gravacao.etiquetas) is None
-        assert gravacao.etiquetas == ["ia-fraude"]
+        assert gravacao.etiquetas == ["ia-fraude", "email"]
         assert "caso da fila de fraude; confira a etiqueta ia-fraude" in gravacao.nota_privada
 
 
@@ -215,7 +215,27 @@ def test_cada_faixa_grava_o_motivo_a_celula_e_o_aviso_dela(confianca, motivo, ce
     assert gravacao.atributos.items() >= lidos.items()
     prioridade = f"Célula: {celula}. Prioridade: P3 (sem ler: ameaça de disputa)"
     assert gravacao.nota_privada.splitlines()[1:3] == [linha, prioridade]
-    assert motivo or gravacao.celula is None
+    assert gravacao.celula == (celula if motivo else None)
+    duvida = "Time: não atribuído pela Athena; o motivo precisa ser confirmado"
+    assert (duvida in gravacao.nota_privada.splitlines()) is (motivo is None)
+
+
+@pytest.mark.parametrize(
+    ("campos", "etiqueta", "aviso"),
+    [
+        ({"canal": "sms"}, "sms", "conversa de SMS segue na fila do SMS"),
+        ({"tem_time": True}, "email", "a conversa já tinha time quando foi lida"),
+    ],
+)
+def test_conversa_de_sms_ou_que_ja_tem_time_nao_recebe_time(campos, etiqueta, aviso):
+    falsas, contexto = PortasFalsas(), ContextoFalso(entrada(**campos))
+
+    rodar("decisao", falsas, contexto)
+
+    [gravacao] = falsas.pedidos["gravar"]
+    assert (gravacao.etiquetas, gravacao.celula) == ([etiqueta], None)
+    linha = gravacao.nota_privada.splitlines()[3]
+    assert linha.startswith("Time: ") and linha.endswith(aviso)
 
 
 @pytest.mark.parametrize(

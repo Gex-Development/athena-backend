@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -7,9 +8,10 @@ import httpx
 from sqlalchemy import Connection, Engine
 
 from athena.config.settings import Settings
-from athena.ferramentas.chatwoot import estado, travas
+from athena.ferramentas.chatwoot import avisos, estado, travas
 from athena.ferramentas.chatwoot.escrita import (
     ClienteEscrita,
+    EscritaRecusada,
     NotaIncerta,
     diferentes,
     resumo_da_nota,
@@ -17,8 +19,10 @@ from athena.ferramentas.chatwoot.escrita import (
 from athena.ferramentas.chatwoot.estado import Nota, UltimaGravacao
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.chatwoot.travas import Alvo, TravaChatwoot
-from athena.ferramentas.contratos import EntradaGravacao, SaidaGravacao
+from athena.ferramentas.contratos import Celula, EntradaGravacao, SaidaGravacao
 from athena.ferramentas.regras import planejar_gravacao_chatwoot
+
+logger = logging.getLogger("athena.chatwoot")
 
 PRAZO_DA_GRAVACAO = 30.0
 
@@ -109,6 +113,25 @@ class Gravacao:
             self._salvar(ultima, times=[time])
         self.gravados.append(estado.CELULA)
 
+    def tentar(self, passo: Callable[[], None], nome: str) -> avisos.Desfecho | None:
+        try:
+            passo()
+        except EscritaRecusada:
+            recusa: avisos.Desfecho = "recusado"
+        except TravaChatwoot as trava:
+            if trava.motivo != "celula_sem_time":
+                raise
+            recusa = "sem_time"
+        else:
+            return None
+        logger.warning("Conversa %s sem %s (%s)", self.entrada.conversa_id, nome, recusa)
+        return recusa
+
+    def mover(self, celula: Celula) -> str:
+        recusa = self.tentar(lambda: self.celula(self.cliente.time_da(celula)), "time")
+        feito = "atribuido" if estado.CELULA in self.gravados else "mantido"
+        return avisos.linha_do_time(recusa or feito, celula.value)
+
     def _guardar(self, mensagem: int, sha256: str, nota_id: int | None = None) -> None:
         estado.salvar_nota(self.conexao, self.entrada.conversa_id, mensagem, Nota(sha256, nota_id))
 
@@ -158,15 +181,17 @@ def chatwoot_gravar(
         travas.conferir_nota(nota, entrada.rastreios_do_caso)
         if mensagem is None:
             raise TravaChatwoot("nota_sem_mensagem")
-    time = cliente.time_da(entrada.celula) if entrada.celula else None
+    linhas: list[str] = []
     with estado.trava_da_conversa(engine, entrada.conversa_id) as conexao:
         gravacao = Gravacao(entrada, cliente, conexao, Prazo(PRAZO_DA_GRAVACAO))
         if entrada.atributos:
             gravacao.atributos()
-        if entrada.etiquetas:
-            gravacao.etiquetas()
-        if time:
-            gravacao.celula(time)
+        if entrada.etiquetas and gravacao.tentar(gravacao.etiquetas, "etiquetas"):
+            pedidas = ", ".join(dict.fromkeys(entrada.etiquetas))
+            linhas.append(avisos.ETIQUETAS_RECUSADAS.format(etiquetas=pedidas))
+        if entrada.celula:
+            linhas.append(gravacao.mover(entrada.celula))
+        nota = nota and avisos.anotar(nota, *linhas)
         if nota and mensagem:
             gravacao.nota(nota, mensagem)
         if entrada.leitura:

@@ -196,6 +196,7 @@ class Caixa:
     sensor: Sensor = field(repr=False)
     leitor: ClienteLeitura | None = field(default=None, repr=False)
     acervo: Acervo | None = field(default=None, repr=False)
+    caixas_sms: frozenset[int] = frozenset()
 
     def pedidos(self) -> FontePedidos:
         if self.fontes.pedidos is None:
@@ -219,7 +220,8 @@ class Caixa:
         falas = falas_de(self.leitor.mensagens(achada, MAX_MENSAGENS, prazo).itens)
         if not falas:
             raise ErroEntrada(SEM_MENSAGEM)
-        return EntradaClassificacao(conversa_id=numero, canal=canal_da(achada), falas=falas)
+        canal = canal_da(achada, self.caixas_sms)
+        return EntradaClassificacao(conversa_id=numero, canal=canal, falas=falas)
 
     def classificar(self, entrada: DaConversa) -> BaseModel:
         lida = self.conversa(entrada.conversa)
@@ -390,7 +392,7 @@ def funcoes_do_atendimento(
         leitor = None
     sensor = criar_sensor(engine, (settings.openrouter_api_key or "").strip() or None, ia)
     acervo = acervo_de(settings, engine, planilhas)
-    caixa = Caixa(engine, fontes or Fontes(), sensor, leitor, acervo)
+    caixa = Caixa(engine, fontes or Fontes(), sensor, leitor, acervo, settings.caixas_de_sms)
     banco = [*ferramentas_do_banco(lake), ferramenta_de_localizar(lake)] if lake else []
     prontas = [*caixa.ferramentas(), *banco, *(das_planilhas(acervo) if acervo else ())]
     return [funcao_do_agno(pronta) for pronta in prontas]
