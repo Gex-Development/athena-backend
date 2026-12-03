@@ -48,6 +48,7 @@ logger = logging.getLogger("athena.worker")
 
 PRAZO_DO_PEDIDO = PRAZO + 2.0
 PRAZO_DA_REDACAO = 111.0
+PRAZO_DAS_IRRITACOES = 3.0
 DO_CONTEUDO = {"atributo_desconhecido", "atributo_invalido", "dado_pessoal", "nota_invalida"}
 
 
@@ -101,6 +102,9 @@ class Ligador:
         except SQLAlchemyError as falha:
             logger.warning("Irritações anteriores não lidas (%s)", type(falha).__name__)
             return None
+
+    def irritacoes_sem_tempo(self, entrada: Entrada) -> None:
+        logger.warning("Irritações anteriores não lidas (prazo)")
 
     def gravar(self, entrada: EntradaGravacao) -> SaidaGravacao:
         try:
@@ -181,7 +185,9 @@ def ligar(
         classificar=em_fio(ligador.classificar),
         buscar_pedido=com_prazo(buscador, PRAZO_DO_PEDIDO, buscador.sem_tempo),
         medir=em_fio(ligador.medir),
-        irritacoes=em_fio(ligador.irritacoes),
+        irritacoes=com_prazo(
+            ligador.irritacoes, PRAZO_DAS_IRRITACOES, ligador.irritacoes_sem_tempo
+        ),
         conhecimento=em_fio(buscar_conhecimento),
         redigir=com_prazo(redator, PRAZO_DA_REDACAO, redator.sem_tempo),
         gravar=em_fio(ligador.gravar),
