@@ -10,6 +10,7 @@ from athena.agentes.modelos import GravacaoRecusada, PedidoDeTexto, Rascunho, Sa
 from athena.agentes.passo import Execucao
 from athena.eventos.medicao import Medicao, Passo
 from athena.ferramentas import contratos
+from athena.ferramentas.chatwoot.travas import conferir_etiquetas
 from tests.fluxo_falso import TEXTO, entrada, fala, mensagem
 from tests.portas_falsas import PortasFalsas
 from tests.test_passo_fluxo import Trilha
@@ -112,13 +113,15 @@ def test_pedido_que_falha_nao_apaga_a_classificacao():
     assert [eventos[nome][0] for nome in ("classificacao", "pedido")] == ["classificada", "falhou"]
 
 
-def test_risco_conta_so_as_mensagens_do_cliente_na_ultima_hora():
-    duas = [fala(minutos=m) for m in (60, 59, 0)] + [fala(minutos=5, autor="agente")]
+@pytest.mark.parametrize(
+    ("minutos", "score"), [((90, 15, 0), 0.22), ((90, 20, 0), 0.26), ((90, 0), 0.22)]
+)
+def test_risco_conta_a_espera_do_cliente_desde_a_ultima_resposta(minutos, score):
+    falas = [fala(minutos=m) for m in minutos] + [fala(minutos=40, autor="agente")]
+    sem_resposta = [fala(minutos=m) for m in minutos]
 
-    risco_de_duas = rodar("risco", contexto=ContextoFalso(entrada(falas=duas))).risco
-    risco_de_tres = rodar("risco", contexto=ContextoFalso(entrada(falas=[*duas, fala()]))).risco
-
-    assert (risco_de_duas.score, risco_de_tres.score) == (0.12, 0.23)
+    assert rodar("risco", contexto=ContextoFalso(entrada(falas=falas))).risco.score == score
+    assert rodar("risco", contexto=ContextoFalso(entrada(falas=sem_resposta))).risco.score == 0.32
 
 
 def test_conhecimento_procura_pela_mensagem_e_pelo_motivo_mesmo_so_provavel():
@@ -162,9 +165,22 @@ def test_decisao_grava_uma_nota_privada_com_os_atributos_lidos():
     assert (gravacao.conversa_id, gravacao.mensagem_id) == (77, 900)
     assert gravacao.nota_privada.endswith("Dear customer, we can help.")
     lida = {"ia_motivo": "arrependimento", "ia_submotivo": None, "ia_confianca": "alta"}
-    risco = {"ia_celula": "retencao", "ia_prioridade": "P3", "ia_risco": 0.12, "ia_irritacao": 2}
+    risco = {"ia_celula": "retencao", "ia_prioridade": "P3", "ia_risco": 0.22, "ia_irritacao": 2}
     assert gravacao.atributos == lida | risco | {"ia_versao": "v3.4"}
     assert (gravacao.etiquetas, gravacao.celula) == ([], None)
+    assert "fraude" not in gravacao.nota_privada
+
+
+def test_compra_nao_reconhecida_vai_para_a_fila_de_fraude_pela_etiqueta_e_pela_nota():
+    falsas = PortasFalsas(gravar=[GravacaoRecusada(), GRAVADA])
+    contexto = ContextoFalso(classificacao=classe("compra_nao_reconhecida"))
+
+    rodar("decisao", falsas, contexto)
+
+    for gravacao in falsas.pedidos["gravar"]:
+        assert conferir_etiquetas(gravacao.etiquetas) is None
+        assert gravacao.etiquetas == ["ia-fraude"]
+        assert "Atenção: caso da fila de fraude (etiqueta ia-fraude)" in gravacao.nota_privada
 
 
 def test_motivo_e_irritacao_que_nao_sairam_vao_vazios():

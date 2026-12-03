@@ -243,7 +243,9 @@ class EntradaRisco(Modelo):
     classificacao: Classificacao
     ficha: FichaPedido | None = None
     irritacao: int = Field(ge=1, le=5)
-    mensagens_ultima_hora: int = Field(ge=0)
+    minutos_sem_resposta: float = Field(default=0, ge=0)
+    ameaca_disputa: bool | None = None
+    irritacao_subindo: bool | None = None
 
 
 class Risco(BaseModel):

@@ -9,11 +9,13 @@ from athena.ferramentas.celula import devolucao_nao_lida, ja_devolveu
 from athena.ferramentas.contratos import (
     Canal,
     Celula,
+    Classificacao,
     EntradaChecagem,
     EntradaFlood,
     EntradaGravacao,
     EntradaOferta,
     EntradaRisco,
+    FichaPedido,
     Mensagem,
     Oferta,
     Prioridade,
@@ -22,6 +24,7 @@ from athena.ferramentas.contratos import (
     SaidaFlood,
     SaidaGravacao,
 )
+from athena.ferramentas.ficha import desfecho_do_valor
 
 JANELA_DUPLICADA = timedelta(minutes=10)
 JANELA_RAJADA = timedelta(seconds=60)
@@ -68,6 +71,28 @@ FAIXAS_DE_OFERTA = (
     Faixa(True, 3, Decimal("0.30"), False),
     Faixa(True, 4, Decimal("0.30"), True),
 )
+
+PESOS_DO_RISCO = {
+    "valor": Decimal("0.30"),
+    "ameaca_disputa": Decimal("0.25"),
+    "exposicao_reembolso": Decimal("0.15"),
+    "irritacao": Decimal("0.15"),
+    "tempo_acima_sla": Decimal("0.10"),
+    "irritacao_subindo": Decimal("0.05"),
+}
+CORTES_DE_PRIORIDADE = {Prioridade.P0: 0.70, Prioridade.P1: 0.50, Prioridade.P2: 0.30}
+VALOR_NO_TETO_USD = Decimal(850)
+EXPOSICAO_POR_DESFECHO = {
+    "sem_estorno": Decimal(1),
+    "estorno_parcial": Decimal("0.5"),
+    "estorno_com_restocking": Decimal("0.5"),
+    "estorno_total": Decimal(0),
+}
+MAIOR_IRRITACAO = 5
+SLA_MINUTOS = 15
+MINUTOS_ACIMA_DO_SLA_NO_TETO = 15
+MOTIVOS_DE_FRAUDE = frozenset({"compra_nao_reconhecida"})
+ETIQUETA_DE_FRAUDE = "ia-fraude"
 
 JARGAO_INTERNO = ("chargeback", "gateway", "sla", "status pending", "trv", "upsell", "crm")
 LIMITE_SMS = 1500
@@ -117,24 +142,14 @@ def guarda_flood(entrada: EntradaFlood, recentes: list[Mensagem]) -> SaidaFlood:
 
 
 def calcular_risco(entrada: EntradaRisco) -> Risco:
-    motivo = entrada.classificacao.motivo or entrada.classificacao.provavel or ""
-    score = (entrada.irritacao - 1) / 4 * 0.5
-    if motivo in MOTIVOS_SO_HUMANO:
-        score += 0.4
-    if entrada.ficha and entrada.ficha.desfecho == "disputa":
-        score += 0.3
-    if entrada.ficha and entrada.ficha.valor_cobrado_usd >= 850:
-        score += 0.1
-    if entrada.mensagens_ultima_hora >= 3:
-        score += 0.1
-    score = min(round(score, 2), 1.0)
+    score = pontuar_risco(entrada)
     prioridade = (
         Prioridade.P0
-        if score >= 0.8
+        if score >= CORTES_DE_PRIORIDADE[Prioridade.P0]
         else Prioridade.P1
-        if score >= 0.6
+        if score >= CORTES_DE_PRIORIDADE[Prioridade.P1]
         else Prioridade.P2
-        if score >= 0.3
+        if score >= CORTES_DE_PRIORIDADE[Prioridade.P2]
         else Prioridade.P3
     )
     celula = definir_celula(entrada.classificacao.motivo, entrada.classificacao.submotivo)
@@ -164,6 +179,40 @@ def definir_celula(
     if CELULA_POR_MOTIVO.get(motivo or "") == Celula.RETENCAO:
         return Celula.RETENCAO
     return Celula.SAC
+
+
+def ate_um(parte: Decimal) -> Decimal:
+    return min(max(parte, Decimal(0)), Decimal(1))
+
+
+def exposicao_a_reembolso(ficha: FichaPedido) -> Decimal:
+    desfecho = ficha.desfecho
+    if desfecho == "disputa":
+        desfecho = desfecho_do_valor(ficha.valor_cobrado_usd, ficha.estornado_usd)
+    return EXPOSICAO_POR_DESFECHO[desfecho]
+
+
+def fatores_do_risco(entrada: EntradaRisco) -> dict[str, Decimal]:
+    ficha = entrada.ficha
+    acima_do_sla = Decimal(str(entrada.minutos_sem_resposta)) - SLA_MINUTOS
+    return {
+        "valor": ate_um(ficha.valor_cobrado_usd / VALOR_NO_TETO_USD) if ficha else Decimal(0),
+        "ameaca_disputa": Decimal(entrada.ameaca_disputa is True),
+        "exposicao_reembolso": exposicao_a_reembolso(ficha) if ficha else Decimal(0),
+        "irritacao": Decimal(entrada.irritacao - 1) / (MAIOR_IRRITACAO - 1),
+        "tempo_acima_sla": ate_um(acima_do_sla / MINUTOS_ACIMA_DO_SLA_NO_TETO),
+        "irritacao_subindo": Decimal(entrada.irritacao_subindo is True),
+    }
+
+
+def pontuar_risco(entrada: EntradaRisco) -> float:
+    fatores = fatores_do_risco(entrada)
+    soma = sum((PESOS_DO_RISCO[nome] * fator for nome, fator in fatores.items()), Decimal(0))
+    return float(soma.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def caso_de_fraude(classificacao: Classificacao) -> bool:
+    return classificacao.motivo in MOTIVOS_DE_FRAUDE
 
 
 def ler_numero(texto: str) -> Decimal | None:

@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from athena.agentes.modelos import Decisao
 from athena.agentes.regras import Caso, motivo_confirmado, oferta_de_uma_pessoa, pedido_incerto
 from athena.ferramentas.contratos import Classificacao
+from athena.ferramentas.regras import ETIQUETA_DE_FRAUDE, caso_de_fraude
 from athena.lake.compras import DIAS
 
 PEDIDO = {
@@ -27,6 +28,7 @@ RAZAO = {
 CORTADA = "Atenção: a nota completa foi recusada, e parte dela ficou de fora"
 ANOTADOS = {"ia_motivo": "motivo", "ia_celula": "célula", "ia_confianca": "confiança"}
 PRIORIDADES = ("P3", "P2", "P1", "P0")
+FRAUDE = f"Atenção: caso da fila de fraude (etiqueta {ETIQUETA_DE_FRAUDE})"
 
 
 def descrever_motivo(lida: Classificacao) -> str:
@@ -65,6 +67,8 @@ def montar_nota(caso: Caso, decisao: Decisao, completa: bool = True) -> str:
         linhas.append(f"Oferta: {oferta.percentual:.0%}, US$ {oferta.valor_usd:.2f}{pessoa}")
     if decisao.motivo in RAZAO:
         linhas.append(f"Atenção: {RAZAO[decisao.motivo]}")
+    if caso_de_fraude(caso.classificacao):
+        linhas.append(FRAUDE)
     linhas += detalhes(caso) if completa else [CORTADA]
     return "\n".join(linhas)
 

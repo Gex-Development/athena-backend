@@ -124,8 +124,8 @@ class Etapas:
         entrada, classificacao = contexto.entrada, ler_classificacao(contexto)
         pedido = contexto.ler(Passo.PEDIDO, SaidaPedido)
         medida = await self.portas.medir(para_o_sensor(entrada, pedido.resumo), medicao)
-        na_hora = regras.mensagens_na_hora(entrada.falas, entrada.mensagem.recebida_em)
-        return regras.avaliar(classificacao, pedido.ficha, medida, na_hora)
+        espera = regras.minutos_sem_resposta(entrada.falas, entrada.mensagem.recebida_em)
+        return regras.avaliar(classificacao, pedido.ficha, medida, espera)
 
     async def conhecimento(self, contexto: Contexto, _: Medicao) -> SaidaConhecimento:
         classificacao = ler_classificacao(contexto)
@@ -180,6 +180,7 @@ class Etapas:
                 atributos=campos,
                 nota_privada=None if calada else nota,
                 leitura=leitura,
+                etiquetas=regras.etiquetas_de_fila(caso.classificacao),
                 rastreios_do_caso=[
                     r.codigo_rastreio for r in caso.pedido.rastreios if r.codigo_rastreio
                 ],
