@@ -60,7 +60,7 @@ def resumo_decisao(saida: Decisao) -> Resumo:
 
 def criar_fluxo(portas: Portas, execucao: Execucao) -> Workflow:
     e, montar = Etapas(portas), execucao.montar
-    guarda = Etapa(Passo.GUARDA, 5, SaidaGuarda, e.guarda, resumo_guarda, lambda s: s.barrada)
+    guarda = Etapa(Passo.GUARDA, 35, SaidaGuarda, e.guarda, resumo_guarda, lambda s: s.barrada)
     etapas = [
         Etapa(Passo.RISCO, 30, Avaliacao, e.risco, resumo_risco),
         Etapa(Passo.CONHECIMENTO, 10, SaidaConhecimento, e.conhecimento, resumo_conhecimento),
