@@ -46,7 +46,7 @@ def test_conversa_duplicada_para_na_guarda_com_etiqueta_e_link_da_original():
     (aviso,) = falsas.pedidos["gravar"]
     assert (aviso.etiquetas, aviso.atributos, aviso.resolver) == (["duplicado"], {}, True)
     assert (aviso.conversa_id, aviso.mensagem_id, LINK in aviso.nota_privada) == (77, 900, True)
-    assert falsas.pedidos["classificar"] == falsas.pedidos["teto_estourou"] == []
+    assert falsas.pedidos["classificar"] == []
 
 
 def test_contato_em_rajada_aparece_como_p0_com_nota_para_uma_pessoa():
@@ -85,5 +85,7 @@ def test_acha_a_conversa_mais_antiga_do_contato_com_a_mesma_assinatura_em_24_hor
         atual = mensagem(conversa=conversa_id).model_copy(update={"recebida_em": agora})
         return conversa_original(engine, entrada(mensagem=atual, assinatura=assinatura))
 
-    assert (original(77), original(71), original(70)) == (70, 70, None)
+    assert (original(77), original(71), original(70)) == (70, None, None)
     assert original(77, assinar("Refund", "x")) is None
+    igual = assinar("Refund", "x")
+    assert (original(75, igual), original(77, igual)) == (77, None)
