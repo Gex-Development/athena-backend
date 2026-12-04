@@ -40,7 +40,7 @@ PRIORIDADE = {
     "P3": "baixa, sem urgência",
 }
 SEM_RASTREIO = "Rastreio não encontrado"
-LINHA_EM_BRANCO = " "
+LINHA_EM_BRANCO = "\u00a0"
 SEM_TEXTO = {
     "so_humano": "este caso é sempre de uma pessoa",
     "falta_dado": "faltou dado para escrever",
