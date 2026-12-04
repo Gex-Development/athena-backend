@@ -70,7 +70,7 @@ def test_contato_no_teto_de_custo_vai_para_uma_pessoa_sem_gastar_mais():
     assert (resultado, trilha.resumo) == ("devolvida_humano", [("guarda", "devolvida_humano")])
     assert trilha[0].completo()["motivo"] == "teto_custo"
     assert falsas.pedidos.pop("teto_estourou") == [12]
-    assert len(falsas.pedidos.pop("em_rajada")) == 1
+    assert len(falsas.pedidos.pop("em_rajada")) == len(falsas.pedidos.pop("original")) == 1
     assert not any(falsas.pedidos.values())
 
 
@@ -182,7 +182,7 @@ def test_prazo_de_cada_passo():
 
     fluxo.criar_fluxo(PortasFalsas().portas, SimpleNamespace(montar=montar))
 
-    segundos = [35, 30, 40, 30, 10, 5, 114, 5, 70]
+    segundos = [35, 30, 40, 30, 10, 5, 114, 5, 90]
     assert prazos == dict(zip([passo for passo, _ in ROTA], segundos, strict=True))
 
 

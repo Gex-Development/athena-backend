@@ -17,7 +17,6 @@ from tests.test_chatwoot_escrita import cliente
 PACOTE = Path(modulo.__file__).parents[2]
 NOTA = "Sugestão da Athena."
 OUTRA = "Outra sugestão."
-COM_TIME = f"{NOTA}\n\n**📋 Classificação**\n- **Time:** atribuído pela Athena"
 CONVERSA = "/conversations/702"
 COMPLETA = {
     "atributos": {"ia_motivo": "rastreio", "ia_risco": 0.4},
@@ -115,9 +114,8 @@ def test_agente_que_assumiu_depois_da_leitura_fica_sem_troca_de_time(falso):
 
     assert gravar(falso).gravados == [item for item in TUDO if item != "celula"]
     assert "assignments" not in [recurso for recurso, _ in falso.corpos()]
-    fim = notas(falso)[-1].splitlines()[-2:]
-    assert fim[0].endswith("a conversa já tem um agente responsável")
-    assert fim[1] == "- **Orientação:** repassar a conversa para o time sac"
+    assert "team" not in falso.conversas[702]["meta"]
+    assert notas(falso) == [NOTA]
 
 
 def perder_resposta(falso, recurso, aplicou=True, rele=True, depois=(), confirma=False, **campos):
@@ -149,7 +147,8 @@ def perder_resposta(falso, recurso, aplicou=True, rele=True, depois=(), confirma
 def test_tempo_esgotado_nao_vira_edicao_humana_nem_nota_repetida(falso, recurso, aplicou, rele):
     perder_resposta(falso, recurso, aplicou, rele)
     assert gravar(falso).gravados == TUDO
-    assert notas(falso) == [COM_TIME]
+    assert falso.conversas[702]["meta"]["team"] == {"id": 3}
+    assert notas(falso) == [NOTA]
 
 
 @pytest.mark.parametrize("aplicou", [True, False])
@@ -161,7 +160,7 @@ def test_uma_nota_por_mensagem_mesmo_com_outro_texto(falso, aplicou):
     assert notas(falso) == [NOTA] * 3
 
 
-@pytest.mark.parametrize(("aplicou", "ficam"), [(True, [COM_TIME]), (False, [OUTRA])])
+@pytest.mark.parametrize(("aplicou", "ficam"), [(True, [NOTA]), (False, [OUTRA])])
 def test_texto_novo_depois_da_resposta_perdida_nao_repete_a_nota(falso, aplicou, ficam):
     perder_resposta(falso, "messages", aplicou, rele=False)
     falso.mensagens.setdefault(702, []).extend(mensagem(n) for n in range(1100, 1150))
@@ -601,13 +600,8 @@ def test_etiqueta_e_time_recusados_nao_derrubam_os_atributos_nem_a_nota(falso):
     falso.fixas[f"POST {CONVERSA}/labels"] = httpx.Response(422)
     saida = gravar(falso, **COMPLETA | {"celula": "bko"})
     assert saida.gravados == ["ia_motivo", "ia_risco", "nota_privada"]
-    avisos = [
-        "**📋 Classificação**",
-        "- **Time:** não atribuído; falta um time válido para esta célula na configuração",
-        "",
-        "**📌 Atenção**",
-        "- etiquetas não confirmadas pelo Chatwoot: ia-sugeriu",
-    ]
+    assert "assignments" not in [recurso for recurso, _ in falso.corpos()]
+    avisos = ["**📌 Pendências**", "- etiquetas não confirmadas pelo Chatwoot: ia-sugeriu"]
     assert notas(falso) == ["\n".join([NOTA, "", *avisos])]
 
 

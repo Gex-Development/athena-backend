@@ -18,8 +18,11 @@ webhookChatwoot:
       conta e outra caixa. Corpo acima de 1 MiB devolve 413. Se o banco falhar, devolve 500.
       O `conversation_updated` só conta quando `changed_attributes` traz `team_id` com valor
       novo: numa conversa já classificada, reabre na fila a última mensagem do cliente para a
-      Athena reclassificar. Remoção de time, conversa ainda não classificada, item da conversa
-      em execução e time gravado pela própria Athena nos últimos 120 segundos são ignorados.
+      Athena reclassificar. Remoção de time e conversa sem classificação nem item em execução
+      são ignoradas. Com item da conversa em execução, o pedido fica registrado e a mensagem
+      volta para a fila quando o item termina. Troca para o time do último pedido de
+      reclassificação é ignorada, assim como troca para um time que a própria Athena gravou na
+      conversa, salvo quando o time anterior da troca é o do último pedido de reclassificação.
     parameters:
       - name: X-Chatwoot-Timestamp
         in: header

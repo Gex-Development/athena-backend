@@ -167,14 +167,17 @@ def citou_outro(pedido: SaidaPedido, citados: Set[str]) -> bool:
     return bool(pedido.pedidos) and not citados <= codigos_de(pedido.pedidos) | envios
 
 
-def achados_pelo_codigo(pedidos: Iterable[PedidoEncontrado]) -> list[PedidoEncontrado]:
-    return [p for p in pedidos if p.como_achou == "codigo" and not p.codigo_incerto]
+def achado_pelo_codigo(pedido: PedidoEncontrado, citados: Set[str]) -> bool:
+    return (
+        pedido.como_achou == "codigo"
+        and pedido.do_cliente
+        and not pedido.codigo_incerto
+        and bool(citados & codigos_de([pedido]))
+    )
 
 
 def confirmados(pedidos: Sequence[PedidoEncontrado], citados: Set[str]) -> bool:
-    pelo_codigo = achados_pelo_codigo(pedidos)
-    bate = bool(citados & codigos_de(pelo_codigo))
-    return all(p.permite_automatico or (bate and p in pelo_codigo) for p in pedidos)
+    return all(p.permite_automatico or achado_pelo_codigo(p, citados) for p in pedidos)
 
 
 def pedido_incerto(pedido: SaidaPedido, citados: Set[str] = frozenset()) -> bool:

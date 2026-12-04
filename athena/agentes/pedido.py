@@ -87,9 +87,7 @@ def fichas_dos_pedidos(
 
 def da_frente(grupo: Grupo, codigo: str) -> bool:
     alvo = normalizar_codigo(codigo)
-    return any(
-        i.tipo == "front" and normalizar_codigo(i.codigo or "") == alvo for i in grupo.itens
-    )
+    return any(i.tipo == "front" and normalizar_codigo(i.codigo or "") == alvo for i in grupo.itens)
 
 
 def pedido_principal(
@@ -167,7 +165,7 @@ class Buscador:
             ficha=principal,
             fichas=fichas,
             rastreios=self.rastreios(saida.pedidos, lidos, faltas),
-            envios={codigo: lido for codigo, lido in lidos.items() if lido is not None},
+            envios=lidos,
             nao_consultados=sorted(faltas),
             resumo=resumo.result(),
         )
@@ -218,11 +216,11 @@ class Buscador:
     def envios(self, pedidos: Sequence[PedidoEncontrado]) -> dict[str, list[Rastreio] | None]:
         fonte = self.fontes.rastreios
         if fonte is None:
-            return {}
+            return {p.codigo: None for p in pedidos[:MAX_FICHAS]}
 
         def ler(pedido: PedidoEncontrado) -> list[Rastreio] | None:
-            busca = EntradaRastreio(codigo=pedido.codigo, plataforma=pedido.plataforma)
             try:
+                busca = EntradaRastreio(codigo=pedido.codigo, plataforma=pedido.plataforma)
                 saida = lake_rastreio(busca, fonte)
             except Exception as falha:
                 logger.warning("Rastreio do pedido sem consulta (%s)", type(falha).__name__)

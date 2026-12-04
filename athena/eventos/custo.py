@@ -1,7 +1,6 @@
 import logging
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
 
 from pydantic import BaseModel
 from sqlalchemy import Connection, Engine, text
@@ -17,10 +16,9 @@ CHAVE_FATURA = "eventos.fatura"
 DIAS_GUARDADOS = 92
 TOLERANCIA_USD = 0.05
 TOLERANCIA_PCT = 0.05
-ESTIMADO_SEM_CUSTO_USD = Decimal("0.01")
 CONTATO = text(
-    f"SELECT COALESCE(round(sum({CUSTO}), 9), 0) AS gasto, "
-    f"COALESCE(sum({SEM_CUSTO}), 0) AS sem_custo FROM athena.eventos "
+    "SELECT COALESCE(sum(CASE WHEN jsonb_typeof(dados->'chamadasIa') = 'number' "
+    "THEN CAST(dados->>'chamadasIa' AS numeric) END), 0) FROM athena.eventos "
     "WHERE dados->>'contato' = :contato AND em_utc >= :inicio"
 )
 PRAZO_DA_TRAVA = "30s"
@@ -48,8 +46,8 @@ class Conferencias(BaseModel):
 def teto_do_contato_estourou(engine: Engine, settings: Settings, contato_id: int) -> bool:
     parametros = {"contato": str(contato_id), "inicio": inicio_do_dia_utc()}
     with engine.connect() as conexao:
-        gasto, sem_custo = conexao.execute(CONTATO, parametros).one()
-    return gasto + sem_custo * ESTIMADO_SEM_CUSTO_USD >= settings.teto_contato_usd
+        chamadas = conexao.execute(CONTATO, parametros).scalar_one()
+    return chamadas >= settings.teto_chamadas_contato
 
 
 def conferir_fatura(

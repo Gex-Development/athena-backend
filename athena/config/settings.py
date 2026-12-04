@@ -1,6 +1,5 @@
 import base64
 import re
-from decimal import Decimal
 from functools import cache
 from typing import Annotated, Literal
 
@@ -87,12 +86,10 @@ class Settings(BaseSettings):
     alerta_emails: str = ""
     sessao_dias: int = 30
     eventos_retencao_dias: int = Field(default=180, ge=30, le=3650)
-    teto_contato_usd: Decimal = Field(default=Decimal("0.50"), gt=0)
-    rajada_conversas_hora: int = Field(default=5, ge=2)
-    rajada_conversas_dia: int = Field(default=10, ge=2)
-    remetentes_de_sistema: str = (
-        "logicallcs.io,noreply@clickbank.com,support@buygoods.com,support@cartpanda.com"
-    )
+    teto_chamadas_contato: int = Field(default=40, ge=1)
+    rajada_conversas_hora: int = Field(default=3, ge=2)
+    rajada_conversas_dia: int = Field(default=5, ge=2)
+    remetentes_de_sistema: str = "clickbank.com,buygoods.com,logicall.io,logicallcs.io"
     ler_ameaca_disputa: bool = True
     smtp_host: str = "mail.gexcorp.com.br"
     smtp_porta: int = 465

@@ -1,6 +1,6 @@
 from collections.abc import Callable, Mapping, Sequence, Set
 
-from athena.agentes.duplicado import assinar
+from athena.agentes.duplicado import conversa_original
 from athena.agentes.modelos import Entrada, EntradaRecusada
 from athena.agentes.resumo import roteiro_de
 from athena.ferramentas.celula import reconhecer_48h
@@ -105,6 +105,7 @@ def montar_entrada(
     caixas_sms: Set[int] = frozenset(),
     times: Mapping[int, Celula] | None = None,
     outras: Sequence[str] = (),
+    original: int | None = None,
 ) -> Entrada:
     contato = conversa.contato
     if contato is None:
@@ -122,7 +123,6 @@ def montar_entrada(
         if m.tipo == DO_CLIENTE
     }
     do_grupo = {item.mensagem_id, *item.mensagens_agrupadas}
-    primeira = next(iter(do_cliente.values()))
     sem_resposta = lidas.completa and all(m.tipo == DO_CLIENTE for m in todas)
     trocada = item.time_pedido is not None
     return Entrada(
@@ -143,13 +143,23 @@ def montar_entrada(
         tem_time=conversa.time is not None,
         tem_agente=conversa.responsavel is not None,
         celula_gravada=celula_gravada(conversa),
-        assinatura=assinar(conversa.assunto, primeira.texto) if lidas.completa else None,
+        original=original,
         reclassificada=trocada,
         time_do_analista=(times or {}).get(conversa.time or 0) if trocada else None,
         novas=falas_de(novas_de(lidas.itens, item.mensagem_id)) if trocada else [],
         roteiro=roteiro_de(publicas(lidas.itens), contato.nome),
         outras=list(outras),
     )
+
+
+def original_do_contato(leitor: ClienteLeitura, conversa: Conversa, prazo: Prazo) -> int | None:
+    if conversa.contato is None:
+        return None
+    try:
+        do_contato = leitor.conversas_do_contato(conversa.contato.id, prazo).itens
+    except FalhaChatwoot:
+        return None
+    return conversa_original(conversa, do_contato)
 
 
 def carregar_do_chatwoot(
@@ -166,9 +176,13 @@ def carregar_do_chatwoot(
         raise EntradaRecusada
     lidas = leitor.mensagens(conversa, MAX_MENSAGENS, prazo)
     outras: list[str] = []
+    original = None
     if link:
+        if item.time_pedido is None:
+            original = original_do_contato(leitor, conversa, prazo)
         try:
             outras = linhas_das_outras(outras_do_cliente(leitor, conversa, prazo), link)
         except FalhaChatwoot:
             outras = []
-    return montar_entrada(item, conversa, lidas, etiquetas_48h, caixas_sms, times, outras)
+    marcas = etiquetas_48h, caixas_sms, times, outras, original
+    return montar_entrada(item, conversa, lidas, *marcas)

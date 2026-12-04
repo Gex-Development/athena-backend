@@ -9,7 +9,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
 from athena.agentes.carga import carregar_do_chatwoot
-from athena.agentes.duplicado import conversa_original, link_da_conversa
+from athena.agentes.duplicado import link_da_conversa
 from athena.agentes.etapas import Portas
 from athena.agentes.medidor import medido
 from athena.agentes.modelos import Entrada, GravacaoIncerta, GravacaoRecusada, Irritacao
@@ -145,7 +145,7 @@ class Ligador:
         return contato_em_rajada(self.engine, self.settings, *ids)
 
     def original(self, entrada: Entrada) -> tuple[int, str] | None:
-        conversa = conversa_original(self.engine, entrada)
+        conversa = entrada.original
         return (conversa, link_da_conversa(self.settings, conversa)) if conversa else None
 
     def de_sistema(self, email: str | None) -> bool:

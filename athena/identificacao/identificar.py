@@ -39,6 +39,7 @@ class PedidoIdentificado:
     regra: Regra
     fora_da_garantia: bool
     prob_vinculo: float | None
+    do_cliente: bool = False
 
 
 @dataclass(frozen=True)
@@ -172,8 +173,11 @@ def identificar(
         [*citados, *codigos, dono.codigo or ""],
     )
     pedidos = tuple(
-        PedidoIdentificado(*achados[e.compra], e.regra, e.fora_da_garantia, e.prob_vinculo)
+        PedidoIdentificado(
+            grupo, como, e.regra, e.fora_da_garantia, e.prob_vinculo, grupo.id_cliente in clientes
+        )
         for e in escolhidas
+        for grupo, como in [achados[e.compra]]
     )
     status = "encontrado" if pedidos else "sem_grupo_na_janela"
     uso = com_o_vinculo(uso, vinculos)

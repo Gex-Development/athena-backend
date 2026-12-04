@@ -314,9 +314,7 @@ def test_troca_de_time_reabre_a_ultima_mensagem_da_conversa_classificada(cliente
         "VALUES (77, '[2]', now() - interval '1 day')",
     ],
 )
-def test_troca_sem_classificacao_ou_feita_pela_athena_nao_reabre(
-    cliente, engine, preparo
-):
+def test_troca_sem_classificacao_ou_feita_pela_athena_nao_reabre(cliente, engine, preparo):
     classificada(engine)
     with engine.begin() as conexao:
         conexao.execute(text(preparo))
@@ -368,4 +366,4 @@ def test_volta_para_o_time_que_a_athena_gravou_reabre(cliente, engine):
     entregar(cliente, troca_de_time(changed_attributes=volta))
 
     assert na_fila(engine)[0][3] == "pendente"
-    assert [p["time"] for p in pedidos_de_reclassificacao(engine)] == [2, 1]
+    assert [p["time"] for p in pedidos_de_reclassificacao(engine)] == [1, 2]

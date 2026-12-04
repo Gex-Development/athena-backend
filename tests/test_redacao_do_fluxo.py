@@ -36,7 +36,7 @@ from athena.redator.redator import ESPANHOL_PARCIAL
 from tests.fluxo_falso import entrada, fala, mensagem
 from tests.jev_falso import CATALOGO
 from tests.test_modelos_fluxo import FICHA, PEDIDO
-from tests.test_redator import CERTA, ESPANHOL, INGLES, PORTUGUES, RUIM, resposta
+from tests.test_redator import CERTA, ESPANHOL, INGLES, INVENTADO, PORTUGUES, RUIM, resposta
 from tests.test_redator_configuracao import CERTA as CONFIGURACAO
 from tests.test_redator_configuracao import engine_com
 from tests.test_regras_fluxo import avaliacao, classe
@@ -306,11 +306,18 @@ def test_conferencia_do_fluxo_aceita_so_os_valores_que_o_redator_conferiu():
     assert not regras.conferir(inventado, Canal.EMAIL, None, None).aprovada
 
 
-def test_texto_reprovado_duas_vezes_sai_com_os_problemas_e_sem_texto():
+def test_texto_reprovado_duas_vezes_sai_com_os_problemas_e_o_rascunho():
     saida, _, medicao = redigir(RUIM, RUIM)
 
-    assert (saida.texto, saida.sem_texto, medicao.chamadas_ia) == (None, "reprovado", 2)
+    assert (saida.texto, saida.sem_texto, medicao.chamadas_ia) == (INVENTADO, None, 2)
     assert "47" in saida.problemas[0]
+
+
+def test_texto_reprovado_duas_vezes_sem_rascunho_sai_sem_texto():
+    saida, _, medicao = redigir(resposta(INVENTADO), resposta(INVENTADO))
+
+    assert (saida.texto, saida.sem_texto, medicao.chamadas_ia) == (None, "reprovado", 2)
+    assert saida.problemas
 
 
 @pytest.mark.parametrize("configuracao", [CONFIGURACAO | {"ligado": False}, {"modelo": 1}])
@@ -331,7 +338,8 @@ def test_cliente_em_espanhol_recebe_o_texto_em_espanhol_com_a_revisao_em_portugu
 def test_texto_reprovado_leva_o_aviso_para_a_nota():
     saida, _, _ = redigir(RUIM, RUIM, entrada=conversa("Quiero cancelar mi pedido, por favor"))
 
-    assert (saida.texto, saida.sem_texto, saida.falta) == (None, "reprovado", ESPANHOL_PARCIAL)
+    assert (saida.texto, saida.sem_texto, saida.falta) == (INVENTADO, None, ESPANHOL_PARCIAL)
+    assert saida.problemas
 
 
 def test_modelo_fora_volta_a_fila_e_na_ultima_tentativa_vira_nota_sem_texto(caplog):

@@ -5,11 +5,14 @@ from types import SimpleNamespace
 import pytest
 from agno.workflow import Workflow
 
-from athena.agentes.etapas import Etapas
+from athena.agentes.encaminhamento import razao_sem_time
+from athena.agentes.etapas import Etapas, ler_caso
 from athena.agentes.modelos import GravacaoRecusada, PedidoDeTexto, Rascunho, SaidaOferta
+from athena.agentes.nota import CORTADA
 from athena.agentes.passo import Execucao
 from athena.eventos.medicao import Medicao, Passo
 from athena.ferramentas import contratos
+from athena.ferramentas.chatwoot import avisos
 from athena.ferramentas.chatwoot.travas import conferir_etiquetas
 from tests.fluxo_falso import TEXTO, entrada, fala, mensagem
 from tests.portas_falsas import PortasFalsas
@@ -21,6 +24,7 @@ TRECHO = contratos.TrechoConhecimento(titulo="Frete", texto="Prazo.", fonte="pad
 GRAVADA = contratos.SaidaGravacao(gravados=["nota_privada"])
 SEM_NOTA = contratos.SaidaGravacao(gravados=["ia_motivo"])
 CALADA = contratos.SaidaGravacao(gravados=["ia_motivo", "etiqueta:athena-ai", "etiqueta:email"])
+RESPOSTA = f"{avisos.RESPOSTA}\n```\nDear customer, we can help.\n```"
 
 
 def classificada(lida, **campos):
@@ -164,10 +168,10 @@ def test_decisao_grava_uma_nota_privada_com_os_atributos_lidos():
     assert (decisao.acao, decisao.motivo) == ("sugerida", "ok")
     [gravacao] = falsas.pedidos["gravar"]
     assert (gravacao.conversa_id, gravacao.mensagem_id) == (77, 900)
-    assert gravacao.nota_privada.endswith("Dear customer, we can help.")
+    assert gravacao.nota_privada.endswith(RESPOSTA)
     lida = {"ia_motivo": "arrependimento", "ia_submotivo": None, "ia_confianca": "alta"}
     risco = {"ia_celula": "retencao", "ia_prioridade": "P3", "ia_risco": 0.28, "ia_irritacao": 2}
-    assert gravacao.atributos == lida | risco
+    assert gravacao.atributos == lida | risco | {"ia_pedidos": "AB12CD34"}
     assert (gravacao.etiquetas, gravacao.celula) == (["athena-ai", "email"], "retencao")
     assert "fraude" not in gravacao.nota_privada
 
@@ -178,10 +182,12 @@ def test_compra_nao_reconhecida_vai_para_a_fila_de_fraude_pela_etiqueta_e_pela_n
 
     rodar("decisao", falsas, contexto)
 
-    for gravacao in falsas.pedidos["gravar"]:
+    inteira, cortada = falsas.pedidos["gravar"]
+    for gravacao in (inteira, cortada):
         assert conferir_etiquetas(gravacao.etiquetas) is None
         assert gravacao.etiquetas == ["athena-ai", "ia-fraude", "email"]
-        assert "\n- este caso é sempre de uma pessoa" in gravacao.nota_privada
+    assert inteira.nota_privada.endswith(RESPOSTA)
+    assert cortada.nota_privada.endswith(f"{avisos.RESPOSTA}\n{CORTADA}")
 
 
 def test_motivo_e_irritacao_que_nao_sairam_vao_vazios():
@@ -196,12 +202,16 @@ def test_motivo_e_irritacao_que_nao_sairam_vao_vazios():
     assert vazios == {"ia_motivo", "ia_submotivo", "ia_irritacao"}
 
 
+CONFIRMADO = "Motivo:** Arrependimento (motivo pessoal) (confirmado)"
+PROVAVEL = "Motivo provável:** Arrependimento (motivo pessoal)"
+
+
 @pytest.mark.parametrize(
     ("confianca", "motivo", "do_jev", "celula", "linha"),
     [
-        ("alta", "arrependimento", "sac", "sac", "Motivo:** arrependimento (confirmado)"),
-        ("alta", "arrependimento", None, "retencao", "Motivo:** arrependimento (confirmado)"),
-        ("a_confirmar", None, "bko", "bko", "Motivo provável:** arrependimento"),
+        ("alta", "arrependimento", "sac", "sac", CONFIRMADO),
+        ("alta", "arrependimento", None, "retencao", CONFIRMADO),
+        ("a_confirmar", None, "bko", "bko", PROVAVEL),
         ("indefinido", None, None, "sac", "Motivo:** o agente não classificou esta conversa"),
     ],
 )
@@ -218,23 +228,23 @@ def test_celula_lida_vence_o_motivo_e_sem_leitura_a_conversa_fica_sem_time(
     [gravacao] = falsas.pedidos["gravar"]
     lidos = {"ia_motivo": motivo, "ia_confianca": confianca, "ia_celula": celula}
     assert gravacao.atributos.items() >= lidos.items()
-    prioridade = "- **Prioridade:** P3 (sem ler: ameaça de disputa)"
-    lidas = [f"- **{linha}", f"- **Célula:** {celula}", prioridade]
-    assert gravacao.nota_privada.splitlines()[3:6] == lidas
+    prioridade = "- **Prioridade:** 3 — baixa, sem urgência (sem ler: ameaça de disputa)"
+    lidas = [avisos.CLASSIFICACAO, f"- **{linha}", prioridade]
+    assert gravacao.nota_privada.splitlines()[9:12] == lidas
     assert gravacao.celula == do_jev
-    duvida = "- **Time:** não atribuído pela Athena; a célula precisa ser confirmada"
-    assert (duvida in gravacao.nota_privada.splitlines()) is (do_jev is None)
+    duvida = razao_sem_time(contexto.entrada, ler_caso(contexto)) == "duvida"
+    assert duvida is (do_jev is None)
 
 
 @pytest.mark.parametrize(
-    ("campos", "motivo", "etiqueta", "aviso"),
+    ("campos", "motivo", "etiqueta", "razao"),
     [
-        ({"canal": "sms"}, "entrega_pedido", "sms", "fora da Retenção segue na fila do SMS"),
-        ({"tem_time": True}, "arrependimento", "email", "a conversa já tinha time quando foi lida"),
-        ({"tem_agente": True}, "arrependimento", "email", "já tem um agente responsável"),
+        ({"canal": "sms"}, "entrega_pedido", "sms", "sms"),
+        ({"tem_time": True}, "arrependimento", "email", "ja_tem"),
+        ({"tem_agente": True}, "arrependimento", "email", "com_agente"),
     ],
 )
-def test_conversa_de_sms_ou_que_ja_tem_time_nao_recebe_time(campos, motivo, etiqueta, aviso):
+def test_conversa_de_sms_ou_que_ja_tem_time_nao_recebe_time(campos, motivo, etiqueta, razao):
     falsas, contexto = PortasFalsas(), ContextoFalso(entrada(**campos))
     contexto.saidas[Passo.RISCO] = avaliacao(motivo)
 
@@ -242,8 +252,7 @@ def test_conversa_de_sms_ou_que_ja_tem_time_nao_recebe_time(campos, motivo, etiq
 
     [gravacao] = falsas.pedidos["gravar"]
     assert (gravacao.etiquetas, gravacao.celula) == (["athena-ai", etiqueta], None)
-    linha = gravacao.nota_privada.splitlines()[6]
-    assert linha.startswith("- **Time:** ") and linha.endswith(aviso)
+    assert razao_sem_time(contexto.entrada, ler_caso(contexto)) == razao
 
 
 def test_conversa_de_sms_da_retencao_recebe_o_time_da_retencao():
@@ -257,7 +266,7 @@ def test_conversa_de_sms_da_retencao_recebe_o_time_da_retencao():
 
 @pytest.mark.parametrize(
     ("anterior", "mudou"),
-    [("saude", "- motivo de saude para ruido"), ("ruido", None)],
+    [("saude", True), ("ruido", False)],
 )
 def test_motivo_provavel_que_muda_gera_nota_e_o_mesmo_nao(anterior, mudou):
     lida = classe("ruido", contratos.Confianca.A_CONFIRMAR)
@@ -266,10 +275,11 @@ def test_motivo_provavel_que_muda_gera_nota_e_o_mesmo_nao(anterior, mudou):
     decisao = rodar("decisao", falsas, ContextoFalso(classificacao=lida))
 
     [gravacao] = falsas.pedidos["gravar"]
-    assert (decisao.acao == "sem_mudanca") == (mudou is None)
+    assert (decisao.acao == "sem_mudanca") is not mudou
     assert (gravacao.atributos["ia_motivo"], gravacao.leitura["ia_motivo"]) == (None, "ruido")
     nota = gravacao.nota_privada
-    assert f"\n\n**🔄 O que mudou**\n{mudou}\n\n" in nota if mudou else nota is None
+    provavel = f"{avisos.CLASSIFICACAO}\n- **Motivo provável:** Ruído / Não é cliente\n"
+    assert (nota.startswith(avisos.TITULO) and provavel in nota) if mudou else nota is None
 
 
 def test_nota_recusada_sai_de_novo_sem_texto_com_os_atributos_e_vai_para_uma_pessoa():

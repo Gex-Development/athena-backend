@@ -21,6 +21,7 @@ TABELAS = {
         "dt_transacao_utc": "2026-11-01 12:00:00", "cd_tipo_item": "front", "fl_teste": 0,
         "id_produto_casa": "p1", "nm_produto": "Produto X - 6 potes", "vl_preco_usd": 100,
         "vl_coletado_usd": 110, "vl_iva_usd": 7, "vl_frete_cobrado_usd": 13,
+        "qt_unidades": None,
     },
     "fct_eventos_pos_venda": {
         "cd_gateway": "buygoods", "dt_dia": dia(5), "id_evento": "e1", "id_transacao": "t1",

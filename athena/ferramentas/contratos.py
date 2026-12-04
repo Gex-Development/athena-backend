@@ -181,6 +181,7 @@ class PedidoEncontrado(Modelo):
     comprado_em: datetime | None = None
     fora_da_garantia: bool = False
     como_achou: Literal["contato", "codigo", "outra_conversa", "ia", "corrigido"]
+    do_cliente: bool = False
 
     @computed_field(repr=False)
     @property

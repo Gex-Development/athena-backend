@@ -33,15 +33,18 @@ ULTIMA_DO_CLIENTE = text("""
     FOR UPDATE OF f
 """)
 MESMO_TIME = text("""
-    SELECT COALESCE(
-        (SELECT CAST(e.dados->>'time' AS bigint) = :time FROM athena.eventos e
-         WHERE e.conversa_id = :conversa AND e.tipo = 'passo'
-           AND e.dados->>'acao' = 'reclassificar'
-         ORDER BY e.id DESC
-         LIMIT 1),
-        EXISTS (SELECT 1 FROM athena.chatwoot_gravacoes g
-                WHERE g.conversa_id = :conversa
-                  AND g.times @> to_jsonb(CAST(:time AS bigint))))
+    WITH ultimo AS (
+        SELECT CAST(e.dados->>'time' AS bigint) AS pedido FROM athena.eventos e
+        WHERE e.conversa_id = :conversa AND e.tipo = 'passo'
+          AND e.dados->>'acao' = 'reclassificar'
+        ORDER BY e.id DESC
+        LIMIT 1
+    )
+    SELECT EXISTS (SELECT 1 FROM ultimo WHERE pedido = :time)
+        OR (EXISTS (SELECT 1 FROM athena.chatwoot_gravacoes g
+                    WHERE g.conversa_id = :conversa
+                      AND g.times @> to_jsonb(CAST(:time AS bigint)))
+            AND NOT EXISTS (SELECT 1 FROM ultimo WHERE pedido = :anterior))
 """)
 TRAVAR_ITEM = text("SELECT id FROM athena.fila WHERE id = :id AND posse = :posse FOR UPDATE")
 PEDIDA_DURANTE = text("""
@@ -50,6 +53,15 @@ PEDIDA_DURANTE = text("""
         WHERE f.id = :id AND f.posse = :posse AND e.tipo = 'passo'
           AND e.dados->>'acao' = 'reclassificar' AND e.dados->>'fila' = CAST(:id AS text)
           AND e.em_utc >= f.posse_ate - make_interval(secs => :segundos))
+""")
+PEDIDAS_VENCIDAS = text("""
+    SELECT f.id FROM athena.fila f
+    WHERE f.estado = 'executando' AND f.posse_ate < now()
+      AND EXISTS (
+          SELECT 1 FROM athena.eventos e
+          WHERE e.conversa_id = f.conversa_id AND e.tipo = 'passo'
+            AND e.dados->>'acao' = 'reclassificar' AND e.dados->>'fila' = CAST(f.id AS text)
+            AND e.em_utc >= f.posse_ate - make_interval(secs => :segundos))
 """)
 REABRIR = text("""
     WITH reaberta AS (
@@ -73,7 +85,10 @@ JA_CLASSIFICADA = text("""
               WHERE r.conversa_id = :conversa AND r.tipo = 'passo'
                 AND (r.dados->>'acao' = 'reclassificar' AND r.id > c.id
                      OR r.dados->>'acao' = 'agrupada' AND r.dados->'fila' = c.dados->'fila'
-                        AND r.dados->>'atendidaPela' = CAST(:id AS text))))
+                        AND r.dados->>'atendidaPela' = CAST(:id AS text)))
+          AND EXISTS (
+              SELECT 1 FROM athena.fila f
+              WHERE f.id = CAST(c.dados->>'fila' AS bigint) AND f.nota_em IS NOT NULL))
 """)
 MENSAGENS_AGRUPADAS = text("""
     SELECT f.mensagem_id FROM athena.eventos e
@@ -85,7 +100,12 @@ MENSAGENS_AGRUPADAS = text("""
 TIME_PEDIDO = text("""
     SELECT CAST(e.dados->>'time' AS bigint) FROM athena.eventos e
     WHERE e.conversa_id = :conversa AND e.tipo = 'passo'
-      AND e.dados->>'acao' = 'reclassificar' AND e.dados->>'fila' = CAST(:id AS text)
+      AND e.dados->>'acao' = 'reclassificar'
+      AND (e.dados->>'fila' = CAST(:id AS text)
+           OR e.dados->'fila' IN (SELECT a.dados->'fila' FROM athena.eventos a
+                                  WHERE a.conversa_id = :conversa AND a.tipo = 'passo'
+                                    AND a.dados->>'acao' = 'agrupada'
+                                    AND a.dados->>'atendidaPela' = CAST(:id AS text)))
     ORDER BY e.id DESC
     LIMIT 1
 """)
@@ -194,8 +214,10 @@ def enfileirar(
     return conexao.execute(ENFILEIRAR, parametros).scalar_one_or_none()
 
 
-def reclassificar(conexao: Connection, *, conversa_id: int, caixa_id: int, time: int) -> int | None:
-    parametros = {"conversa": conversa_id, "caixa": caixa_id, "time": time}
+def reclassificar(
+    conexao: Connection, *, conversa_id: int, caixa_id: int, time: int, anterior: int | None = None
+) -> int | None:
+    parametros = {"conversa": conversa_id, "caixa": caixa_id, "time": time, "anterior": anterior}
     ultima = conexao.execute(ULTIMA_DO_CLIENTE, parametros).one_or_none()
     if ultima is None or conexao.execute(MESMO_TIME, parametros).scalar_one():
         return None
@@ -281,14 +303,23 @@ def devolver(
     engine: Engine, item: Item, passo: str, erro: str, *, definitiva: bool = False
 ) -> Literal["pendente", "morta", "concluida"] | None:
     parametros = parametros_da_falha(passo, erro, 0 if definitiva else MAX_TENTATIVAS)
-    parametros |= {"id": item.id, "posse": item.posse}
+    parametros |= {"id": item.id, "posse": item.posse, "segundos": POSSE_SEGUNDOS}
     with engine.begin() as conexao:
+        conexao.execute(TRAVAR_ITEM, parametros)
+        pedida = conexao.execute(PEDIDA_DURANTE, parametros).scalar_one()
         linha = conexao.execute(DEVOLVER, parametros).one_or_none()
+        if linha and pedida and linha.estado != "pendente":
+            conexao.execute(REABRIR, {"id": item.id})
+            return "pendente"
     return linha.estado if linha else None
 
 
 def recuperar_vencidas(engine: Engine, passo: str, erro: str) -> list[Item]:
     parametros = parametros_da_falha(passo, erro, MAX_TENTATIVAS)
     with engine.begin() as conexao:
+        pedidas = set(conexao.execute(PEDIDAS_VENCIDAS, {"segundos": POSSE_SEGUNDOS}).scalars())
         linhas = [dict(linha) for linha in conexao.execute(RECUPERAR, parametros).mappings()]
-    return [Item(**linha) for linha in linhas if linha.pop("estado") == "morta"]
+        for pedida in pedidas:
+            conexao.execute(REABRIR, {"id": pedida})
+    mortas = [linha for linha in linhas if linha.pop("estado") == "morta"]
+    return [Item(**linha) for linha in mortas if linha["id"] not in pedidas]

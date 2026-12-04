@@ -46,6 +46,7 @@ def saida_da_busca(
             comprado_em=pedido.grupo.comprado_em,
             fora_da_garantia=pedido.fora_da_garantia,
             como_achou=pedido.como_achou,
+            do_cliente=pedido.do_cliente,
         )
         for pedido in identificacao.pedidos
         for codigo, incerto in [escolher_codigo(pedido.grupo, campo, mensagens)]

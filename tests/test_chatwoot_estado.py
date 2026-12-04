@@ -286,7 +286,7 @@ def test_gravacao_inteira_no_banco_com_uma_nota_por_mensagem(motor):
     falso.conversas[702]["custom_attributes"] = {}
     assert gravar(8, "A").preservados_do_humano == ["ia_motivo"]
 
-    nota = "A\n\n**📋 Classificação**\n- **Time:** atribuído pela Athena"
+    nota = "A"
     assert [m["content"] for m in falso.mensagens[702]] == [nota, nota]
     with motor.connect() as conexao:
         guardadas = ler_notas(conexao, 702)

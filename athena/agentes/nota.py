@@ -7,6 +7,7 @@ from athena.agentes.modelos import Decisao
 from athena.agentes.regras import Caso, motivo_confirmado, oferta_de_uma_pessoa, pedido_incerto
 from athena.ferramentas.chatwoot import avisos
 from athena.ferramentas.chatwoot.avisos import anotar
+from athena.ferramentas.chatwoot.travas import TravaChatwoot, conferir_nota
 from athena.ferramentas.contratos import (
     Classificacao,
     FichaPedido,
@@ -41,10 +42,14 @@ PRIORIDADE = {
     "P3": "baixa, sem urgência",
 }
 SEM_RASTREIO = "Rastreio não encontrado"
+RASTREIO_NAO_CONSULTADO = "Rastreio não consultado"
+A_CONFIRMAR = "- ⚠️ **Pedido a confirmar**"
 LINHA_EM_BRANCO = "\u00a0"
 LARGURA_DA_RESPOSTA = 60
 BLOCO = "```"
-CONFIRA = "⚠️ **Confira antes de enviar:** a conferência automática apontou"
+AVISO = "⚠️ **Confira antes de enviar:**"
+CONFIRA = f"{AVISO} a conferência automática apontou"
+CORTADA = "- a nota completa foi recusada na conferência e parte dela ficou de fora"
 PROBLEMAS_NA_NOTA = 3
 SEM_TEXTO = {
     "so_humano": "este caso é sempre de uma pessoa",
@@ -87,7 +92,9 @@ def no_dia(momento: datetime | None) -> str | None:
 
 
 def descrever_envio(rastreios: Sequence[Rastreio] | None) -> str:
-    com_codigo = [r for r in rastreios or () if r.codigo_rastreio]
+    if rastreios is None:
+        return RASTREIO_NAO_CONSULTADO
+    com_codigo = [r for r in rastreios if r.codigo_rastreio]
     if not com_codigo:
         return SEM_RASTREIO
     return f"`{com_codigo[0].codigo_rastreio}`"
@@ -129,10 +136,12 @@ def envios_do(caso: Caso, achado: PedidoEncontrado) -> list[Rastreio] | None:
     pedido = caso.pedido
     if achado.codigo in pedido.envios:
         return pedido.envios[achado.codigo]
-    return pedido.rastreios if len(pedido.pedidos) == 1 else None
+    if len(pedido.pedidos) == 1 and "rastreio" not in pedido.nao_consultados:
+        return pedido.rastreios
+    return None
 
 
-def listar_pedidos(caso: Caso) -> str:
+def listar_pedidos(caso: Caso, incerto: bool) -> str:
     achados = caso.pedido.pedidos
     if not achados:
         return f"- **Pedido:** {PEDIDO[caso.pedido.situacao]}"
@@ -148,11 +157,17 @@ def listar_pedidos(caso: Caso) -> str:
     ]
     if len(achados) > MAX_PEDIDOS:
         blocos[-1].append(f"- e mais {len(achados) - MAX_PEDIDOS} pedido(s) do mesmo cliente")
-    return f"\n\n{avisos.PEDIDO}\n".join("\n".join(bloco) for bloco in blocos)
+    texto = f"\n\n{avisos.PEDIDO}\n".join("\n".join(bloco) for bloco in blocos)
+    if not incerto:
+        return texto
+    faltas = ", ".join(caso.pedido.nao_consultados)
+    alerta = A_CONFIRMAR + (f"; não consultado: {faltas}" if faltas else "")
+    return f"{alerta}\n{texto}"
 
 
 def codigos_do_caso(caso: Caso) -> list[str]:
-    envios = [*caso.pedido.rastreios, *(r for lista in caso.pedido.envios.values() for r in lista)]
+    lidos = [lista for lista in caso.pedido.envios.values() if lista]
+    envios = [*caso.pedido.rastreios, *(r for lista in lidos for r in lista)]
     rastreios = [r.codigo_rastreio for r in envios if r.codigo_rastreio]
     return [*rastreios, *(achado.codigo for achado in caso.pedido.pedidos)]
 
@@ -191,6 +206,14 @@ def em_destaque(texto: str) -> list[str]:
     return [BLOCO, *linhas, BLOCO]
 
 
+def sem_dado_pessoal(texto: str) -> str:
+    try:
+        conferir_nota(texto)
+    except TravaChatwoot:
+        return ""
+    return texto
+
+
 def montar_nota(
     caso: Caso,
     decisao: Decisao,
@@ -200,25 +223,31 @@ def montar_nota(
     outras: Sequence[str] = (),
 ) -> str:
     risco, oferta, rascunho = caso.avaliacao.risco, caso.oferta, caso.rascunho
-    incerto = caso.pedido.pedidos and pedido_incerto(caso.pedido, caso.citados)
+    incerto = bool(caso.pedido.pedidos) and pedido_incerto(caso.pedido, caso.citados)
     razao = decisao.motivo
     classificacao = [
         descrever_motivo(caso.classificacao, razao),
         f"- **Prioridade:** {descrever_prioridade(risco)}",
     ]
     if oferta:
-        humana = razao != "oferta" and (incerto or oferta_de_uma_pessoa(oferta))
+        humana = incerto or oferta_de_uma_pessoa(oferta)
         pessoa = ", precisa de uma pessoa" if humana else ""
         valor = f"{oferta.percentual:.0%}, US$ {oferta.valor_usd:.2f}{pessoa}"
         classificacao.append(f"- **Oferta:** {valor}")
     texto = rascunho.texto if completa else None
+    aviso = sem_dado_pessoal(" ".join((rascunho.falta or "").split())) if completa else ""
     citado = em_destaque(texto or "")
     if citado and not caso.checagem.aprovada:
         citado = [conferir_antes(caso.checagem.problemas), *citado]
-    if not citado:
-        porque = SEM_TEXTO.get(razao)
+    if citado and aviso:
+        citado = [f"{AVISO} {aviso}", *citado]
+    if not completa and rascunho.texto:
+        citado = [CORTADA]
+    elif not citado:
+        porque = ": ".join(filter(None, (SEM_TEXTO.get(razao), aviso)))
         citado = ["- a Athena não sugeriu resposta desta vez" + (f" ({porque})" if porque else "")]
-    nota = anotar(anotar(titulo, *classificacao), listar_pedidos(caso), secao=avisos.PEDIDO)
+    pedidos = listar_pedidos(caso, incerto)
+    nota = anotar(anotar(titulo, *classificacao), pedidos, secao=avisos.PEDIDO)
     if resumo and completa:
         nota = anotar(nota, resumo, secao=avisos.RESUMO)
     nota = anotar(nota, *citado, secao=avisos.RESPOSTA)

@@ -6,7 +6,7 @@ from agno.workflow import Parallel
 from pydantic import JsonValue
 
 from athena.agentes import regras
-from athena.agentes.duplicado import aviso_da_barrada
+from athena.agentes.duplicado import aviso_da_barrada, prioridade_da_original
 from athena.agentes.encaminhamento import encaminhar
 from athena.agentes.modelos import (
     Avaliacao,
@@ -123,24 +123,25 @@ class Etapas:
             return SaidaGuarda(barrada=False)
         em_rajada = await self.portas.em_rajada(entrada.mensagem)
         estourou = not em_rajada and await self.portas.teto_estourou(entrada.mensagem.contato_id)
-        if repetida := await self.repetida(entrada, em_rajada, livre=not estourou):
+        if repetida := await self.repetida(entrada, em_rajada):
             return repetida
         motivo = "teto_custo" if estourou else None
-        return SaidaGuarda(barrada=estourou, motivo=motivo, assinatura=entrada.assinatura)
+        return SaidaGuarda(barrada=estourou, motivo=motivo)
 
-    async def repetida(self, entrada: Entrada, em_rajada: bool, livre: bool) -> SaidaGuarda | None:
-        consulta = entrada.assinatura and livre and not em_rajada
-        original = await self.portas.original(entrada) if consulta else None
+    async def repetida(self, entrada: Entrada, em_rajada: bool) -> SaidaGuarda | None:
+        original = await self.portas.original(entrada)
         if not original and not em_rajada:
             return None
         conversa, link = original or (None, None)
         if not entrada.recentes:
             with suppress(GravacaoRecusada):
                 await self.portas.gravar(aviso_da_barrada(entrada, link, em_rajada))
+            if em_rajada and conversa:
+                with suppress(GravacaoRecusada):
+                    await self.portas.gravar(prioridade_da_original(conversa))
         return SaidaGuarda(
             barrada=True,
             motivo="conversa_duplicada" if original else "rajada_contato",
-            assinatura=entrada.assinatura,
             original=conversa,
         )
 

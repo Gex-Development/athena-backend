@@ -10,7 +10,9 @@ from sqlalchemy import text
 
 from athena.agentes import ligacoes
 from athena.agentes.ligacoes import ligar
+from athena.agentes.nota import CORTADA, RASTREIO_NAO_CONSULTADO
 from athena.agentes.pedido import Fontes
+from athena.agentes.redacao import SEM_RESPOSTA
 from athena.config.painel import gravar_configuracao
 from athena.config.settings import Settings, get_settings
 from athena.eventos.alertas import achar_paradas
@@ -24,7 +26,7 @@ from tests.jev_falso import CATALOGO
 from tests.lake_falso import LakeFalso, grupo
 from tests.openrouter_falso import OpenRouterFalso
 from tests.test_entrada_chatwoot import SEGREDO, carga
-from tests.test_redator import INGLES
+from tests.test_redator import INVENTADO, PORTUGUES, resposta
 from tests.test_redator_configuracao import CERTA as CONFIGURACAO
 from tests.test_rota_eventos import entrar
 from tests.test_webhook import cliente, engine, entregar
@@ -34,7 +36,18 @@ from tests.test_worker_laco import trabalhar_ate
 __all__ = ["cliente", "engine"]
 pytestmark = precisa_banco
 FALA = "Where is my order? I want to know when it arrives."
-CITADO = "> " + INGLES.replace("\n\n", "\n>\n> ")
+TITULO = "🧠 **Classificação inicial · Athena**\n\n**📝 Resumo do caso**\n"
+RESPOSTA = "\n\n**💬 Resposta sugerida**\n"
+SEM_SUGESTAO = RESPOSTA + "- a Athena não sugeriu resposta desta vez"
+CITADO = (
+    "```\nHello, Mr. Sample! I found your order and I will take care\nof it for you.\n"
+    "\u00a0\nHelena Prado\n```"
+)
+ACHADO = "\n\n**📦 Pedido**\n- **Pedido:** produto-x\n- **Número do pedido:** AAAA1111\n"
+SEM_BASE = "\n\n**📦 Pedido**\n- **Pedido:** não consultado, a base de pedidos está fora"
+CLASSIFICACAO = "\n\n**📋 Classificação**\n"
+ENTREGA = "Entrega & Pedido recebido › Não chegou / atraso / rastreio"
+BAIXA = "\n- **Prioridade:** 3 — baixa, sem urgência"
 QUANDO = datetime.fromtimestamp(1_790_000_000, UTC)
 PEDIDO = grupo("AAAA1111", CLIENTE).model_copy(
     update={
@@ -149,28 +162,29 @@ def test_da_entrega_assinada_a_uma_nota_privada_com_a_trilha_na_rota(
     cenario.atender()
 
     [nota] = cenario.notas
-    assert nota.startswith("🧠 **Classificação Athena**\n\n**📋 Classificação**\n")
-    assert "\n- **Motivo:** entrega_pedido (confirmado)\n" in nota
-    assert "\n- **Situação:** encontrado\n" in nota and nota.endswith(CITADO)
+    assert nota.startswith(TITULO)
+    assert f"{ACHADO}- **Valor:** US$ 100.00\n" in nota
+    assert f"\n- **Rastreio:** {RASTREIO_NAO_CONSULTADO}{CLASSIFICACAO}" in nota
+    motivo = f"{CLASSIFICACAO}- **Motivo:** {ENTREGA} (confirmado)"
+    assert nota.endswith(f"{motivo}{BAIXA}{RESPOSTA}{CITADO}")
     publicas = [m for m in cenario.chatwoot.mensagens[77] if m["message_type"] == 1]
     assert [m["private"] for m in publicas] == [True]
     assert cenario.escritas == ["custom_attributes", "labels", "assignments", "messages"]
     gravada = cenario.chatwoot.conversas[77]
     assert gravada["custom_attributes"]["ia_motivo"] == "entrega_pedido"
     assert (gravada["labels"], gravada["meta"]["team"]) == (["athena-ai", "email"], {"id": 3})
-    assert "\n- **Time:** atribuído pela Athena\n" in nota
     assert cenario.ia.perguntas == ["A4", "A5", "C1", "C2_entrega_pedido_recebido", "CEL"]
 
     resposta = pela_rota(cliente, monkeypatch)
     assert resposta.status_code == 200
     itens = resposta.json()["itens"]
     tipos = [item["tipo"] for item in reversed(itens)]
-    assert (tipos[0], tipos[-1], len(tipos)) == ("recebida", "sugerida", 11)
-    assert {tipo: tipos.count(tipo) for tipo in TRILHA} == TRILHA | {"passo": 7}
+    assert (tipos[0], tipos[-1], len(tipos)) == ("recebida", "sugerida", 10)
+    assert {tipo: tipos.count(tipo) for tipo in TRILHA} == TRILHA
     passos = {i["dados"].get("passo") for i in itens}
     esperados = "guarda classificacao pedido risco conhecimento oferta redacao checagem decisao"
-    assert passos - {None} == {"entrada", *esperados.split()}
-    assert sum(i["dados"].get("custoUsd", 0) for i in itens) == pytest.approx(0.07)
+    assert passos - {None} == set(esperados.split())
+    assert sum(i["dados"].get("custoUsd", 0) for i in itens) == pytest.approx(0.09)
     medidos = [i for i in itens[:-1] if i["dados"].get("passo") != "entrada"]
     assert all(i["duracaoMs"] is not None and i["versaoCatalogo"] == "v3.4" for i in medidos)
     assert FALA not in resposta.text and CLIENTE not in resposta.text
@@ -235,9 +249,8 @@ def test_sem_lake_o_fluxo_segue_e_a_nota_diz_que_o_pedido_nao_foi_consultado(
     cenario.atender()
 
     [nota] = cenario.notas
-    assert "\n\n**📌 Atenção**\n- o pedido precisa ser confirmado\n" in nota
-    assert "\n- **Situação:** não consultado, a base de pedidos está fora\n" in nota
-    assert nota.endswith(CITADO)
+    assert nota.startswith(TITULO) and f"{SEM_BASE}{CLASSIFICACAO}" in nota
+    assert nota.endswith(RESPOSTA + CITADO)
     assert motivos(banco) == ["pedido"]
     assert "não encontrado" in cenario.ia.redacoes[0]["messages"][1]["content"]
 
@@ -249,8 +262,7 @@ def test_redator_fora_volta_a_fila_e_termina_em_uma_nota_sem_texto(cliente, banc
     cenario.atender()
 
     [nota] = cenario.notas
-    assert "falta dado para escrever" in nota and "não respondeu" in nota
-    assert "Resposta sugerida" not in nota
+    assert nota.endswith(SEM_SUGESTAO + f" (faltou dado para escrever: {SEM_RESPOSTA})")
     assert ler(banco, "tentativas, falha_passo, falha_erro") == [(4, "redacao", "ErroModelo")]
     assert motivos(banco) == ["falta_dado"]
 
@@ -274,7 +286,7 @@ def test_redator_que_trava_na_ultima_tentativa_vira_nota_e_a_chamada_em_curso_en
     cenario.atender()
 
     [nota] = cenario.notas
-    assert "não respondeu" in nota and "Resposta sugerida" not in nota
+    assert nota.endswith(SEM_SUGESTAO + f" (faltou dado para escrever: {SEM_RESPOSTA})")
     [redacao] = [e for e in listar(banco) if e.dados.get("passo") == "redacao"]
     assert (redacao.dados["chamadasIa"], redacao.dados["semCusto"]) == (1, 1)
     assert redacao.dados["modelo"] == CONFIGURACAO["modelo"]
@@ -288,7 +300,8 @@ def test_texto_reprovado_duas_vezes_termina_em_nota_com_o_problema(cliente, banc
     cenario.atender()
 
     [nota] = cenario.notas
-    assert nota.endswith("não aprovado na conferência") and "Only one block" not in nota
+    assert nota.endswith(SEM_SUGESTAO + " (o texto não passou na conferência)")
+    assert "Only one block" not in nota
     assert motivos(banco) == ["checagem"]
 
 
@@ -300,8 +313,12 @@ def test_oferta_sai_da_tabela_com_a_base_da_ficha(cliente, banco, sem_vazamento)
     cenario.atender()
 
     [nota] = cenario.notas
-    assert "\n\n**💬 Resposta sugerida**\n> " in nota
-    assert f"\n- **Oferta:** 5%, US$ {em_centavos(Decimal('4.50'))}" in nota
+    oferta = f"\n- **Oferta:** 5%, US$ {em_centavos(Decimal('4.50'))}"
+    citado = (
+        "```\nHello, Mr. Sample! I can offer you a refund of 5% of the\n"
+        "product value of US$ 90.00, which is US$ 4.50.\n\u00a0\nHelena Prado\n```"
+    )
+    assert nota.endswith(oferta + RESPOSTA + citado)
     assert "which is US$ 4.50" in nota
 
 
@@ -323,8 +340,8 @@ def test_oferta_fora_da_garantia_ou_de_outro_pedido_vai_a_uma_pessoa(
     cenario.atender()
 
     [nota] = cenario.notas
-    assert ("US$ 4.50, precisa de uma pessoa" in nota) is (motivo == "pedido")
-    assert ("\n- a oferta precisa de uma pessoa" in nota) is (motivo == "oferta")
+    pessoa = ", precisa de uma pessoa" if motivo else ""
+    assert f"\n- **Oferta:** 5%, US$ 4.50{pessoa}\n" in nota
     assert motivos(banco) == ([motivo] if motivo else [])
 
 
@@ -338,8 +355,9 @@ def test_motivo_de_saude_vai_sempre_a_uma_pessoa_com_o_texto_sugerido(
     cenario.atender()
 
     [nota] = cenario.notas
-    assert "\n- este caso é sempre de uma pessoa\n" in nota and nota.endswith(CITADO)
-    assert (len(cenario.ia.redacoes), motivos(banco)) == (1, ["so_humano"])
+    assert "\n- **Motivo:** Saúde › Remédio que já toma (confirmado)\n" in nota
+    assert nota.endswith(RESPOSTA + CITADO)
+    assert (len(cenario.ia.redacoes), motivos(banco)) == (2, ["so_humano"])
 
 
 def test_escrita_desligada_nunca_escreve_no_chatwoot(cliente, banco, sem_vazamento):
@@ -391,6 +409,19 @@ def test_conversa_da_48h_para_na_guarda_sem_gastar_ia_e_sem_escrita(
 
 
 def test_nota_com_dado_pessoal_sai_reduzida_e_sem_o_texto(cliente, banco):
+    ruim = resposta(f"{INVENTADO} Write to {CLIENTE}.", PORTUGUES).conteudo
+    cenario = Cenario(banco, OpenRouterFalso(textos=[ruim, ruim]))
+    mandar(cliente)
+
+    cenario.atender()
+
+    [nota] = cenario.notas
+    assert CLIENTE not in nota and "47 bottles" not in nota and "Resumo do caso" not in nota
+    assert nota.endswith(RESPOSTA + CORTADA)
+    assert motivos(banco) == ["nota_recusada"]
+
+
+def test_falta_com_dado_pessoal_nao_entra_na_nota(cliente, banco):
     texto = f"FALTA: o pedido de {CLIENTE}"
     cenario = Cenario(banco, OpenRouterFalso(textos=[texto]))
     mandar(cliente)
@@ -398,8 +429,9 @@ def test_nota_com_dado_pessoal_sai_reduzida_e_sem_o_texto(cliente, banco):
     cenario.atender()
 
     [nota] = cenario.notas
-    assert CLIENTE not in nota and "nota completa foi recusada" in nota
-    assert motivos(banco) == ["nota_recusada"]
+    assert CLIENTE not in nota
+    assert nota.endswith(SEM_SUGESTAO + " (faltou dado para escrever)")
+    assert motivos(banco) == ["falta_dado"]
 
 
 def test_mensagem_repetida_em_dez_minutos_e_barrada_antes_de_gastar(cliente, banco):
@@ -448,7 +480,7 @@ def test_lake_que_trava_nao_derruba_o_fluxo_nem_repete_o_que_ja_foi_pago(
     cenario.atender()
 
     [nota] = cenario.notas
-    assert "\n- **Situação:** não consultado" in nota
+    assert f"{SEM_BASE}{CLASSIFICACAO}" in nota
     assert (motivos(banco), ler(banco, "tentativas")) == (["pedido"], [(1,)])
     assert cenario.ia.perguntas == ["A4", "A5", "C1", "C2_entrega_pedido_recebido", "CEL"]
 
