@@ -12,7 +12,7 @@ from athena.ferramentas.contratos import (
     SaidaSinais,
 )
 from athena.ferramentas.conversa import mensagens_em_ordem
-from athena.ia.openrouter import ErroBloqueante, ErroModelo
+from athena.ia.openrouter import ErroModelo
 from athena.sensor.celula import CODIGO, estado_da_celula, pergunta_da_celula
 from athena.sensor.consulta import Consulta, Sensor
 from athena.sensor.estado import limpar, montar
@@ -76,8 +76,6 @@ def celula_lida(entrada: EntradaClassificacao, sensor: Sensor) -> SaidaCelula:
     aberta = sensor.abrir(entrada.conversa_id, estado)
     try:
         resposta = aberta.perguntar_avulsa(CODIGO, pergunta.para_jev(), pergunta.cortes)
-    except ErroBloqueante:
-        raise
     except ErroModelo as falha:
         logger.warning("Célula não lida (%s)", type(falha).__name__)
         return SaidaCelula()
