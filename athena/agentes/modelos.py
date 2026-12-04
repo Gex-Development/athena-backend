@@ -5,6 +5,7 @@ from pydantic import AfterValidator, Field, JsonValue, model_validator
 
 from athena.ferramentas.contratos import (
     Canal,
+    Celula,
     Classificacao,
     Confianca,
     Fala,
@@ -39,6 +40,7 @@ class Entrada(Modelo):
     recusas_anteriores: int | None = Field(default=0, ge=0)
     celula_48h: bool = False
     tem_time: bool = False
+    celula_gravada: Celula | None = None
     assinatura: str | None = Field(default=None, repr=False)
 
     @model_validator(mode="after")

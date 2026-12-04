@@ -259,6 +259,7 @@ class EntradaRisco(Modelo):
     ameaca_disputa: bool | None = None
     irritacao_subindo: bool | None = None
     celula_lida: Celula | None = None
+    celula_gravada: Celula | None = None
 
 
 class Risco(BaseModel):

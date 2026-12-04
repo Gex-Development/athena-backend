@@ -201,6 +201,9 @@ def test_a_primeira_razao_da_ordem_vence():
     ],
 )
 def test_celula_lida_em_mensagem_seguinte_nao_rebaixa_a_conversa(lido, da_conversa, fica):
+    duvida = classe("acompanhamento_reembolso", Confianca.A_CONFIRMAR)
+    alta = Irritacao(irritacao=2, confianca=Confianca.ALTA)
+    assert regras.avaliar(duvida, FICHA, alta, 1, gravada=Celula.BKO).risco.celula == Celula.BKO
     lida = SaidaCelula(celula=lido, confianca=Confianca.ALTA, seguinte=True)
     medida = Irritacao(irritacao=2, confianca=Confianca.ALTA, celula=lida)
     saida = regras.avaliar(da_conversa, FICHA, medida, 1)

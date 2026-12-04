@@ -32,6 +32,7 @@ LIMITE_RAJADA = 5
 JANELA_DE_CONVERSAS = timedelta(hours=1)
 
 MOTIVOS_SO_HUMANO = {"saude", "confianca_fraude", "compra_nao_reconhecida"}
+PESO_DA_CELULA = {Celula.SAC: 0, Celula.RETENCAO: 1, Celula.BKO: 2}
 CELULA_POR_MOTIVO = {
     "cancelamento_sem_motivo": Celula.RETENCAO,
     "arrependimento": Celula.RETENCAO,
@@ -193,6 +194,9 @@ def priorizar_risco(entrada: EntradaRisco, score: float) -> Risco:
     )
     lida = entrada.classificacao
     celula = definir_celula(lida.motivo, lida.submotivo, lida=entrada.celula_lida)
+    gravada = entrada.celula_gravada
+    if PESO_DA_CELULA.get(gravada, 0) > PESO_DA_CELULA.get(celula, len(PESO_DA_CELULA)):
+        celula = gravada
     return Risco(score=score, prioridade=prioridade, celula=celula)
 
 

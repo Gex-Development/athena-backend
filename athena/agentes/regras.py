@@ -22,6 +22,7 @@ from athena.ferramentas.regras import (
     CELULA_POR_MOTIVO,
     ETIQUETA_DE_FRAUDE,
     MOTIVOS_SO_HUMANO,
+    PESO_DA_CELULA,
     calcular_risco,
     caso_de_fraude,
     checar_resposta,
@@ -33,7 +34,6 @@ from athena.identificacao.janela import normalizar_codigo
 from athena.sensor import estado
 
 IRRITACAO_ALTA = 4
-PESO_DA_CELULA = {Celula.SAC: 0, Celula.RETENCAO: 1, Celula.BKO: 2}
 
 
 @dataclass(frozen=True)
@@ -74,6 +74,7 @@ def avaliar(
     medida: Irritacao,
     espera: float,
     anteriores: Sequence[int | None] | None = None,
+    gravada: Celula | None = None,
 ) -> Avaliacao:
     lida = None if medida.confianca == Confianca.INDEFINIDO else medida.irritacao
     celula = medida.celula.celula if medida.celula.confianca == Confianca.ALTA else None
@@ -91,6 +92,7 @@ def avaliar(
             ameaca_disputa=medida.ameaca_disputa,
             irritacao_subindo=irritacao_subindo(lida, anteriores),
             celula_lida=celula,
+            celula_gravada=gravada,
         )
     )
     irritado = medida.confianca == Confianca.ALTA and (lida or 0) >= IRRITACAO_ALTA
