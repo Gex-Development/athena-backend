@@ -12,7 +12,7 @@ from athena.ferramentas.contratos import (
     Rastreio,
     Risco,
 )
-from athena.identificacao.janela import NOVA_YORK
+from athena.identificacao.janela import NOVA_YORK, normalizar_codigo
 from athena.sensor import catalogo
 
 PEDIDO = {
@@ -39,8 +39,17 @@ DESFECHO = {
     "disputa": "em disputa",
 }
 MAX_PEDIDOS = 6
+PLATAFORMAS = {
+    "buygoods": "BuyGoods",
+    "clickbank": "ClickBank",
+    "cartpanda": "Cartpanda",
+    "digistore": "Digistore24",
+    "digistore24": "Digistore24",
+    "perfectpay": "PerfectPay",
+    "pagamerican": "PagAmerican",
+}
 CORTADA = "a nota completa foi recusada, e parte dela ficou de fora"
-ANOTADOS = {"ia_motivo": "motivo", "ia_celula": "célula", "ia_confianca": "confiança"}
+ANOTADOS = {"ia_motivo": "motivo", "ia_confianca": "confiança"}
 PRIORIDADES = ("P3", "P2", "P1", "P0")
 PRIORIDADE = {
     "P0": "prioridade máxima, exige atenção imediata",
@@ -82,8 +91,9 @@ def descrever_motivo(lida: Classificacao, razao: str) -> str:
 def descrever_pedido(achado: PedidoEncontrado, ficha: FichaPedido | None) -> str:
     comprado = achado.comprado_em
     dia = f"{comprado.astimezone(NOVA_YORK):%d/%m/%Y}" if comprado else None
-    partes = [achado.produto, achado.plataforma, dia]
-    if ficha and (ficha.plataforma, ficha.codigo) == (achado.plataforma, achado.codigo):
+    plataforma = PLATAFORMAS.get(achado.plataforma.lower(), achado.plataforma)
+    partes = [achado.produto, plataforma, dia]
+    if ficha:
         estorno = f" de US$ {ficha.estornado_usd:.2f}" if ficha.estornado_usd else ""
         garantia = f"garantia até {ficha.garantia_ate:%d/%m/%Y}" if ficha.garantia_ate else None
         cobrado = f"cobrado US$ {ficha.valor_cobrado_usd:.2f}"
@@ -103,9 +113,18 @@ def descrever_rastreio(rastreio: Rastreio) -> str:
     return f"- **Rastreio:** `{rastreio.codigo_rastreio}` — " + ", ".join(filter(None, partes))
 
 
+def chave_do_pedido(plataforma: str, codigo: str) -> tuple[str, str]:
+    return plataforma, normalizar_codigo(codigo)
+
+
 def listar_pedidos(caso: Caso) -> list[str]:
     achados = caso.pedido.pedidos
-    linhas = [descrever_pedido(achado, caso.pedido.ficha) for achado in achados[:MAX_PEDIDOS]]
+    fichas = [*caso.pedido.fichas, caso.pedido.ficha]
+    por_codigo = {chave_do_pedido(f.plataforma, f.codigo): f for f in fichas if f}
+    linhas = [
+        descrever_pedido(achado, por_codigo.get(chave_do_pedido(achado.plataforma, achado.codigo)))
+        for achado in achados[:MAX_PEDIDOS]
+    ]
     if len(achados) > MAX_PEDIDOS:
         linhas.append(f"- e mais {len(achados) - MAX_PEDIDOS} pedido(s) do mesmo cliente")
     return linhas + [descrever_rastreio(r) for r in caso.pedido.rastreios if r.codigo_rastreio]
@@ -138,7 +157,6 @@ def montar_nota(
     duvida += f"; não consultado: {faltas}" if faltas else ""
     classificacao = [
         descrever_motivo(caso.classificacao, razao),
-        f"- **Célula:** {avisos.nome_da_celula(risco.celula.value)}",
         f"- **Prioridade:** {descrever_prioridade(risco)}",
     ]
     pedido = [f"- **Situação:** {PEDIDO[caso.pedido.situacao]}{duvida}", *listar_pedidos(caso)]
@@ -182,9 +200,7 @@ def prioridade_subiu(antes: str, agora: str) -> bool:
 
 
 def dito(chave: str, valor: str) -> str:
-    if chave == "ia_motivo":
-        return nome_do_motivo(valor)
-    return avisos.nome_da_celula(valor) if chave == "ia_celula" else valor.replace("_", " ")
+    return nome_do_motivo(valor) if chave == "ia_motivo" else valor.replace("_", " ")
 
 
 def listar_mudancas(

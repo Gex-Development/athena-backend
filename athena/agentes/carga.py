@@ -79,7 +79,7 @@ def linhas_das_outras(outras: Sequence[Conversa], link: Callable[[int], str]) ->
     for outra in outras[:MAX_OUTRAS]:
         status = STATUS.get(outra.status or "", outra.status)
         criada = outra.criada_em
-        dia = f"aberta em {criada.astimezone(NOVA_YORK):%d/%m/%Y}" if criada else None
+        dia = f"criada em {criada.astimezone(NOVA_YORK):%d/%m/%Y}" if criada else None
         detalhes = ", ".join(filter(None, (status, dia)))
         linhas.append(f"- [#{outra.numero}]({link(outra.numero)}) — {detalhes}".rstrip(" —"))
     if len(outras) > MAX_OUTRAS:

@@ -12,8 +12,8 @@ type Desfecho = Literal[
     "do_analista",
 ]
 
-TITULO = "🔎 **Classificação inicial · 🧠 Athena**"
-RECLASSIFICACAO = "🔀 **Reclassificação · 🧠 Athena**"
+TITULO = "🧠 **Classificação inicial · Athena**"
+RECLASSIFICACAO = "🧠 **Reclassificação por troca de time · Athena**"
 TITULOS = (TITULO, RECLASSIFICACAO)
 RESUMO = "**📝 Resumo do caso**"
 CLASSIFICACAO = "**📋 Classificação**"
