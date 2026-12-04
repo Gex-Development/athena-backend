@@ -147,6 +147,7 @@ class SaidaIrritacao(Modelo):
 class SaidaCelula(Modelo):
     celula: Celula | None = None
     confianca: Confianca = Confianca.INDEFINIDO
+    seguinte: bool = False
 
 
 class SaidaSinais(Modelo):

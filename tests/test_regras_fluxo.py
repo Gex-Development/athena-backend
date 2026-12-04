@@ -8,6 +8,7 @@ from athena.agentes.modelos import Irritacao, Rascunho, SaidaPedido
 from athena.agentes.nota import montar_nota
 from athena.ferramentas.contratos import (
     Canal,
+    Celula,
     Classificacao,
     Confianca,
     Oferta,
@@ -189,3 +190,10 @@ def test_a_primeira_razao_da_ordem_vence():
     ):
         campos |= mudanca
         assert regras.decidir(caso(**campos)).motivo == motivo
+
+
+def test_sac_lido_em_mensagem_seguinte_nao_tira_a_conversa_da_retencao():
+    lida = SaidaCelula(celula=Celula.SAC, confianca=Confianca.ALTA, seguinte=True)
+    medida = Irritacao(irritacao=2, confianca=Confianca.ALTA, celula=lida)
+    saida = regras.avaliar(classe("arrependimento"), FICHA, medida, 1)
+    assert (saida.risco.celula, saida.celula_lida) == (Celula.RETENCAO, False)

@@ -25,6 +25,7 @@ from athena.ferramentas.regras import (
     calcular_risco,
     caso_de_fraude,
     checar_resposta,
+    definir_celula,
     definir_oferta,
     irritacao_subindo,
 )
@@ -75,6 +76,9 @@ def avaliar(
 ) -> Avaliacao:
     lida = None if medida.confianca == Confianca.INDEFINIDO else medida.irritacao
     celula = medida.celula.celula if medida.celula.confianca == Confianca.ALTA else None
+    do_motivo = definir_celula(classificacao.motivo, classificacao.submotivo)
+    if celula == Celula.SAC and medida.celula.seguinte and do_motivo != Celula.SAC:
+        celula = None
     risco = calcular_risco(
         EntradaRisco(
             classificacao=classificacao,
@@ -100,7 +104,8 @@ def escolher_oferta(
     if ficha is None:
         return SaidaOferta(sem_oferta="sem_ficha")
     sem_oferta = not classificacao.motivo or classificacao.motivo == MOTIVO_DE_ACOMPANHAMENTO
-    if sem_oferta or avaliacao.risco.celula != Celula.RETENCAO:
+    do_motivo = definir_celula(classificacao.motivo, classificacao.submotivo)
+    if sem_oferta or do_motivo != Celula.RETENCAO:
         return SaidaOferta(sem_oferta="motivo")
     if ficha.desfecho != "sem_estorno":
         return SaidaOferta(sem_oferta="ja_estornado")
