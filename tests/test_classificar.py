@@ -99,13 +99,14 @@ def test_corte_certificado_vale_para_o_submotivo_e_e_lido_uma_vez():
     ler.assert_called_once_with()
 
 
-def test_estado_vai_em_ordem_com_autor_hora_utc_canal_produto_e_pedido_sem_meio_emoji():
+def test_estado_vai_so_com_o_cliente_em_ordem_hora_utc_canal_produto_e_pedido_sem_meio_emoji():
     jev = JevFalso(escolha("outro"))
 
-    classificar(jev, fala(5, "segunda \ud83d", "agente"), fala(1, "primeira ana@exemplo.com"))
+    agente = fala(3, "resposta", "agente")
+    classificar(jev, fala(5, "segunda \ud83d"), agente, fala(1, "primeira ana@exemplo.com"))
 
     primeira = {"i": 1, "from": "customer", "t": "2026-11-27T15:01:00+00:00"}
-    segunda = {"i": 2, "from": "agent", "t": "2026-11-27T15:05:00+00:00"}
+    segunda = {"i": 2, "from": "customer", "t": "2026-11-27T15:05:00+00:00"}
     assert jev.pedidos[0]["state"] == {
         "channel": "sms",
         "conversation": [primeira | {"text": "primeira [EMAIL]"}, segunda | {"text": "segunda ?"}],
