@@ -18,11 +18,10 @@ TITULOS = (TITULO, RECLASSIFICACAO)
 RESUMO = "**📝 Resumo do caso**"
 CLASSIFICACAO = "**📋 Classificação**"
 PEDIDO = "**📦 Pedido**"
-MUDANCAS = "**🔄 O que mudou**"
 ATENCAO = "**📌 Pendências**"
 RESPOSTA = "**💬 Resposta sugerida**"
 OUTRAS = "**🔗 Outras conversas do cliente**"
-ORDEM = (RESUMO, PEDIDO, CLASSIFICACAO, MUDANCAS, ATENCAO, RESPOSTA, OUTRAS)
+ORDEM = (RESUMO, PEDIDO, CLASSIFICACAO, ATENCAO, RESPOSTA, OUTRAS)
 CELULAS = {"sac": "SAC", "retencao": "Retenção", "bko": "BKO"}
 LINHA_DO_TIME: dict[Desfecho, str] = {
     "atribuido": "atribuído pela Athena",

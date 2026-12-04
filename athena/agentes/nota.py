@@ -40,6 +40,7 @@ PRIORIDADE = {
     "P3": "baixa, sem urgência",
 }
 SEM_RASTREIO = "Rastreio não encontrado"
+LINHA_EM_BRANCO = " "
 SEM_TEXTO = {
     "so_humano": "este caso é sempre de uma pessoa",
     "falta_dado": "faltou dado para escrever",
@@ -153,8 +154,20 @@ def codigos_do_caso(caso: Caso) -> list[str]:
 
 def descrever_prioridade(risco: Risco) -> str:
     faltam = ", ".join(FATOR.get(nome, nome) for nome in risco.sem_leitura)
-    sentido = PRIORIDADE[risco.prioridade.value]
-    return sentido + (f" (sem ler: {faltam})" if faltam else "")
+    nivel = risco.prioridade.value
+    texto = f"{nivel.removeprefix('P')} — {PRIORIDADE[nivel]}"
+    return texto + (f" (sem ler: {faltam})" if faltam else "")
+
+
+def linha_em_destaque(linha: str) -> str:
+    limpa = " ".join(linha.replace("**", "").replace("`", "'").split())
+    if limpa.startswith("* "):
+        limpa = "• " + limpa[2:]
+    return f"`{limpa}`" if limpa else LINHA_EM_BRANCO
+
+
+def em_destaque(texto: str) -> list[str]:
+    return [linha_em_destaque(linha) for linha in texto.strip().splitlines()]
 
 
 def montar_nota(
@@ -178,7 +191,7 @@ def montar_nota(
         valor = f"{oferta.percentual:.0%}, US$ {oferta.valor_usd:.2f}{pessoa}"
         classificacao.append(f"- **Oferta:** {valor}")
     texto = rascunho.texto if completa and caso.checagem.aprovada else None
-    citado = [f"> {linha}".rstrip() for linha in (texto or "").strip().splitlines()]
+    citado = em_destaque(texto or "")
     if not citado:
         porque = SEM_TEXTO.get(razao)
         citado = ["- a Athena não sugeriu resposta desta vez" + (f" ({porque})" if porque else "")]
@@ -234,7 +247,3 @@ def listar_mudancas(
             era, ficou = (dito(chave, valor) or "vazio" for valor in (antes, agora))
             mudou.append(f"{nomes[chave]} de {era} para {ficou}")
     return mudou
-
-
-def anotar_mudancas(nota: str, mudou: list[str] | None) -> str:
-    return anotar(nota, *(f"- {item}" for item in mudou or ()), secao=avisos.MUDANCAS)

@@ -21,7 +21,6 @@ from athena.agentes.modelos import (
     SaidaPedido,
 )
 from athena.agentes.nota import (
-    anotar_mudancas,
     codigos_do_caso,
     listar_mudancas,
     montar_atributos,
@@ -224,7 +223,6 @@ class Etapas:
         for saida, campos in ((decisao, atributos), (recusada, atributos), (recusada, {})):
             outras = contexto.entrada.outras
             nota = montar_nota(caso, decisao, saida is decisao, resumo, titulo, outras)
-            nota = anotar_mudancas(nota, mudou)
             gravacao = EntradaGravacao(
                 conversa_id=contexto.entrada.mensagem.conversa_id,
                 mensagem_id=contexto.entrada.mensagem_id,
