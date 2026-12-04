@@ -222,14 +222,15 @@ def test_cada_faixa_grava_o_motivo_a_celula_e_o_aviso_dela(confianca, motivo, ce
 
 
 @pytest.mark.parametrize(
-    ("campos", "etiqueta", "aviso"),
+    ("campos", "motivo", "etiqueta", "aviso"),
     [
-        ({"canal": "sms"}, "sms", "conversa de SMS segue na fila do SMS"),
-        ({"tem_time": True}, "email", "a conversa já tinha time quando foi lida"),
+        ({"canal": "sms"}, "entrega_pedido", "sms", "fora da Retenção segue na fila do SMS"),
+        ({"tem_time": True}, "arrependimento", "email", "a conversa já tinha time quando foi lida"),
     ],
 )
-def test_conversa_de_sms_ou_que_ja_tem_time_nao_recebe_time(campos, etiqueta, aviso):
+def test_conversa_de_sms_ou_que_ja_tem_time_nao_recebe_time(campos, motivo, etiqueta, aviso):
     falsas, contexto = PortasFalsas(), ContextoFalso(entrada(**campos))
+    contexto.saidas[Passo.RISCO] = avaliacao(motivo)
 
     rodar("decisao", falsas, contexto)
 
@@ -237,6 +238,15 @@ def test_conversa_de_sms_ou_que_ja_tem_time_nao_recebe_time(campos, etiqueta, av
     assert (gravacao.etiquetas, gravacao.celula) == ([etiqueta], None)
     linha = gravacao.nota_privada.splitlines()[3]
     assert linha.startswith("Time: ") and linha.endswith(aviso)
+
+
+def test_conversa_de_sms_da_retencao_recebe_o_time_da_retencao():
+    falsas, contexto = PortasFalsas(), ContextoFalso(entrada(canal="sms"))
+
+    rodar("decisao", falsas, contexto)
+
+    [gravacao] = falsas.pedidos["gravar"]
+    assert (gravacao.etiquetas, gravacao.celula) == (["sms"], "retencao")
 
 
 @pytest.mark.parametrize(
