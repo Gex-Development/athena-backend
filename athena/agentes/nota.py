@@ -2,6 +2,8 @@ from collections.abc import Mapping
 
 from athena.agentes.modelos import Decisao
 from athena.agentes.regras import Caso, motivo_confirmado, oferta_de_uma_pessoa, pedido_incerto
+from athena.ferramentas.chatwoot import avisos
+from athena.ferramentas.chatwoot.avisos import anotar
 from athena.ferramentas.contratos import Classificacao, Risco
 
 PEDIDO = {
@@ -20,10 +22,9 @@ RAZAO = {
     "pedido": "o pedido precisa ser confirmado",
     "aviso": "revise o aviso antes de enviar",
 }
-CORTADA = "Atenção: a nota completa foi recusada, e parte dela ficou de fora"
+CORTADA = "a nota completa foi recusada, e parte dela ficou de fora"
 ANOTADOS = {"ia_motivo": "motivo", "ia_celula": "célula", "ia_confianca": "confiança"}
 PRIORIDADES = ("P3", "P2", "P1", "P0")
-REVISAR = "Athena: caso para revisar"
 FATOR = {
     "valor": "valor do pedido",
     "ameaca_disputa": "ameaça de disputa",
@@ -33,13 +34,14 @@ FATOR = {
 }
 
 
-def descrever_motivo(lida: Classificacao) -> str:
+def descrever_motivo(lida: Classificacao, razao: str) -> str:
+    duvida = "" if razao == "sem_confianca" else " (a confirmar)"
     if lida.motivo:
-        estado = "confirmado" if motivo_confirmado(lida) else "a confirmar"
-        return f"Motivo: {lida.motivo}, {estado}"
+        estado = " (confirmado)" if motivo_confirmado(lida) else duvida
+        return f"- **Motivo:** {lida.motivo}{estado}"
     if lida.provavel:
-        return f"Motivo provável: {lida.provavel}, a confirmar"
-    return "Motivo: o agente não classificou esta conversa"
+        return f"- **Motivo provável:** {lida.provavel}{duvida}"
+    return "- **Motivo:** o agente não classificou esta conversa"
 
 
 def descrever_prioridade(risco: Risco) -> str:
@@ -47,35 +49,30 @@ def descrever_prioridade(risco: Risco) -> str:
     return risco.prioridade.value + (f" (sem ler: {faltam})" if faltam else "")
 
 
-def detalhes(caso: Caso) -> list[str]:
-    rascunho = caso.rascunho
-    dito = " ".join((rascunho.falta or "").split())
-    linhas = [f"- {dito}"] if dito else []
-    if rascunho.texto and caso.checagem.aprovada:
-        linhas += ["", "Texto sugerido:", rascunho.texto]
-    return linhas
-
-
 def montar_nota(caso: Caso, decisao: Decisao, completa: bool = True) -> str:
-    risco, oferta = caso.avaliacao.risco, caso.oferta
+    risco, oferta, rascunho = caso.avaliacao.risco, caso.oferta, caso.rascunho
     incerto = caso.pedido.pedidos and pedido_incerto(caso.pedido, caso.citados)
     faltas = ", ".join(caso.pedido.nao_consultados)
-    duvida = ", a confirmar" if incerto else ""
+    razao = decisao.motivo
+    duvida = ", a confirmar" if incerto and razao != "pedido" else ""
     duvida += f"; não consultado: {faltas}" if faltas else ""
-    sugestao = completa and decisao.motivo == "ok"
-    linhas = [
-        "Athena: sugestão de resposta" if sugestao else REVISAR,
-        descrever_motivo(caso.classificacao),
-        f"Célula: {risco.celula.value}. Prioridade: {descrever_prioridade(risco)}",
-        f"Pedido: {PEDIDO[caso.pedido.situacao]}{duvida}",
+    classificacao = [
+        descrever_motivo(caso.classificacao, razao),
+        f"- **Célula:** {risco.celula.value}",
+        f"- **Prioridade:** {descrever_prioridade(risco)}",
     ]
+    pedido = [f"- **Situação:** {PEDIDO[caso.pedido.situacao]}{duvida}"]
     if oferta:
-        pessoa = ", precisa de uma pessoa" if incerto or oferta_de_uma_pessoa(oferta) else ""
-        linhas.append(f"Oferta: {oferta.percentual:.0%}, US$ {oferta.valor_usd:.2f}{pessoa}")
-    if decisao.motivo in RAZAO:
-        linhas.append(f"Atenção: {RAZAO[decisao.motivo]}")
-    linhas += detalhes(caso) if completa else [CORTADA]
-    return "\n".join(linhas)
+        humana = razao != "oferta" and (incerto or oferta_de_uma_pessoa(oferta))
+        pessoa = ", precisa de uma pessoa" if humana else ""
+        pedido.append(f"- **Oferta:** {oferta.percentual:.0%}, US$ {oferta.valor_usd:.2f}{pessoa}")
+    dito = " ".join((rascunho.falta or "").split()) if completa else CORTADA
+    atencao = [f"- {item}" for item in (RAZAO.get(razao), dito) if item]
+    texto = rascunho.texto if completa and caso.checagem.aprovada else None
+    citado = [f"> {linha}".rstrip() for linha in (texto or "").strip().splitlines()]
+    nota = anotar(anotar(avisos.TITULO, *classificacao), *pedido, secao=avisos.PEDIDO)
+    nota = anotar(nota, *atencao, secao=avisos.ATENCAO)
+    return anotar(nota, *citado, secao=avisos.RESPOSTA)
 
 
 def montar_atributos(caso: Caso) -> dict[str, str | int | float | bool | None]:
@@ -115,7 +112,4 @@ def listar_mudancas(lidos: Mapping[str, str], novos: Mapping[str, object]) -> li
 
 
 def anotar_mudancas(nota: str, mudou: list[str] | None) -> str:
-    if not mudou:
-        return nota
-    _, _, resto = nota.partition("\n")
-    return "\n".join([REVISAR, f"Mudou: {'; '.join(mudou)}", resto])
+    return anotar(nota, *(f"- {item}" for item in mudou or ()), secao=avisos.MUDANCAS)

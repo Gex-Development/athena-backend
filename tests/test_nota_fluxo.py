@@ -10,15 +10,20 @@ from athena.ferramentas.contratos import Confianca
 from tests.test_modelos_fluxo import PEDIDO
 from tests.test_regras_fluxo import ACHADO, OFERTA, REPROVADA, ajustar, caso, classe
 
-SUGESTAO = """Athena: sugestão de resposta
-Motivo: arrependimento, confirmado
-Célula: retencao. Prioridade: P3 (sem ler: ameaça de disputa, irritação subindo)
-Pedido: encontrado
-Oferta: 5%, US$ 4.50
+SUGESTAO = """🧠 **Classificação Athena**
 
-Texto sugerido:
-Dear customer, we can help."""
-SEM_LEITURA = "Motivo: o agente não classificou esta conversa"
+**📋 Classificação**
+- **Motivo:** arrependimento (confirmado)
+- **Célula:** retencao
+- **Prioridade:** P3 (sem ler: ameaça de disputa, irritação subindo)
+
+**📦 Pedido**
+- **Situação:** encontrado
+- **Oferta:** 5%, US$ 4.50
+
+**💬 Resposta sugerida**
+> Dear customer, we can help."""
+SEM_LEITURA = "- **Motivo:** o agente não classificou esta conversa"
 
 
 def nota(motivo=None, completa=True, **campos):
@@ -47,39 +52,38 @@ def test_nota_da_sugestao_traz_o_texto_e_nenhum_codigo_de_pedido():
 def test_caso_para_revisar_diz_a_razao_e_so_traz_texto_aprovado(campos, razao, com_texto):
     texto = nota(**campos)
 
-    assert texto.startswith("Athena: caso para revisar\n")
-    assert f"Atenção: {RAZAO[razao]}" in texto
-    assert ("Dear customer" in texto) == com_texto
-    assert texto.count(", precisa de uma pessoa") == (razao == "oferta")
-    assert texto.count("\nOferta: 5%") == 1
+    assert texto.startswith("🧠 **Classificação Athena**\n\n")
+    assert f"\n\n**📌 Atenção**\n- {RAZAO[razao]}" in texto
+    assert ("\n\n**💬 Resposta sugerida**\n> Dear customer" in texto) == com_texto
+    assert ", precisa de uma pessoa" not in texto
+    assert texto.count("\n- **Oferta:** 5%") == 1
 
 
 @pytest.mark.parametrize(
     ("lida", "linha"),
     [
-        (classe(), "Motivo: arrependimento, confirmado"),
-        (classe("ruido", Confianca.A_CONFIRMAR), "Motivo provável: ruido, a confirmar"),
-        (classe("inventado"), "Motivo: inventado, a confirmar"),
+        (classe(), "- **Motivo:** arrependimento (confirmado)"),
+        (classe("ruido", Confianca.A_CONFIRMAR), "- **Motivo provável:** ruido"),
+        (classe("inventado"), "- **Motivo:** inventado"),
         (classe(confianca=Confianca.INDEFINIDO), SEM_LEITURA),
         (classe(None), SEM_LEITURA),
     ],
 )
 def test_motivo_so_sai_confirmado_quando_a_leitura_e_certa(lida, linha):
-    assert nota(classificacao=lida).splitlines()[1] == linha
+    assert nota(classificacao=lida).splitlines()[3] == linha
 
 
 def test_falta_sai_em_uma_linha_e_a_conferencia_so_com_o_aviso():
     falta = Rascunho(sem_texto="falta_dado", falta="qual é\n\n o produto")
     assert nota(rascunho=falta).endswith("\n- qual é o produto")
-    assert nota(checagem=REPROVADA).endswith("Atenção: não aprovado na conferência")
+    assert nota(checagem=REPROVADA).endswith("**\n- não aprovado na conferência")
     vazia = Rascunho(sem_texto="falta_dado", falta=" ")
     assert nota(rascunho=vazia).endswith(RAZAO["falta_dado"])
 
 
 def test_nota_cortada_guarda_a_razao_e_tira_o_que_veio_de_fora():
     for texto in (nota(completa=False), nota(completa=False, checagem=REPROVADA)):
-        assert texto.startswith("Athena: caso para revisar\n")
-        assert texto.endswith("Atenção: a nota completa foi recusada, e parte dela ficou de fora")
+        assert texto.endswith("\n- a nota completa foi recusada, e parte dela ficou de fora")
         assert "Dear customer" not in texto
         assert "77.00" not in texto
     assert RAZAO["checagem"] in texto
@@ -94,8 +98,14 @@ def test_pendencia_do_pedido_sai_com_o_texto_e_o_aviso():
     aviso = "o pedido AB12 está no nome de outra pessoa."
     texto = nota(rascunho=Rascunho(texto="Dear customer, we can help.", falta=aviso))
 
-    assert f"Atenção: {RAZAO['aviso']}\n- {aviso}\n\nTexto sugerido:\n" in texto
-    assert texto.endswith("Dear customer, we can help.")
+    assert f"- {RAZAO['aviso']}\n- {aviso}\n\n**💬 Resposta sugerida**\n> Dear" in texto
+    assert texto.endswith("> Dear customer, we can help.")
+
+
+def test_texto_sugerido_sai_como_citacao_em_todas_as_linhas():
+    texto = nota(rascunho=Rascunho(texto="Dear customer.\n\nWe can help.\nHelena Prado\n"))
+
+    assert texto.endswith("\n> Dear customer.\n>\n> We can help.\n> Helena Prado")
 
 
 def test_aviso_sai_tambem_quando_a_conferencia_reprova():
@@ -103,18 +113,26 @@ def test_aviso_sai_tambem_quando_a_conferencia_reprova():
     reprovado = nota(rascunho=Rascunho(sem_texto="reprovado", falta=aviso))
     com_texto = nota(rascunho=Rascunho(texto="Dear customer.", falta=aviso), checagem=REPROVADA)
 
-    assert reprovado.endswith(f"Atenção: {RAZAO['checagem']}\n- {aviso}")
-    assert com_texto.endswith(f"Atenção: {RAZAO['checagem']}\n- {aviso}")
+    assert reprovado.endswith(f"**\n- {RAZAO['checagem']}\n- {aviso}")
+    assert com_texto.endswith(f"**\n- {RAZAO['checagem']}\n- {aviso}")
 
 
 def test_pedido_duvidoso_ou_com_leitura_que_falhou_aparece_mesmo_quando_a_razao_e_outra():
     achado = ajustar(ACHADO, pedidos=[ajustar(PEDIDO, como_achou="ia")])
     texto = nota(classificacao=classe("ruido", Confianca.A_CONFIRMAR), pedido=achado)
-    assert "\nPedido: encontrado, a confirmar\n" in texto
+    assert "\n- **Situação:** encontrado, a confirmar\n" in texto
     faltou = ajustar(ACHADO, nao_consultados=["ficha", "rastreio"])
-    assert "\nPedido: encontrado, a confirmar; não consultado: ficha, rastreio\n" in nota(
-        pedido=faltou
-    )
+    assert "\n- **Situação:** encontrado; não consultado: ficha, rastreio\n" in nota(pedido=faltou)
+
+
+def test_duvida_que_nao_e_a_razao_da_atencao_fica_na_linha_do_dado():
+    lida = classe("ruido", Confianca.A_CONFIRMAR)
+    humana = ajustar(OFERTA, precisa_humano=True)
+    texto = nota(classificacao=lida, oferta=humana, checagem=REPROVADA)
+
+    assert "\n- **Motivo provável:** ruido (a confirmar)\n" in texto
+    assert "\n- **Oferta:** 5%, US$ 4.50, precisa de uma pessoa\n" in texto
+    assert texto.endswith(f"\n\n**📌 Atenção**\n- {RAZAO['checagem']}")
 
 
 def test_cada_situacao_do_pedido_tem_frase_e_sem_oferta_nao_ha_linha():
@@ -122,5 +140,5 @@ def test_cada_situacao_do_pedido_tem_frase_e_sem_oferta_nao_ha_linha():
     for situacao, frase in SITUACOES.items():
         pedido = ACHADO if situacao == "encontrado" else SaidaPedido(situacao=situacao)
         texto = nota(pedido=pedido, oferta=None)
-        assert f"Pedido: {frase}" in texto
+        assert f"\n- **Situação:** {frase}" in texto
         assert "Oferta:" not in texto

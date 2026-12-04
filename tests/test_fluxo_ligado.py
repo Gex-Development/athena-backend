@@ -34,6 +34,7 @@ from tests.test_worker_laco import trabalhar_ate
 __all__ = ["cliente", "engine"]
 pytestmark = precisa_banco
 FALA = "Where is my order? I want to know when it arrives."
+CITADO = "> " + INGLES.replace("\n\n", "\n>\n> ")
 QUANDO = datetime.fromtimestamp(1_790_000_000, UTC)
 PEDIDO = grupo("AAAA1111", CLIENTE).model_copy(
     update={
@@ -148,15 +149,16 @@ def test_da_entrega_assinada_a_uma_nota_privada_com_a_trilha_na_rota(
     cenario.atender()
 
     [nota] = cenario.notas
-    assert nota.startswith("Athena: sugestão de resposta\nMotivo: entrega_pedido, confirmado")
-    assert "Pedido: encontrado\n" in nota and nota.endswith(INGLES)
+    assert nota.startswith("🧠 **Classificação Athena**\n\n**📋 Classificação**\n")
+    assert "\n- **Motivo:** entrega_pedido (confirmado)\n" in nota
+    assert "\n- **Situação:** encontrado\n" in nota and nota.endswith(CITADO)
     publicas = [m for m in cenario.chatwoot.mensagens[77] if m["message_type"] == 1]
     assert [m["private"] for m in publicas] == [True]
     assert cenario.escritas == ["custom_attributes", "labels", "assignments", "messages"]
     gravada = cenario.chatwoot.conversas[77]
     assert gravada["custom_attributes"]["ia_motivo"] == "entrega_pedido"
     assert (gravada["labels"], gravada["meta"]["team"]) == (["athena-ai", "email"], {"id": 3})
-    assert "\nTime: sac, atribuído pela Athena\n" in nota
+    assert "\n- **Time:** atribuído pela Athena\n" in nota
     assert cenario.ia.perguntas == ["A4", "A5", "C1", "C2_entrega_pedido_recebido", "CEL"]
 
     resposta = pela_rota(cliente, monkeypatch)
@@ -233,9 +235,9 @@ def test_sem_lake_o_fluxo_segue_e_a_nota_diz_que_o_pedido_nao_foi_consultado(
     cenario.atender()
 
     [nota] = cenario.notas
-    assert nota.startswith("Athena: caso para revisar")
-    assert "Pedido: não consultado, a base de pedidos está fora" in nota
-    assert nota.endswith(INGLES)
+    assert "\n\n**📌 Atenção**\n- o pedido precisa ser confirmado\n" in nota
+    assert "\n- **Situação:** não consultado, a base de pedidos está fora\n" in nota
+    assert nota.endswith(CITADO)
     assert motivos(banco) == ["pedido"]
     assert "não encontrado" in cenario.ia.redacoes[0]["messages"][1]["content"]
 
@@ -248,7 +250,7 @@ def test_redator_fora_volta_a_fila_e_termina_em_uma_nota_sem_texto(cliente, banc
 
     [nota] = cenario.notas
     assert "falta dado para escrever" in nota and "não respondeu" in nota
-    assert "Texto sugerido" not in nota
+    assert "Resposta sugerida" not in nota
     assert ler(banco, "tentativas, falha_passo, falha_erro") == [(4, "redacao", "ErroModelo")]
     assert motivos(banco) == ["falta_dado"]
 
@@ -272,7 +274,7 @@ def test_redator_que_trava_na_ultima_tentativa_vira_nota_e_a_chamada_em_curso_en
     cenario.atender()
 
     [nota] = cenario.notas
-    assert "não respondeu" in nota and "Texto sugerido" not in nota
+    assert "não respondeu" in nota and "Resposta sugerida" not in nota
     [redacao] = [e for e in listar(banco) if e.dados.get("passo") == "redacao"]
     assert (redacao.dados["chamadasIa"], redacao.dados["semCusto"]) == (1, 1)
     assert redacao.dados["modelo"] == CONFIGURACAO["modelo"]
@@ -298,8 +300,8 @@ def test_oferta_sai_da_tabela_com_a_base_da_ficha(cliente, banco, sem_vazamento)
     cenario.atender()
 
     [nota] = cenario.notas
-    assert nota.startswith("Athena: sugestão de resposta")
-    assert f"Oferta: 5%, US$ {em_centavos(Decimal('4.50'))}" in nota
+    assert "\n\n**💬 Resposta sugerida**\n> " in nota
+    assert f"\n- **Oferta:** 5%, US$ {em_centavos(Decimal('4.50'))}" in nota
     assert "which is US$ 4.50" in nota
 
 
@@ -321,7 +323,8 @@ def test_oferta_fora_da_garantia_ou_de_outro_pedido_vai_a_uma_pessoa(
     cenario.atender()
 
     [nota] = cenario.notas
-    assert ("US$ 4.50, precisa de uma pessoa" in nota) is (motivo is not None)
+    assert ("US$ 4.50, precisa de uma pessoa" in nota) is (motivo == "pedido")
+    assert ("\n- a oferta precisa de uma pessoa" in nota) is (motivo == "oferta")
     assert motivos(banco) == ([motivo] if motivo else [])
 
 
@@ -335,7 +338,7 @@ def test_motivo_de_saude_vai_sempre_a_uma_pessoa_com_o_texto_sugerido(
     cenario.atender()
 
     [nota] = cenario.notas
-    assert "Atenção: este caso é sempre de uma pessoa\n" in nota and nota.endswith(INGLES)
+    assert "\n- este caso é sempre de uma pessoa\n" in nota and nota.endswith(CITADO)
     assert (len(cenario.ia.redacoes), motivos(banco)) == (1, ["so_humano"])
 
 
@@ -445,7 +448,7 @@ def test_lake_que_trava_nao_derruba_o_fluxo_nem_repete_o_que_ja_foi_pago(
     cenario.atender()
 
     [nota] = cenario.notas
-    assert "Pedido: não consultado" in nota
+    assert "\n- **Situação:** não consultado" in nota
     assert (motivos(banco), ler(banco, "tentativas")) == (["pedido"], [(1,)])
     assert cenario.ia.perguntas == ["A4", "A5", "C1", "C2_entrega_pedido_recebido", "CEL"]
 
