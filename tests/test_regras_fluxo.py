@@ -192,8 +192,16 @@ def test_a_primeira_razao_da_ordem_vence():
         assert regras.decidir(caso(**campos)).motivo == motivo
 
 
-def test_sac_lido_em_mensagem_seguinte_nao_tira_a_conversa_da_retencao():
-    lida = SaidaCelula(celula=Celula.SAC, confianca=Confianca.ALTA, seguinte=True)
+@pytest.mark.parametrize(
+    ("lido", "da_conversa", "fica"),
+    [
+        (Celula.SAC, classe("arrependimento"), Celula.RETENCAO),
+        (Celula.SAC, classe("arrependimento", Confianca.A_CONFIRMAR), Celula.SAC),
+        (Celula.RETENCAO, classe("acompanhamento_reembolso"), Celula.BKO),
+    ],
+)
+def test_celula_lida_em_mensagem_seguinte_nao_rebaixa_a_conversa(lido, da_conversa, fica):
+    lida = SaidaCelula(celula=lido, confianca=Confianca.ALTA, seguinte=True)
     medida = Irritacao(irritacao=2, confianca=Confianca.ALTA, celula=lida)
-    saida = regras.avaliar(classe("arrependimento"), FICHA, medida, 1)
-    assert (saida.risco.celula, saida.celula_lida) == (Celula.RETENCAO, False)
+    saida = regras.avaliar(da_conversa, FICHA, medida, 1)
+    assert (saida.risco.celula, saida.celula_lida) == (fica, False)

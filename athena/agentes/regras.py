@@ -33,6 +33,7 @@ from athena.identificacao.janela import normalizar_codigo
 from athena.sensor import estado
 
 IRRITACAO_ALTA = 4
+PESO_DA_CELULA = {Celula.SAC: 0, Celula.RETENCAO: 1, Celula.BKO: 2}
 
 
 @dataclass(frozen=True)
@@ -77,8 +78,10 @@ def avaliar(
     lida = None if medida.confianca == Confianca.INDEFINIDO else medida.irritacao
     celula = medida.celula.celula if medida.celula.confianca == Confianca.ALTA else None
     do_motivo = definir_celula(classificacao.motivo, classificacao.submotivo)
-    if celula == Celula.SAC and medida.celula.seguinte and do_motivo != Celula.SAC:
-        celula = None
+    if celula and medida.celula.seguinte:
+        sem_motivo = celula == Celula.SAC and classificacao.motivo is None
+        if sem_motivo or PESO_DA_CELULA[celula] < PESO_DA_CELULA.get(do_motivo, 0):
+            celula = None
     risco = calcular_risco(
         EntradaRisco(
             classificacao=classificacao,
