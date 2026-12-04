@@ -165,6 +165,7 @@ def montar_briefing(pedido: PedidoDeTexto, catalogo: Catalogo) -> Briefing | str
         primeiro_contato=(
             entrada.leitura_completa and not any(fala.autor == "agente" for fala in entrada.falas)
         ),
+        transferido=entrada.reclassificada,
         assinatura=ASSINATURA,
         idioma=idioma,
         canal=entrada.canal,
