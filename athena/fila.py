@@ -69,6 +69,13 @@ MENSAGENS_AGRUPADAS = text("""
       AND CAST(e.dados->>'atendidaPela' AS bigint) = :id
     ORDER BY 1
 """)
+TIME_PEDIDO = text("""
+    SELECT CAST(e.dados->>'time' AS bigint) FROM athena.eventos e
+    WHERE e.conversa_id = :conversa AND e.tipo = 'passo'
+      AND e.dados->>'acao' = 'reclassificar' AND e.dados->>'fila' = CAST(:id AS text)
+    ORDER BY e.id DESC
+    LIMIT 1
+""")
 HERDADAS = text("""
     SELECT DISTINCT CAST(e.dados->>'fila' AS bigint) FROM athena.eventos e
     WHERE e.conversa_id = :conversa AND e.tipo = 'passo' AND e.dados->>'acao' = 'agrupada'
@@ -164,6 +171,7 @@ class Item:
     posse: UUID | None
     agrupadas: tuple[int, ...] = ()
     mensagens_agrupadas: tuple[int, ...] = ()
+    time_pedido: int | None = None
 
 
 def enfileirar(
@@ -210,11 +218,12 @@ def reivindicar(engine: Engine, caixas: Collection[int], janela: int = 0) -> Ite
                 registrar(conexao, item.conversa_id, TipoEvento.PASSO, dados=dados)
             atendida = {"conversa": item.conversa_id, "id": item.id}
             mensagens = tuple(conexao.execute(MENSAGENS_AGRUPADAS, atendida).scalars())
+            time = conexao.execute(TIME_PEDIDO, atendida).scalar_one_or_none()
     except IntegrityError as falha:
         if not isinstance(falha.orig, UniqueViolation):
             raise
         return None
-    return replace(item, mensagens_agrupadas=mensagens)
+    return replace(item, mensagens_agrupadas=mensagens, time_pedido=time)
 
 
 def mudar(engine: Engine, comando: TextClause, item: Item) -> bool:

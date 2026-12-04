@@ -142,9 +142,9 @@ class Gravacao:
         try:
             time = self.cliente.time_da(celula)
         except TravaChatwoot:
-            return avisos.REPASSE.format(celula=celula.value)
+            return avisos.repasse_para(celula.value)
         alvo, _ = self._abrir()
-        return None if alvo.time == time else avisos.REPASSE.format(celula=celula.value)
+        return None if alvo.time == time else avisos.repasse_para(celula.value)
 
     def _guardar(self, mensagem: int, sha256: str, nota_id: int | None = None) -> None:
         estado.salvar_nota(self.conexao, self.entrada.conversa_id, mensagem, Nota(sha256, nota_id))

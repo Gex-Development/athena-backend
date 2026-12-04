@@ -47,6 +47,10 @@ from athena.ferramentas.regras import guarda_flood
 from athena.identificacao.janela import NOVA_YORK
 
 
+async def sem_resumo(_: Entrada, __: Medicao) -> str | None:
+    return None
+
+
 @dataclass(frozen=True)
 class Portas:
     classificar: Callable[[EntradaClassificacao, Medicao], Awaitable[SaidaClassificacao]]
@@ -61,6 +65,7 @@ class Portas:
     em_rajada: Callable[[Mensagem], Awaitable[bool]]
     original: Callable[[Entrada], Awaitable[tuple[int, str] | None]]
     de_sistema: Callable[[str | None], bool] = lambda _: False
+    resumir: Callable[[Entrada, Medicao], Awaitable[str | None]] = sem_resumo
 
 
 def para_o_sensor(
@@ -69,7 +74,7 @@ def para_o_sensor(
     return EntradaClassificacao(
         conversa_id=entrada.mensagem.conversa_id,
         canal=entrada.canal,
-        falas=entrada.falas,
+        falas=entrada.novas or entrada.falas,
         produto=entrada.produto,
         resumo_pedido=resumo,
     )
@@ -157,8 +162,10 @@ class Etapas:
         medida = await self.portas.medir(para_o_sensor(entrada, pedido.resumo), medicao)
         espera = regras.minutos_sem_resposta(entrada.falas, entrada.mensagem.recebida_em)
         anteriores = await self.portas.irritacoes(entrada)
-        gravada = entrada.celula_gravada
-        return regras.avaliar(classificacao, pedido.ficha, medida, espera, anteriores, gravada)
+        do_analista = entrada.time_do_analista
+        gravada = None if do_analista else entrada.celula_gravada
+        lida = regras.avaliar(classificacao, pedido.ficha, medida, espera, anteriores, gravada)
+        return regras.no_time_do_analista(lida, do_analista)
 
     async def conhecimento(self, contexto: Contexto, _: Medicao) -> SaidaConhecimento:
         classificacao = ler_classificacao(contexto)
@@ -197,17 +204,19 @@ class Etapas:
             contexto.ler(Passo.PEDIDO, SaidaPedido).ficha,
         )
 
-    async def decisao(self, contexto: Contexto, _: Medicao) -> Decisao:
-        caso = ler_caso(contexto)
+    async def decisao(self, contexto: Contexto, medicao: Medicao) -> Decisao:
+        caso, trocada = ler_caso(contexto), contexto.entrada.reclassificada
         decisao = regras.decidir(caso)
         recusada = Decisao(acao="devolvida_humano", motivo="nota_recusada")
         lidos = await self.portas.lidos(contexto.entrada.mensagem.conversa_id)
         leitura = montar_leitura(caso)
-        mudou = listar_mudancas(lidos, leitura)
-        calada = mudou == []
+        resumo = await self.portas.resumir(contexto.entrada, medicao) if trocada else None
+        mudou = listar_mudancas(lidos, leitura, toda_prioridade=trocada)
+        calada = mudou == [] and not trocada
         atributos = montar_atributos(caso)
         for saida, campos in ((decisao, atributos), (recusada, atributos), (recusada, {})):
-            nota = anotar_mudancas(montar_nota(caso, decisao, completa=saida is decisao), mudou)
+            nota = montar_nota(caso, decisao, completa=saida is decisao, resumo=resumo)
+            nota = anotar_mudancas(nota, mudou)
             gravacao = EntradaGravacao(
                 conversa_id=contexto.entrada.mensagem.conversa_id,
                 mensagem_id=contexto.entrada.mensagem_id,

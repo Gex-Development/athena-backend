@@ -1,16 +1,26 @@
 from typing import Literal
 
 type Desfecho = Literal[
-    "atribuido", "mantido", "sem_time", "recusado", "ja_tem", "com_agente", "duvida", "sms"
+    "atribuido",
+    "mantido",
+    "sem_time",
+    "recusado",
+    "ja_tem",
+    "com_agente",
+    "duvida",
+    "sms",
+    "do_analista",
 ]
 
 TITULO = "🧠 **Classificação Athena**"
+RESUMO = "**📝 Resumo da conversa**"
 CLASSIFICACAO = "**📋 Classificação**"
 PEDIDO = "**📦 Pedido**"
 MUDANCAS = "**🔄 O que mudou**"
 ATENCAO = "**📌 Atenção**"
 RESPOSTA = "**💬 Resposta sugerida**"
-ORDEM = (CLASSIFICACAO, PEDIDO, MUDANCAS, ATENCAO, RESPOSTA)
+ORDEM = (RESUMO, CLASSIFICACAO, PEDIDO, MUDANCAS, ATENCAO, RESPOSTA)
+CELULAS = {"sac": "SAC", "retencao": "Retenção", "bko": "BKO"}
 LINHA_DO_TIME: dict[Desfecho, str] = {
     "atribuido": "atribuído pela Athena",
     "mantido": "mantido; outra pessoa ou automação mexeu no time da conversa",
@@ -20,9 +30,18 @@ LINHA_DO_TIME: dict[Desfecho, str] = {
     "com_agente": "não atribuído pela Athena; a conversa já tem um agente responsável",
     "duvida": "não atribuído pela Athena; a célula precisa ser confirmada",
     "sms": "não atribuído pela Athena; conversa de SMS fora da Retenção segue na fila do SMS",
+    "do_analista": "definido pelo analista",
 }
 REPASSE = "- **Orientação:** repassar a conversa para o time {celula}"
 ETIQUETAS_RECUSADAS = "- etiquetas não confirmadas pelo Chatwoot: {etiquetas}"
+
+
+def nome_da_celula(celula: str) -> str:
+    return CELULAS.get(celula, celula)
+
+
+def repasse_para(celula: str) -> str:
+    return REPASSE.format(celula=nome_da_celula(celula))
 
 
 def linha_do_time(desfecho: Desfecho) -> str:
