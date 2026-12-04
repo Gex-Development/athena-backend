@@ -19,6 +19,6 @@ def encaminhar(gravacao: EntradaGravacao, entrada: Entrada, caso: Caso) -> Entra
     nota, razao = gravacao.nota_privada, razao_sem_time(entrada, caso)
     if nota and razao:
         nota = anotar(nota, linha_do_time(razao))
-    celula = caso.avaliacao.risco.celula if nota and not razao else None
+    celula = None if razao else caso.avaliacao.risco.celula
     mudancas = {"etiquetas": etiquetas, "nota_privada": nota, "celula": celula}
     return gravacao.model_copy(update=mudancas)

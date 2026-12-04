@@ -45,8 +45,11 @@ def abrir_encaminhada(texto: str) -> str:
     return f"{antes}\n{CAMPO.sub('', CITACAO.sub('', depois))}"
 
 
-def estado_da_celula(mensagens: Sequence[Msg], canal: str) -> dict[str, Any] | None:
+def falas_do_cliente(mensagens: Sequence[Msg]) -> list[Msg]:
     do_cliente = (m for m in mensagens if m.autor == "cliente")
     abertas = [Msg(m.autor, m.em_utc, abrir_encaminhada(m.texto)) for m in do_cliente]
-    com_texto = [m for m in abertas if limpar(m.texto)]
-    return montar(com_texto[-1:], None, canal) if com_texto else None
+    return [m for m in abertas if limpar(m.texto)]
+
+
+def estado_da_celula(falas: Sequence[Msg], canal: str) -> dict[str, Any]:
+    return montar(falas[-1:], None, canal)
