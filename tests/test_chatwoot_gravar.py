@@ -110,6 +110,14 @@ def test_time_posto_por_humano_ate_a_consulta_de_times_fica(falso, gravado, time
     assert falso.conversas[702]["meta"]["team"] == {"id": time}
 
 
+def test_agente_que_assumiu_depois_da_leitura_fica_sem_troca_de_time(falso):
+    falso.conversas[702]["meta"] |= {"assignee": {"id": 5}}
+
+    assert gravar(falso).gravados == [item for item in TUDO if item != "celula"]
+    assert "assignments" not in [recurso for recurso, _ in falso.corpos()]
+    assert notas(falso)[-1].endswith("a conversa já tem um agente responsável")
+
+
 def perder_resposta(falso, recurso, aplicou=True, rele=True, depois=(), confirma=False, **campos):
     normal = falso.escrever
 
