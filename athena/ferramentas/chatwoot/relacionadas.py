@@ -44,6 +44,11 @@ def _conversas_do_cliente(
     return Pagina(tuple(todas), achados.completa and all(pagina.completa for pagina in paginas))
 
 
+def outras_do_cliente(leitor: ClienteLeitura, conversa: Conversa, prazo: Prazo) -> list[Conversa]:
+    todas = _conversas_do_cliente(leitor, conversa, prazo).itens
+    return [outra for outra in todas if outra.numero != conversa.numero]
+
+
 def _ler(
     leitor: ClienteLeitura, conversas: Sequence[Conversa], prazo: Prazo
 ) -> list[Mapping[str, Any]]:

@@ -222,7 +222,8 @@ class Etapas:
         resumo = None if calada else await self.portas.resumir(contexto.entrada, medicao)
         atributos = montar_atributos(caso)
         for saida, campos in ((decisao, atributos), (recusada, atributos), (recusada, {})):
-            nota = montar_nota(caso, decisao, saida is decisao, resumo, titulo)
+            outras = contexto.entrada.outras
+            nota = montar_nota(caso, decisao, saida is decisao, resumo, titulo, outras)
             nota = anotar_mudancas(nota, mudou)
             gravacao = EntradaGravacao(
                 conversa_id=contexto.entrada.mensagem.conversa_id,

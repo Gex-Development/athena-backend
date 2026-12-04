@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from functools import partial
 
 import httpx
 from sqlalchemy import Engine
@@ -223,6 +224,7 @@ def ligar(
         resumir=com_prazo(resumidor, PRAZO_DO_RESUMO, resumidor.sem_tempo),
     )
     times = {time: Celula(nome) for nome, time in settings.times_do_chatwoot.items()}
-    marcas = settings.etiquetas_48h, settings.caixas_de_sms, times
+    link = partial(link_da_conversa, settings)
+    marcas = settings.etiquetas_48h, settings.caixas_de_sms, times, link
     carregar = em_fio(lambda item: carregar_do_chatwoot(leitor, item, *marcas))
     return Ligacoes(portas, carregar, sensor.catalogo.versao)

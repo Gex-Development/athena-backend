@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from functools import cache
 
 from athena.agentes.modelos import Decisao
@@ -42,6 +42,12 @@ MAX_PEDIDOS = 6
 CORTADA = "a nota completa foi recusada, e parte dela ficou de fora"
 ANOTADOS = {"ia_motivo": "motivo", "ia_celula": "célula", "ia_confianca": "confiança"}
 PRIORIDADES = ("P3", "P2", "P1", "P0")
+PRIORIDADE = {
+    "P0": "prioridade máxima, exige atenção imediata",
+    "P1": "prioridade alta, atender antes das demais",
+    "P2": "prioridade média, atender na ordem da fila",
+    "P3": "prioridade baixa, sem urgência",
+}
 FATOR = {
     "valor": "valor do pedido",
     "ameaca_disputa": "ameaça de disputa",
@@ -112,7 +118,8 @@ def codigos_do_caso(caso: Caso) -> list[str]:
 
 def descrever_prioridade(risco: Risco) -> str:
     faltam = ", ".join(FATOR.get(nome, nome) for nome in risco.sem_leitura)
-    return risco.prioridade.value + (f" (sem ler: {faltam})" if faltam else "")
+    nivel = risco.prioridade.value
+    return f"{nivel} — {PRIORIDADE[nivel]}" + (f" (sem ler: {faltam})" if faltam else "")
 
 
 def montar_nota(
@@ -121,6 +128,7 @@ def montar_nota(
     completa: bool = True,
     resumo: str | None = None,
     titulo: str = avisos.TITULO,
+    outras: Sequence[str] = (),
 ) -> str:
     risco, oferta, rascunho = caso.avaliacao.risco, caso.oferta, caso.rascunho
     incerto = caso.pedido.pedidos and pedido_incerto(caso.pedido, caso.citados)
@@ -146,7 +154,8 @@ def montar_nota(
     if resumo and completa:
         nota = anotar(nota, resumo, secao=avisos.RESUMO)
     nota = anotar(nota, *atencao, secao=avisos.ATENCAO)
-    return anotar(nota, *citado, secao=avisos.RESPOSTA)
+    nota = anotar(nota, *citado, secao=avisos.RESPOSTA)
+    return anotar(nota, *outras, secao=avisos.OUTRAS)
 
 
 def montar_atributos(caso: Caso) -> dict[str, str | int | float | bool | None]:

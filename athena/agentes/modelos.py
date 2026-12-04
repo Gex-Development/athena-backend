@@ -48,6 +48,7 @@ class Entrada(Modelo):
     time_do_analista: Celula | None = None
     novas: list[Fala] = Field(default=[], repr=False)
     roteiro: list[str] = Field(default=[], repr=False)
+    outras: list[str] = Field(default=[], repr=False)
 
     @model_validator(mode="after")
     def congelada_na_mensagem(self) -> Entrada:
