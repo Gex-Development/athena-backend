@@ -13,7 +13,7 @@ A Athena não lê nem grava o `reason`. Os dois campos convivem: o `reason` segu
 | `financial` | `arrependimento` | `aperto_financeiro` |
 | `found_cheaper` | `cobranca_preco` | `achou_caro` |
 | `upsell_regret` | `cobranca_preco` | `upsell_nao_intencional` |
-| `duplicate_or_overcharge` | `cobranca_preco` | `cobranca_repetida` ou `preco_inesperado` |
+| `duplicate_or_overcharge` | `cobranca_preco` | `cobranca_repetida` (mesmo valor), `preco_inesperado` (total, taxa ou moeda) ou `upsell_nao_intencional` (item ou quantidade extra) |
 | `medical` | `saude` | `interacao_medicamento`, `medico_ou_condicao`, `efeito_colateral`, `alergia_ingrediente` ou `outro` |
 | `cancel_order` | `cancelamento_sem_motivo` | sem submotivo |
 | `refund_status` | `acompanhamento_reembolso` | `reembolso_nao_recebido`, `instrucoes_devolucao`, `informa_devolucao`, `reembolso_menor`, `cancelamento_nao_respeitado` ou `outro` |
