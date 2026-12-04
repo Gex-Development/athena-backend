@@ -21,15 +21,18 @@ def juntar(padrao: str, campo: str) -> list:
     return [item for arquivo in sorted(PASTA.glob(padrao)) for item in ler_lista(arquivo, campo)]
 
 
-def test_perguntas_e_taxonomia_sao_iguais_as_da_poc_menos_a_palavra_da_b2():
+def test_perguntas_e_taxonomia_sao_iguais_as_da_poc_menos_a_palavra_da_b2_e_o_status():
     perguntas = juntar("bloco_*.yaml", "perguntas")
     b2 = next(p for p in perguntas if p["codigo"] == "B2")
     b2["instrucao"] = b2["instrucao"].replace("answer nenhuma", "answer none")
     taxonomia = yaml.safe_load((PASTA / "taxonomia_0_regras.yaml").read_text(encoding="utf-8"))
     taxonomia["motivos"] = juntar("taxonomia_[1-9]_*.yaml", "motivos")
+    status = taxonomia.pop("status")
+    taxonomia["status"] = "proposta_para_revisao"
 
     assert assinatura(perguntas) == SHA_PERGUNTAS
     assert assinatura(taxonomia) == SHA_TAXONOMIA
+    assert status == "publicada"
 
 
 def test_tem_15_motivos_64_submotivos_e_32_perguntas():

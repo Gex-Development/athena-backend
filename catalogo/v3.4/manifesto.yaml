@@ -9,6 +9,7 @@ mudancas:
 - 'C7: A10 só com devolução feita (rastreio, RMA); intenção de devolver = não. A7: confuso com upsell mas reconhece
   a compra = não. Caso 002. Decisões do Gabriel em 01/10.'
 - 'Na Athena: a instrução da B2 manda responder nenhuma, que é o nome da opção; na POC dizia none.'
+- 'Na Athena: a taxonomia v3.12 passa de proposta_para_revisao para publicada, com os 15 motivos e os 64 submotivos
+  revisados; na POC o status segue proposta_para_revisao.'
 pendente:
 - Certificação das perguntas.
-- Revisão de submotivos com o Gabriel (FR-028).
