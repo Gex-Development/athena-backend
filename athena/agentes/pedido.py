@@ -10,6 +10,7 @@ import httpx
 
 from athena.agentes.medidor import Gasto, contar, gasto_da_falha, medido
 from athena.agentes.modelos import Entrada, Falta, SaidaPedido
+from athena.agentes.regras import codigos_citados
 from athena.eventos.medicao import Medicao
 from athena.ferramentas.contratos import (
     EntradaBuscaPedido,
@@ -49,10 +50,6 @@ class LakeForaDoAr(Exception):
     pass
 
 
-class RastreioIncerto(Exception):
-    pass
-
-
 @dataclass(frozen=True)
 class Fontes:
     pedidos: FontePedidos | None = None
@@ -86,6 +83,25 @@ def fichas_dos_pedidos(
 ) -> list[FichaPedido]:
     pares = zip(identificacao.pedidos, pedidos[:MAX_FICHAS], strict=False)
     return [montar_ficha(p.grupo, normalizar_codigo(achado.codigo)) for p, achado in pares]
+
+
+def da_frente(grupo: Grupo, codigo: str) -> bool:
+    alvo = normalizar_codigo(codigo)
+    return any(
+        i.tipo == "front" and normalizar_codigo(i.codigo or "") == alvo for i in grupo.itens
+    )
+
+
+def pedido_principal(
+    identificacao: Identificacao, pedidos: Sequence[PedidoEncontrado], citados: set[str]
+) -> int | None:
+    indices = range(min(len(pedidos), len(identificacao.pedidos), MAX_FICHAS))
+    citado = [n for n in indices if normalizar_codigo(pedidos[n].codigo) in citados]
+    if citado:
+        return citado[0] if len(citado) == 1 else None
+    grupos = identificacao.pedidos
+    extras = [n for n in indices if not da_frente(grupos[n].grupo, pedidos[n].codigo)]
+    return extras[0] if len(extras) == 1 else None
 
 
 def chaves_da_busca(entrada: Entrada) -> EntradaBuscaPedido | None:
@@ -136,14 +152,22 @@ class Buscador:
         faltas: list[Falta] = []
         with ThreadPoolExecutor(CONSULTAS_JUNTAS) as fios:
             ficha = fios.submit(copy_context().run, self.ficha, saida.pedidos, fonte, faltas)
-            rastreios = fios.submit(copy_context().run, self.rastreios, saida.pedidos, faltas)
+            envios = fios.submit(copy_context().run, self.envios, saida.pedidos)
             resumo = fios.submit(copy_context().run, self.resumo, identificacao, conversa, faltas)
+        fichas = fichas_dos_pedidos(identificacao, saida.pedidos)
+        principal = ficha.result()
+        if principal is None and len(saida.pedidos) > 1:
+            citados = set(codigos_citados(entrada.falas))
+            n = pedido_principal(identificacao, saida.pedidos, citados)
+            principal = fichas[n] if n is not None and n < len(fichas) else None
+        lidos = envios.result()
         return SaidaPedido(
             situacao=saida.status,
             pedidos=saida.pedidos,
-            ficha=ficha.result(),
-            fichas=fichas_dos_pedidos(identificacao, saida.pedidos),
-            rastreios=rastreios.result(),
+            ficha=principal,
+            fichas=fichas,
+            rastreios=self.rastreios(saida.pedidos, lidos, faltas),
+            envios={codigo: lido for codigo, lido in lidos.items() if lido is not None},
             nao_consultados=sorted(faltas),
             resumo=resumo.result(),
         )
@@ -191,19 +215,39 @@ class Buscador:
 
         return ou_nada("ficha", ler, None, faltas)
 
-    def rastreios(self, pedidos: Sequence[PedidoEncontrado], faltas: list[Falta]) -> list[Rastreio]:
+    def envios(self, pedidos: Sequence[PedidoEncontrado]) -> dict[str, list[Rastreio] | None]:
         fonte = self.fontes.rastreios
-        if fonte is None or len(pedidos) != 1 or pedidos[0].codigo_incerto:
+        if fonte is None:
+            return {}
+
+        def ler(pedido: PedidoEncontrado) -> list[Rastreio] | None:
+            busca = EntradaRastreio(codigo=pedido.codigo, plataforma=pedido.plataforma)
+            try:
+                saida = lake_rastreio(busca, fonte)
+            except Exception as falha:
+                logger.warning("Rastreio do pedido sem consulta (%s)", type(falha).__name__)
+                return None
+            return saida.rastreios if saida.situacao == "pedido_achado" else None
+
+        escolhidos = list(pedidos[:MAX_FICHAS])
+        with ThreadPoolExecutor(CONSULTAS_JUNTAS) as fios:
+            tarefas = [fios.submit(copy_context().run, ler, pedido) for pedido in escolhidos]
+        lidos = (tarefa.result() for tarefa in tarefas)
+        return {p.codigo: lido for p, lido in zip(escolhidos, lidos, strict=True)}
+
+    def rastreios(
+        self,
+        pedidos: Sequence[PedidoEncontrado],
+        lidos: dict[str, list[Rastreio] | None],
+        faltas: list[Falta],
+    ) -> list[Rastreio]:
+        if self.fontes.rastreios is None or len(pedidos) != 1 or pedidos[0].codigo_incerto:
             return []
-        codigo, plataforma = pedidos[0].codigo, pedidos[0].plataforma
-
-        def ler() -> list[Rastreio]:
-            saida = lake_rastreio(EntradaRastreio(codigo=codigo, plataforma=plataforma), fonte)
-            if saida.situacao != "pedido_achado":
-                raise RastreioIncerto
-            return saida.rastreios
-
-        return ou_nada("rastreio", ler, [], faltas)
+        lido = lidos.get(pedidos[0].codigo)
+        if lido is None:
+            faltas.append("rastreio")
+            return []
+        return lido
 
     def resumo(
         self, identificacao: Identificacao, conversa: Conversa, faltas: list[Falta]

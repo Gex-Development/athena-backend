@@ -8,7 +8,7 @@ from athena.lake.executor import Linha
 SEM_TRANSPORTADORA = "nao_identificada"
 CONSULTA = f"""
 SELECT t.id_cliente, t.id_transacao_gateway, f.id_fulfillment, f.ds_tracking, f.nm_transportadora,
-  f.cd_status_entrega, f.dt_fulfillment_utc
+  f.cd_status_entrega, f.dt_fulfillment_utc, f.dt_checagem_remessa
 FROM (
   SELECT id_transacao, id_transacao_gateway, id_cliente
   FROM fct_transacoes
@@ -27,6 +27,7 @@ def rastreio_da(linha: Linha) -> Rastreio:
         transportadora=transportadora if transportadora != SEM_TRANSPORTADORA else None,
         status=linha["cd_status_entrega"],
         enviado_em=momento(linha["dt_fulfillment_utc"]),
+        atualizado_em=momento(linha.get("dt_checagem_remessa")),
     )
 
 

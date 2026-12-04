@@ -1,6 +1,6 @@
 from athena.agentes.modelos import Entrada
 from athena.agentes.regras import Caso
-from athena.ferramentas.chatwoot.avisos import Desfecho, anotar, linha_do_time
+from athena.ferramentas.chatwoot.avisos import Desfecho
 from athena.ferramentas.contratos import Canal, Celula, EntradaGravacao
 
 ETIQUETA_PRINCIPAL = "athena-ai"
@@ -27,8 +27,6 @@ def encaminhar(gravacao: EntradaGravacao, entrada: Entrada, caso: Caso) -> Entra
     do_canal = ETIQUETAS_DO_CANAL.get(entrada.canal, [])
     etiquetas = [ETIQUETA_PRINCIPAL, *gravacao.etiquetas, *do_canal]
     nota, razao = gravacao.nota_privada, razao_sem_time(entrada, caso)
-    if nota and razao:
-        nota = anotar(nota, linha_do_time(razao))
     celula = None if razao else caso.avaliacao.risco.celula
     lida = caso.avaliacao.risco.celula if caso.avaliacao.celula_lida else None
     pede = razao in ("ja_tem", "com_agente") and not fila_do_sms(entrada, caso)

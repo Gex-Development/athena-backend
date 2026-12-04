@@ -125,7 +125,8 @@ def pedido_do_briefing(pedido: PedidoDeTexto, achado: PedidoEncontrado) -> Pedid
     ficha = pedido.pedido.ficha
     if ficha and (ficha.plataforma, ficha.codigo) != (achado.plataforma, achado.codigo):
         ficha = None
-    rastreios = pedido.pedido.rastreios if len(pedido.pedido.pedidos) == 1 else []
+    unico = pedido.pedido.rastreios if len(pedido.pedido.pedidos) == 1 else []
+    rastreios = pedido.pedido.envios.get(achado.codigo) or unico
     comprado = achado.comprado_em
     return PedidoDoBriefing(
         codigo=achado.codigo,

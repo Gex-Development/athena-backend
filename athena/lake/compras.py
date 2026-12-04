@@ -61,6 +61,7 @@ grupos AS (
 )
 SELECT t.cd_gateway, t.id_grupo_pedido, t.id_transacao, t.id_transacao_gateway, t.id_cliente,
   t.dt_transacao_utc, t.cd_tipo_item, t.nm_produto, p.nm_produto_casa, t.vl_coletado_usd,
+  t.qt_unidades,
   t.vl_coletado_usd - t.vl_iva_usd - t.vl_frete_cobrado_usd AS vl_sem_taxas_usd,
   c.telefone, c.clientes_no_telefone,
   e.id_evento, e.cd_tipo_evento, e.vl_evento_usd, e.vl_evento_iva_usd, e.dt_evento_utc,

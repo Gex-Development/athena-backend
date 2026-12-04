@@ -1,4 +1,5 @@
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from functools import cache
 
 from athena.agentes.modelos import Decisao
@@ -22,15 +23,6 @@ PEDIDO = {
     "sem_grupo_na_janela": "nenhuma compra no período do caso",
     "indisponivel": "não consultado, a base de pedidos está fora",
 }
-RAZAO = {
-    "so_humano": "este caso é sempre de uma pessoa",
-    "falta_dado": "falta dado para escrever",
-    "checagem": "não aprovado na conferência",
-    "sem_confianca": "o motivo precisa ser confirmado",
-    "oferta": "a oferta precisa de uma pessoa",
-    "pedido": "o pedido precisa ser confirmado",
-    "aviso": "revise o aviso antes de enviar",
-}
 DESFECHO = {
     "sem_estorno": "sem estorno",
     "estorno_parcial": "estorno parcial",
@@ -39,24 +31,22 @@ DESFECHO = {
     "disputa": "em disputa",
 }
 MAX_PEDIDOS = 6
-PLATAFORMAS = {
-    "buygoods": "BuyGoods",
-    "clickbank": "ClickBank",
-    "cartpanda": "Cartpanda",
-    "digistore": "Digistore24",
-    "digistore24": "Digistore24",
-    "perfectpay": "PerfectPay",
-    "pagamerican": "PagAmerican",
-}
-CORTADA = "a nota completa foi recusada, e parte dela ficou de fora"
 ANOTADOS = {"ia_motivo": "motivo", "ia_confianca": "confiança"}
 PRIORIDADES = ("P3", "P2", "P1", "P0")
 PRIORIDADE = {
-    "P0": "prioridade máxima, exige atenção imediata",
-    "P1": "prioridade alta, atender antes das demais",
-    "P2": "prioridade média, atender na ordem da fila",
-    "P3": "prioridade baixa, sem urgência",
+    "P0": "máxima, exige atenção imediata",
+    "P1": "alta, atender antes das demais",
+    "P2": "média, atender na ordem da fila",
+    "P3": "baixa, sem urgência",
 }
+ENVIO = {
+    "processado": "enviado",
+    "nao_processado": "ainda não enviado",
+    "em_transito": "a caminho",
+    "entregue": "entregue",
+    "devolvido": "devolvido",
+}
+SEM_RASTREIO = "Rastreio não encontrado"
 FATOR = {
     "valor": "valor do pedido",
     "ameaca_disputa": "ameaça de disputa",
@@ -88,57 +78,89 @@ def descrever_motivo(lida: Classificacao, razao: str) -> str:
     return "- **Motivo:** o agente não classificou esta conversa"
 
 
-def descrever_pedido(achado: PedidoEncontrado, ficha: FichaPedido | None) -> str:
-    comprado = achado.comprado_em
-    dia = f"{comprado.astimezone(NOVA_YORK):%d/%m/%Y}" if comprado else None
-    plataforma = PLATAFORMAS.get(achado.plataforma.lower(), achado.plataforma)
-    partes = [achado.produto, plataforma, dia]
+def no_dia(momento: datetime | None) -> str | None:
+    return f"{momento.astimezone(NOVA_YORK):%d/%m/%Y}" if momento else None
+
+
+def descrever_envio(rastreios: Sequence[Rastreio] | None) -> str:
+    com_codigo = [r for r in rastreios or () if r.codigo_rastreio]
+    if not com_codigo:
+        return SEM_RASTREIO
+    envio = com_codigo[0]
+    status = ENVIO.get(envio.status or "", (envio.status or "").replace("_", " "))
+    quando = no_dia(envio.atualizado_em or envio.enviado_em)
+    partes = [envio.transportadora, status, f"última atualização em {quando}" if quando else None]
+    return f"`{envio.codigo_rastreio}` — " + ", ".join(filter(None, partes))
+
+
+def descrever_valor(ficha: FichaPedido) -> str:
+    valor = f"US$ {ficha.valor_cobrado_usd:.2f}"
+    if ficha.desfecho == "disputa":
+        return f"{valor} (em disputa)"
+    if ficha.estornado_usd:
+        return f"{valor} ({DESFECHO[ficha.desfecho]} de US$ {ficha.estornado_usd:.2f})"
+    return valor
+
+
+def descrever_pedido(
+    achado: PedidoEncontrado, ficha: FichaPedido | None, envios: Sequence[Rastreio] | None
+) -> list[str]:
+    unidades = f" {ficha.unidades} Units" if ficha and ficha.unidades else ""
+    produto = f"{achado.produto or 'produto não identificado'}{unidades}"
+    linhas = [f"- **Pedido:** {produto}", f"- **Número do pedido:** {achado.codigo}"]
     if ficha:
-        estorno = f" de US$ {ficha.estornado_usd:.2f}" if ficha.estornado_usd else ""
-        garantia = f"garantia até {ficha.garantia_ate:%d/%m/%Y}" if ficha.garantia_ate else None
-        cobrado = f"cobrado US$ {ficha.valor_cobrado_usd:.2f}"
-        partes += [cobrado, DESFECHO[ficha.desfecho] + estorno, garantia]
-    partes.append("fora da garantia" if achado.fora_da_garantia else None)
-    return f"- `{achado.codigo}` — " + ", ".join(filter(None, partes))
-
-
-def descrever_rastreio(rastreio: Rastreio) -> str:
-    enviado, entregue = rastreio.enviado_em, rastreio.entregue_em
-    partes = [
-        rastreio.transportadora,
-        rastreio.status,
-        f"enviado em {enviado.astimezone(NOVA_YORK):%d/%m/%Y}" if enviado else None,
-        f"entregue em {entregue.astimezone(NOVA_YORK):%d/%m/%Y}" if entregue else None,
-    ]
-    return f"- **Rastreio:** `{rastreio.codigo_rastreio}` — " + ", ".join(filter(None, partes))
+        linhas.append(f"- **Valor:** {descrever_valor(ficha)}")
+    if comprado := no_dia(achado.comprado_em):
+        linhas.append(f"- **Data de compra:** {comprado}")
+    garantia = ficha.garantia_ate if ficha else None
+    vigencia = "vencida em" if achado.fora_da_garantia else "válida até"
+    if garantia:
+        linhas.append(f"- **Garantia:** {vigencia} {garantia:%d/%m/%Y}")
+    elif achado.fora_da_garantia:
+        linhas.append("- **Garantia:** vencida")
+    return [*linhas, f"- **Rastreio:** {descrever_envio(envios)}"]
 
 
 def chave_do_pedido(plataforma: str, codigo: str) -> tuple[str, str]:
     return plataforma, normalizar_codigo(codigo)
 
 
-def listar_pedidos(caso: Caso) -> list[str]:
+def envios_do(caso: Caso, achado: PedidoEncontrado) -> list[Rastreio] | None:
+    pedido = caso.pedido
+    if achado.codigo in pedido.envios:
+        return pedido.envios[achado.codigo]
+    return pedido.rastreios if len(pedido.pedidos) == 1 else None
+
+
+def listar_pedidos(caso: Caso) -> str:
     achados = caso.pedido.pedidos
+    if not achados:
+        return f"- **Pedido:** {PEDIDO[caso.pedido.situacao]}"
     fichas = [*caso.pedido.fichas, caso.pedido.ficha]
     por_codigo = {chave_do_pedido(f.plataforma, f.codigo): f for f in fichas if f}
-    linhas = [
-        descrever_pedido(achado, por_codigo.get(chave_do_pedido(achado.plataforma, achado.codigo)))
+    blocos = [
+        descrever_pedido(
+            achado,
+            por_codigo.get(chave_do_pedido(achado.plataforma, achado.codigo)),
+            envios_do(caso, achado),
+        )
         for achado in achados[:MAX_PEDIDOS]
     ]
     if len(achados) > MAX_PEDIDOS:
-        linhas.append(f"- e mais {len(achados) - MAX_PEDIDOS} pedido(s) do mesmo cliente")
-    return linhas + [descrever_rastreio(r) for r in caso.pedido.rastreios if r.codigo_rastreio]
+        blocos[-1].append(f"- e mais {len(achados) - MAX_PEDIDOS} pedido(s) do mesmo cliente")
+    return f"\n\n{avisos.PEDIDO}\n".join("\n".join(bloco) for bloco in blocos)
 
 
 def codigos_do_caso(caso: Caso) -> list[str]:
-    rastreios = [r.codigo_rastreio for r in caso.pedido.rastreios if r.codigo_rastreio]
+    envios = [*caso.pedido.rastreios, *(r for lista in caso.pedido.envios.values() for r in lista)]
+    rastreios = [r.codigo_rastreio for r in envios if r.codigo_rastreio]
     return [*rastreios, *(achado.codigo for achado in caso.pedido.pedidos)]
 
 
 def descrever_prioridade(risco: Risco) -> str:
     faltam = ", ".join(FATOR.get(nome, nome) for nome in risco.sem_leitura)
-    nivel = risco.prioridade.value
-    return f"{nivel} — {PRIORIDADE[nivel]}" + (f" (sem ler: {faltam})" if faltam else "")
+    sentido = PRIORIDADE[risco.prioridade.value]
+    return sentido + (f" (sem ler: {faltam})" if faltam else "")
 
 
 def montar_nota(
@@ -151,47 +173,42 @@ def montar_nota(
 ) -> str:
     risco, oferta, rascunho = caso.avaliacao.risco, caso.oferta, caso.rascunho
     incerto = caso.pedido.pedidos and pedido_incerto(caso.pedido, caso.citados)
-    faltas = ", ".join(caso.pedido.nao_consultados)
     razao = decisao.motivo
-    duvida = ", a confirmar" if incerto and razao != "pedido" else ""
-    duvida += f"; não consultado: {faltas}" if faltas else ""
     classificacao = [
         descrever_motivo(caso.classificacao, razao),
         f"- **Prioridade:** {descrever_prioridade(risco)}",
     ]
-    pedido = [f"- **Situação:** {PEDIDO[caso.pedido.situacao]}{duvida}", *listar_pedidos(caso)]
     if oferta:
         humana = razao != "oferta" and (incerto or oferta_de_uma_pessoa(oferta))
         pessoa = ", precisa de uma pessoa" if humana else ""
-        pedido.append(f"- **Oferta:** {oferta.percentual:.0%}, US$ {oferta.valor_usd:.2f}{pessoa}")
-    dito = " ".join((rascunho.falta or "").split()) if completa else CORTADA
-    atencao = [f"- {item}" for item in (RAZAO.get(razao), dito) if item]
+        valor = f"{oferta.percentual:.0%}, US$ {oferta.valor_usd:.2f}{pessoa}"
+        classificacao.append(f"- **Oferta:** {valor}")
     texto = rascunho.texto if completa and caso.checagem.aprovada else None
     citado = [f"> {linha}".rstrip() for linha in (texto or "").strip().splitlines()]
-    nota = anotar(anotar(titulo, *classificacao), *pedido, secao=avisos.PEDIDO)
+    nota = anotar(anotar(titulo, *classificacao), listar_pedidos(caso), secao=avisos.PEDIDO)
     if resumo and completa:
         nota = anotar(nota, resumo, secao=avisos.RESUMO)
-    nota = anotar(nota, *atencao, secao=avisos.ATENCAO)
     nota = anotar(nota, *citado, secao=avisos.RESPOSTA)
     return anotar(nota, *outras, secao=avisos.OUTRAS)
 
 
 def montar_atributos(caso: Caso) -> dict[str, str | int | float | bool | None]:
     lida, risco = caso.classificacao, caso.avaliacao.risco
+    pedidos = ", ".join(dict.fromkeys(achado.codigo for achado in caso.pedido.pedidos))
     return {
-        "ia_motivo": lida.motivo,
+        "ia_motivo": lida.motivo or lida.provavel,
         "ia_submotivo": lida.submotivo,
         "ia_confianca": lida.confianca.value,
         "ia_celula": risco.celula.value,
         "ia_prioridade": risco.prioridade.value,
         "ia_risco": risco.score,
         "ia_irritacao": caso.avaliacao.irritacao,
+        "ia_pedidos": pedidos or None,
     }
 
 
 def montar_leitura(caso: Caso) -> dict[str, str | int | float | bool | None]:
-    lida = caso.classificacao
-    return montar_atributos(caso) | {"ia_motivo": lida.motivo or lida.provavel}
+    return montar_atributos(caso)
 
 
 def prioridade_subiu(antes: str, agora: str) -> bool:
@@ -200,6 +217,8 @@ def prioridade_subiu(antes: str, agora: str) -> bool:
 
 
 def dito(chave: str, valor: str) -> str:
+    if chave == "ia_prioridade":
+        return PRIORIDADE.get(valor, valor).split(",")[0]
     return nome_do_motivo(valor) if chave == "ia_motivo" else valor.replace("_", " ")
 
 

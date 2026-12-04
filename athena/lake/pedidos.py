@@ -19,6 +19,11 @@ from athena.lake.compras import (
 from athena.lake.executor import Linha
 
 
+def unidades(texto: str | None) -> int | None:
+    lido = valor(texto)
+    return int(lido) if lido is not None and lido > 0 else None
+
+
 def campos_do_item(linha: Linha) -> dict[str, Any]:
     return {
         "codigo": linha["id_transacao_gateway"],
@@ -27,6 +32,7 @@ def campos_do_item(linha: Linha) -> dict[str, Any]:
         "comprado_em": momento(linha["dt_transacao_utc"]),
         "cobrado_usd": valor(linha["vl_coletado_usd"]),
         "sem_taxas_usd": valor(linha["vl_sem_taxas_usd"]),
+        "unidades": unidades(linha.get("qt_unidades")),
     }
 
 

@@ -38,6 +38,7 @@ class Item(DoLake):
     cobrado_usd: Decimal
     sem_taxas_usd: Decimal | None = None
     fonte_trafego: str | None = None
+    unidades: int | None = None
 
 
 class Estorno(DoLake):

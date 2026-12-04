@@ -75,6 +75,7 @@ def montar_ficha(grupo: Grupo, codigo: str) -> FichaPedido:
     cobrado = sum((item.cobrado_usd for item in itens), ZERO)
     comprado_em = min((item.comprado_em for item in itens), default=grupo.comprado_em)
     em_disputa = any(estorno.disputa for estorno in grupo.estornos)
+    contadas = [item.unidades for item in itens if item.unidades is not None]
     return FichaPedido(
         codigo=codigo,
         plataforma=grupo.gateway,
@@ -84,6 +85,7 @@ def montar_ficha(grupo: Grupo, codigo: str) -> FichaPedido:
         estornado_usd=sum((e.total_usd for e in estornos), ZERO),
         desfecho="disputa" if em_disputa else desfecho_do_dinheiro(cobrado, estornos),
         garantia_ate=fim_da_garantia(comprado_em),
+        unidades=sum(contadas) if itens and len(contadas) == len(itens) else None,
     )
 
 

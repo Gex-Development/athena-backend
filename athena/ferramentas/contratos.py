@@ -220,6 +220,7 @@ class FichaPedido(Modelo):
     estornado_usd: Decimal = Decimal("0")
     desfecho: Desfecho
     garantia_ate: date | None = None
+    unidades: int | None = None
 
 
 class SaidaFicha(Modelo):
@@ -244,6 +245,7 @@ class Rastreio(Modelo):
     status: str | None = None
     enviado_em: AwareDatetime | None = None
     entregue_em: AwareDatetime | None = None
+    atualizado_em: AwareDatetime | None = None
 
 
 class SaidaRastreio(Modelo):
