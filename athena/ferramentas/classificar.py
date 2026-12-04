@@ -30,8 +30,8 @@ def ler_submotivo(consulta: Consulta, motivo: Motivo) -> tuple[str | None, float
 
 
 def classificar_conversa(entrada: EntradaClassificacao, sensor: Sensor) -> SaidaClassificacao:
-    mensagens = mensagens_em_ordem(entrada.falas)
-    if not any(m.autor == "cliente" for m in mensagens):
+    mensagens = [m for m in mensagens_em_ordem(entrada.falas) if m.autor == "cliente"]
+    if not mensagens:
         return sem_fala_do_cliente(sensor.catalogo.versao)
     estado = montar(mensagens, None, entrada.canal, entrada.produto, entrada.resumo_pedido)
     consulta = sensor.abrir(entrada.conversa_id, estado)
