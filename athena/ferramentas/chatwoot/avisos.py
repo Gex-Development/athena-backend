@@ -4,28 +4,41 @@ type Desfecho = Literal[
     "atribuido", "mantido", "sem_time", "recusado", "ja_tem", "com_agente", "duvida", "sms"
 ]
 
-LINHA_DA_CELULA = "Célula:"
+TITULO = "🧠 **Classificação Athena**"
+CLASSIFICACAO = "**📋 Classificação**"
+PEDIDO = "**📦 Pedido**"
+MUDANCAS = "**🔄 O que mudou**"
+ATENCAO = "**📌 Atenção**"
+RESPOSTA = "**💬 Resposta sugerida**"
+ORDEM = (CLASSIFICACAO, PEDIDO, MUDANCAS, ATENCAO, RESPOSTA)
 LINHA_DO_TIME: dict[Desfecho, str] = {
-    "atribuido": "Time: {celula}, atribuído pela Athena",
-    "mantido": "Time: mantido; outra pessoa ou automação mexeu no time da conversa",
-    "sem_time": "Time: não atribuído; falta um time válido para a célula {celula} na configuração",
-    "recusado": "Time: não atribuído; o Chatwoot não confirmou o time da célula {celula}",
-    "ja_tem": "Time: mantido; a conversa já tinha time quando foi lida",
-    "com_agente": "Time: não atribuído pela Athena; a conversa já tem um agente responsável",
-    "duvida": "Time: não atribuído pela Athena; a célula precisa ser confirmada",
-    "sms": "Time: não atribuído pela Athena; conversa de SMS fora da Retenção segue na fila do SMS",
+    "atribuido": "atribuído pela Athena",
+    "mantido": "mantido; outra pessoa ou automação mexeu no time da conversa",
+    "sem_time": "não atribuído; falta um time válido para esta célula na configuração",
+    "recusado": "não atribuído; o Chatwoot não confirmou o time desta célula",
+    "ja_tem": "mantido; a conversa já tinha time quando foi lida",
+    "com_agente": "não atribuído pela Athena; a conversa já tem um agente responsável",
+    "duvida": "não atribuído pela Athena; a célula precisa ser confirmada",
+    "sms": "não atribuído pela Athena; conversa de SMS fora da Retenção segue na fila do SMS",
 }
-LINHA_DE_TIME = "Time:"
-REPASSE = "Orientação: repassar a conversa para o time {celula}"
-ETIQUETAS_RECUSADAS = "Etiquetas não confirmadas pelo Chatwoot: {etiquetas}"
+REPASSE = "- **Orientação:** repassar a conversa para o time {celula}"
+ETIQUETAS_RECUSADAS = "- etiquetas não confirmadas pelo Chatwoot: {etiquetas}"
 
 
-def linha_do_time(desfecho: Desfecho, celula: str = "") -> str:
-    return LINHA_DO_TIME[desfecho].format(celula=celula)
+def linha_do_time(desfecho: Desfecho) -> str:
+    return f"- **Time:** {LINHA_DO_TIME[desfecho]}"
 
 
-def anotar(nota: str, *avisos: str, depois: str = LINHA_DA_CELULA) -> str:
-    linhas = nota.split("\n")
-    marcadas = (n for n, linha in enumerate(linhas, 1) if linha.startswith(depois))
-    posicao = next(marcadas, len(linhas))
-    return "\n".join([*linhas[:posicao], *avisos, *linhas[posicao:]])
+def anotar(nota: str, *itens: str, secao: str = CLASSIFICACAO) -> str:
+    if not itens:
+        return nota
+    blocos = nota.split("\n\n")
+    titulos = [bloco.partition("\n")[0] for bloco in blocos]
+    if secao not in titulos:
+        seguintes = ORDEM[ORDEM.index(secao) + 1 :]
+        posicao = next((n for n, t in enumerate(titulos) if t in seguintes), len(blocos))
+        blocos.insert(posicao, secao)
+        titulos.insert(posicao, secao)
+    posicao = titulos.index(secao)
+    blocos[posicao] = "\n".join([blocos[posicao], *itens])
+    return "\n\n".join(blocos)

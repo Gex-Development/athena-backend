@@ -6,6 +6,7 @@ from sqlalchemy import Engine, text
 from athena.agentes.modelos import Entrada
 from athena.config.settings import Settings
 from athena.eventos.registro import TipoEvento, registrar
+from athena.ferramentas.chatwoot.avisos import ATENCAO, TITULO
 from athena.ferramentas.contratos import EntradaGravacao
 
 JANELA_DO_DUPLICADO = timedelta(hours=24)
@@ -28,11 +29,17 @@ ORIGINAL = text(
 TRAVAR_CONTATO = text("SELECT pg_advisory_xact_lock(hashtextextended('guarda:' || :contato, 0))")
 RESERVA = {"passo": "entrada", "acao": "assinatura"}
 DUPLICADA = (
-    "O mesmo contato abriu outra conversa com o mesmo assunto e a mesma primeira mensagem"
-    " nas últimas 24 horas."
+    "**🔁 Conversa duplicada**\n"
+    "- o mesmo contato abriu outra conversa com o mesmo assunto e a mesma primeira mensagem"
+    " nas últimas 24 horas\n"
+    "- **Conversa original:** {link}"
 )
-RAJADA = "Contato em rajada: abriu conversas acima do limite. Prioridade P0, para uma pessoa."
-SEM_RESPOSTA = "A Athena não classificou esta conversa nem sugeriu resposta."
+RAJADA = (
+    "**🚨 Contato em rajada**\n"
+    "- abriu conversas acima do limite\n"
+    "- **Prioridade:** P0, para uma pessoa"
+)
+SEM_RESPOSTA = f"{ATENCAO}\n- a Athena não classificou esta conversa nem sugeriu resposta"
 
 
 def assinar(assunto: object, primeira: str) -> str | None:
@@ -66,14 +73,13 @@ def link_da_conversa(settings: Settings, conversa_id: int) -> str:
 
 
 def aviso_da_barrada(entrada: Entrada, link: str | None, em_rajada: bool) -> EntradaGravacao:
-    linhas = ["Athena: conversa duplicada" if link else "Athena: contato em rajada"]
-    linhas += [DUPLICADA, f"Conversa original: {link}"] if link else []
-    linhas += [RAJADA] if em_rajada else []
+    blocos = [TITULO, DUPLICADA.format(link=link)] if link else [TITULO]
+    blocos += [RAJADA] if em_rajada else []
     return EntradaGravacao(
         conversa_id=entrada.mensagem.conversa_id,
         mensagem_id=entrada.mensagem_id,
         atributos={"ia_prioridade": PRIORIDADE_DA_RAJADA} if em_rajada else {},
         etiquetas=[ETIQUETA_DE_DUPLICADO] if link else [],
-        nota_privada="\n".join([*linhas, SEM_RESPOSTA]),
+        nota_privada="\n\n".join([*blocos, SEM_RESPOSTA]),
         resolver=bool(link),
     )

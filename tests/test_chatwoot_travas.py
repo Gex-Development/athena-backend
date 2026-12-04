@@ -100,6 +100,7 @@ def test_atributos(atributos, motivo):
     ("texto", "motivo"),
     [
         ("Sugestão da Athena: responder sobre o rastreio.", None),
+        ("🧠 **Classificação Athena**\n\n**💬 Resposta sugerida**\n> Hello\n>\n> Ana", None),
         ("a" * 5_000, None),
         (f"escreva para {CLIENTE}", "dado_pessoal"),
         (f"veja https://x.com/?c={CLIENTE.replace('@', '%40')}", "dado_pessoal"),
