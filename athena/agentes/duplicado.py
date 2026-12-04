@@ -6,7 +6,7 @@ from sqlalchemy import Engine, text
 from athena.agentes.modelos import Entrada
 from athena.config.settings import Settings
 from athena.eventos.registro import TipoEvento, registrar
-from athena.ferramentas.chatwoot.avisos import ATENCAO, TITULO
+from athena.ferramentas.chatwoot.avisos import TITULO
 from athena.ferramentas.contratos import EntradaGravacao
 
 JANELA_DO_DUPLICADO = timedelta(hours=24)
@@ -32,14 +32,15 @@ DUPLICADA = (
     "**🔁 Conversa duplicada**\n"
     "- o mesmo contato abriu outra conversa com o mesmo assunto e a mesma primeira mensagem"
     " nas últimas 24 horas\n"
+    "- a Athena não classificou esta conversa; o atendimento segue na conversa original\n"
     "- **Conversa original:** {link}"
 )
 RAJADA = (
     "**🚨 Contato em rajada**\n"
     "- abriu conversas acima do limite\n"
-    "- **Prioridade:** P0, para uma pessoa"
+    "- a Athena não classificou esta conversa nem sugeriu resposta\n"
+    "- **Prioridade:** máxima, para uma pessoa"
 )
-SEM_RESPOSTA = f"{ATENCAO}\n- a Athena não classificou esta conversa nem sugeriu resposta"
 
 
 def assinar(assunto: object, primeira: str) -> str | None:
@@ -80,6 +81,6 @@ def aviso_da_barrada(entrada: Entrada, link: str | None, em_rajada: bool) -> Ent
         mensagem_id=entrada.mensagem_id,
         atributos={"ia_prioridade": PRIORIDADE_DA_RAJADA} if em_rajada else {},
         etiquetas=[ETIQUETA_DE_DUPLICADO] if link else [],
-        nota_privada="\n\n".join([*blocos, SEM_RESPOSTA]),
+        nota_privada="\n\n".join(blocos),
         resolver=bool(link),
     )
