@@ -5,7 +5,14 @@ from athena.agentes.modelos import Decisao
 from athena.agentes.regras import Caso, motivo_confirmado, oferta_de_uma_pessoa, pedido_incerto
 from athena.ferramentas.chatwoot import avisos
 from athena.ferramentas.chatwoot.avisos import anotar
-from athena.ferramentas.contratos import Classificacao, Risco
+from athena.ferramentas.contratos import (
+    Classificacao,
+    FichaPedido,
+    PedidoEncontrado,
+    Rastreio,
+    Risco,
+)
+from athena.identificacao.janela import NOVA_YORK
 from athena.sensor import catalogo
 
 PEDIDO = {
@@ -24,6 +31,14 @@ RAZAO = {
     "pedido": "o pedido precisa ser confirmado",
     "aviso": "revise o aviso antes de enviar",
 }
+DESFECHO = {
+    "sem_estorno": "sem estorno",
+    "estorno_parcial": "estorno parcial",
+    "estorno_com_restocking": "estorno com taxa de devolução",
+    "estorno_total": "estorno total",
+    "disputa": "em disputa",
+}
+MAX_PEDIDOS = 6
 CORTADA = "a nota completa foi recusada, e parte dela ficou de fora"
 ANOTADOS = {"ia_motivo": "motivo", "ia_celula": "célula", "ia_confianca": "confiança"}
 PRIORIDADES = ("P3", "P2", "P1", "P0")
@@ -58,13 +73,54 @@ def descrever_motivo(lida: Classificacao, razao: str) -> str:
     return "- **Motivo:** o agente não classificou esta conversa"
 
 
+def descrever_pedido(achado: PedidoEncontrado, ficha: FichaPedido | None) -> str:
+    comprado = achado.comprado_em
+    dia = f"{comprado.astimezone(NOVA_YORK):%d/%m/%Y}" if comprado else None
+    partes = [achado.produto, achado.plataforma, dia]
+    if ficha and (ficha.plataforma, ficha.codigo) == (achado.plataforma, achado.codigo):
+        estorno = f" de US$ {ficha.estornado_usd:.2f}" if ficha.estornado_usd else ""
+        garantia = f"garantia até {ficha.garantia_ate:%d/%m/%Y}" if ficha.garantia_ate else None
+        cobrado = f"cobrado US$ {ficha.valor_cobrado_usd:.2f}"
+        partes += [cobrado, DESFECHO[ficha.desfecho] + estorno, garantia]
+    partes.append("fora da garantia" if achado.fora_da_garantia else None)
+    return f"- `{achado.codigo}` — " + ", ".join(filter(None, partes))
+
+
+def descrever_rastreio(rastreio: Rastreio) -> str:
+    enviado, entregue = rastreio.enviado_em, rastreio.entregue_em
+    partes = [
+        rastreio.transportadora,
+        rastreio.status,
+        f"enviado em {enviado.astimezone(NOVA_YORK):%d/%m/%Y}" if enviado else None,
+        f"entregue em {entregue.astimezone(NOVA_YORK):%d/%m/%Y}" if entregue else None,
+    ]
+    return f"- **Rastreio:** `{rastreio.codigo_rastreio}` — " + ", ".join(filter(None, partes))
+
+
+def listar_pedidos(caso: Caso) -> list[str]:
+    achados = caso.pedido.pedidos
+    linhas = [descrever_pedido(achado, caso.pedido.ficha) for achado in achados[:MAX_PEDIDOS]]
+    if len(achados) > MAX_PEDIDOS:
+        linhas.append(f"- e mais {len(achados) - MAX_PEDIDOS} pedido(s) do mesmo cliente")
+    return linhas + [descrever_rastreio(r) for r in caso.pedido.rastreios if r.codigo_rastreio]
+
+
+def codigos_do_caso(caso: Caso) -> list[str]:
+    rastreios = [r.codigo_rastreio for r in caso.pedido.rastreios if r.codigo_rastreio]
+    return [*rastreios, *(achado.codigo for achado in caso.pedido.pedidos)]
+
+
 def descrever_prioridade(risco: Risco) -> str:
     faltam = ", ".join(FATOR.get(nome, nome) for nome in risco.sem_leitura)
     return risco.prioridade.value + (f" (sem ler: {faltam})" if faltam else "")
 
 
 def montar_nota(
-    caso: Caso, decisao: Decisao, completa: bool = True, resumo: str | None = None
+    caso: Caso,
+    decisao: Decisao,
+    completa: bool = True,
+    resumo: str | None = None,
+    titulo: str = avisos.TITULO,
 ) -> str:
     risco, oferta, rascunho = caso.avaliacao.risco, caso.oferta, caso.rascunho
     incerto = caso.pedido.pedidos and pedido_incerto(caso.pedido, caso.citados)
@@ -77,7 +133,7 @@ def montar_nota(
         f"- **Célula:** {avisos.nome_da_celula(risco.celula.value)}",
         f"- **Prioridade:** {descrever_prioridade(risco)}",
     ]
-    pedido = [f"- **Situação:** {PEDIDO[caso.pedido.situacao]}{duvida}"]
+    pedido = [f"- **Situação:** {PEDIDO[caso.pedido.situacao]}{duvida}", *listar_pedidos(caso)]
     if oferta:
         humana = razao != "oferta" and (incerto or oferta_de_uma_pessoa(oferta))
         pessoa = ", precisa de uma pessoa" if humana else ""
@@ -86,7 +142,7 @@ def montar_nota(
     atencao = [f"- {item}" for item in (RAZAO.get(razao), dito) if item]
     texto = rascunho.texto if completa and caso.checagem.aprovada else None
     citado = [f"> {linha}".rstrip() for linha in (texto or "").strip().splitlines()]
-    nota = anotar(anotar(avisos.TITULO, *classificacao), *pedido, secao=avisos.PEDIDO)
+    nota = anotar(anotar(titulo, *classificacao), *pedido, secao=avisos.PEDIDO)
     if resumo and completa:
         nota = anotar(nota, resumo, secao=avisos.RESUMO)
     nota = anotar(nota, *atencao, secao=avisos.ATENCAO)

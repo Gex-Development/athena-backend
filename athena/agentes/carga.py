@@ -4,7 +4,7 @@ from athena.agentes.duplicado import assinar
 from athena.agentes.modelos import Entrada, EntradaRecusada
 from athena.agentes.resumo import roteiro_de
 from athena.ferramentas.celula import reconhecer_48h
-from athena.ferramentas.chatwoot.avisos import TITULO
+from athena.ferramentas.chatwoot.avisos import TITULOS
 from athena.ferramentas.chatwoot.leitura import ClienteLeitura, Pagina
 from athena.ferramentas.chatwoot.modelos import Conversa
 from athena.ferramentas.chatwoot.modelos import Mensagem as DoChatwoot
@@ -65,7 +65,7 @@ def ate_a_mensagem(mensagens: Sequence[DoChatwoot], mensagem_id: int) -> list[Do
 
 def novas_de(mensagens: Sequence[DoChatwoot], mensagem_id: int) -> list[DoChatwoot]:
     ate = list(mensagens[: [m.id for m in mensagens].index(mensagem_id) + 1])
-    notas = [n for n, m in enumerate(ate) if m.privada and (m.texto or "").startswith(TITULO)]
+    notas = [n for n, m in enumerate(ate) if m.privada and (m.texto or "").startswith(TITULOS)]
     novas = [m for m in publicas(ate[notas[-1] + 1 :]) if texto_da(m)] if notas else []
     return novas if any(m.tipo == DO_CLIENTE for m in novas) else []
 
@@ -129,7 +129,7 @@ def montar_entrada(
         reclassificada=trocada,
         time_do_analista=(times or {}).get(conversa.time or 0) if trocada else None,
         novas=falas_de(novas_de(lidas.itens, item.mensagem_id)) if trocada else [],
-        roteiro=roteiro_de(publicas(lidas.itens), contato.nome) if trocada else [],
+        roteiro=roteiro_de(publicas(lidas.itens), contato.nome),
     )
 
 

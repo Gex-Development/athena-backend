@@ -12,12 +12,14 @@ type Desfecho = Literal[
     "do_analista",
 ]
 
-TITULO = "🧠 **Classificação Athena**"
-RESUMO = "**📝 Resumo da conversa**"
+TITULO = "🔎 **Classificação inicial · 🧠 Athena**"
+RECLASSIFICACAO = "🔀 **Reclassificação · 🧠 Athena**"
+TITULOS = (TITULO, RECLASSIFICACAO)
+RESUMO = "**📝 Resumo do caso**"
 CLASSIFICACAO = "**📋 Classificação**"
 PEDIDO = "**📦 Pedido**"
 MUDANCAS = "**🔄 O que mudou**"
-ATENCAO = "**📌 Atenção**"
+ATENCAO = "**📌 Pendências**"
 RESPOSTA = "**💬 Resposta sugerida**"
 ORDEM = (RESUMO, CLASSIFICACAO, PEDIDO, MUDANCAS, ATENCAO, RESPOSTA)
 CELULAS = {"sac": "SAC", "retencao": "Retenção", "bko": "BKO"}

@@ -22,6 +22,7 @@ from athena.agentes.modelos import (
 )
 from athena.agentes.nota import (
     anotar_mudancas,
+    codigos_do_caso,
     listar_mudancas,
     montar_atributos,
     montar_leitura,
@@ -30,6 +31,7 @@ from athena.agentes.nota import (
 from athena.agentes.passo import Contexto, Etapa, Execucao, Resumo
 from athena.eventos.medicao import Medicao, Passo
 from athena.eventos.registro import TipoEvento
+from athena.ferramentas.chatwoot import avisos
 from athena.ferramentas.chatwoot.estado import nome_da_etiqueta
 from athena.ferramentas.contratos import (
     Classificacao,
@@ -69,12 +71,12 @@ class Portas:
 
 
 def para_o_sensor(
-    entrada: Entrada, resumo: dict[str, JsonValue] | None = None
+    entrada: Entrada, resumo: dict[str, JsonValue] | None = None, toda: bool = False
 ) -> EntradaClassificacao:
     return EntradaClassificacao(
         conversa_id=entrada.mensagem.conversa_id,
         canal=entrada.canal,
-        falas=entrada.novas or entrada.falas,
+        falas=entrada.falas if toda else entrada.novas or entrada.falas,
         produto=entrada.produto,
         resumo_pedido=resumo,
     )
@@ -144,7 +146,11 @@ class Etapas:
         )
 
     async def classificacao(self, contexto: Contexto, medicao: Medicao) -> SaidaClassificacao:
-        return await self.portas.classificar(para_o_sensor(contexto.entrada), medicao)
+        entrada = contexto.entrada
+        lida = await self.portas.classificar(para_o_sensor(entrada), medicao)
+        if entrada.novas and regras.sem_razao(lida.classificacao):
+            lida = await self.portas.classificar(para_o_sensor(entrada, toda=True), medicao)
+        return lida
 
     async def pedido(self, contexto: Contexto, medicao: Medicao) -> SaidaPedido:
         return await self.portas.buscar_pedido(contexto.entrada, medicao)
@@ -206,16 +212,17 @@ class Etapas:
 
     async def decisao(self, contexto: Contexto, medicao: Medicao) -> Decisao:
         caso, trocada = ler_caso(contexto), contexto.entrada.reclassificada
+        titulo = avisos.RECLASSIFICACAO if trocada else avisos.TITULO
         decisao = regras.decidir(caso)
         recusada = Decisao(acao="devolvida_humano", motivo="nota_recusada")
         lidos = await self.portas.lidos(contexto.entrada.mensagem.conversa_id)
         leitura = montar_leitura(caso)
-        resumo = await self.portas.resumir(contexto.entrada, medicao) if trocada else None
         mudou = listar_mudancas(lidos, leitura, toda_prioridade=trocada)
         calada = mudou == [] and not trocada
+        resumo = None if calada else await self.portas.resumir(contexto.entrada, medicao)
         atributos = montar_atributos(caso)
         for saida, campos in ((decisao, atributos), (recusada, atributos), (recusada, {})):
-            nota = montar_nota(caso, decisao, completa=saida is decisao, resumo=resumo)
+            nota = montar_nota(caso, decisao, saida is decisao, resumo, titulo)
             nota = anotar_mudancas(nota, mudou)
             gravacao = EntradaGravacao(
                 conversa_id=contexto.entrada.mensagem.conversa_id,
@@ -224,9 +231,7 @@ class Etapas:
                 nota_privada=None if calada else nota,
                 leitura=leitura,
                 etiquetas=regras.etiquetas_de_fila(caso.classificacao),
-                rastreios_do_caso=[
-                    r.codigo_rastreio for r in caso.pedido.rastreios if r.codigo_rastreio
-                ],
+                rastreios_do_caso=codigos_do_caso(caso),
             )
             gravacao = encaminhar(gravacao, contexto.entrada, caso)
             try:
