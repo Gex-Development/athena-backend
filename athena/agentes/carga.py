@@ -7,7 +7,7 @@ from athena.ferramentas.chatwoot.leitura import ClienteLeitura, Pagina
 from athena.ferramentas.chatwoot.modelos import Conversa
 from athena.ferramentas.chatwoot.modelos import Mensagem as DoChatwoot
 from athena.ferramentas.chatwoot.rotas import Prazo
-from athena.ferramentas.contratos import Canal, Fala, Mensagem
+from athena.ferramentas.contratos import Canal, Celula, Fala, Mensagem
 from athena.ferramentas.mascara import mascarar
 from athena.fila import Item
 
@@ -61,6 +61,11 @@ def ate_a_mensagem(mensagens: Sequence[DoChatwoot], mensagem_id: int) -> list[Do
     return publicas(congeladas)
 
 
+def celula_gravada(conversa: Conversa) -> Celula | None:
+    gravada = conversa.celula_gravada
+    return Celula(gravada) if isinstance(gravada, str) and gravada in set(Celula) else None
+
+
 def da_48h(conversa: Conversa, mensagens: Sequence[DoChatwoot], etiquetas: Set[str]) -> bool:
     textos = (str(conversa.assunto or ""), *(m.texto or "" for m in mensagens))
     return reconhecer_48h(textos, conversa.etiquetas or (), conversa.codigo_48h, etiquetas)
@@ -106,6 +111,7 @@ def montar_entrada(
         recusas_anteriores=0 if sem_resposta else None,
         celula_48h=da_48h(conversa, ate_aqui, etiquetas_48h),
         tem_time=conversa.time is not None,
+        celula_gravada=celula_gravada(conversa),
         assinatura=assinar(conversa.assunto, primeira.texto) if lidas.completa else None,
     )
 

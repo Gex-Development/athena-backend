@@ -22,6 +22,7 @@ from athena.ferramentas.regras import (
     CELULA_POR_MOTIVO,
     ETIQUETA_DE_FRAUDE,
     MOTIVOS_SO_HUMANO,
+    PESO_DA_CELULA,
     calcular_risco,
     caso_de_fraude,
     checar_resposta,
@@ -73,12 +74,15 @@ def avaliar(
     medida: Irritacao,
     espera: float,
     anteriores: Sequence[int | None] | None = None,
+    gravada: Celula | None = None,
 ) -> Avaliacao:
     lida = None if medida.confianca == Confianca.INDEFINIDO else medida.irritacao
     celula = medida.celula.celula if medida.celula.confianca == Confianca.ALTA else None
     do_motivo = definir_celula(classificacao.motivo, classificacao.submotivo)
-    if celula == Celula.SAC and medida.celula.seguinte and do_motivo != Celula.SAC:
-        celula = None
+    if celula and medida.celula.seguinte:
+        sem_motivo = celula == Celula.SAC and classificacao.motivo is None
+        if sem_motivo or PESO_DA_CELULA[celula] < PESO_DA_CELULA.get(do_motivo, 0):
+            celula = None
     risco = calcular_risco(
         EntradaRisco(
             classificacao=classificacao,
@@ -88,10 +92,12 @@ def avaliar(
             ameaca_disputa=medida.ameaca_disputa,
             irritacao_subindo=irritacao_subindo(lida, anteriores),
             celula_lida=celula,
+            celula_gravada=gravada,
         )
     )
     irritado = medida.confianca == Confianca.ALTA and (lida or 0) >= IRRITACAO_ALTA
-    return Avaliacao(risco=risco, irritacao=lida, irritado=irritado, celula_lida=celula is not None)
+    celula_lida = celula is not None and risco.celula == celula
+    return Avaliacao(risco=risco, irritacao=lida, irritado=irritado, celula_lida=celula_lida)
 
 
 def escolher_oferta(

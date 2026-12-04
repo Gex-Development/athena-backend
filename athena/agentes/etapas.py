@@ -156,7 +156,8 @@ class Etapas:
         medida = await self.portas.medir(para_o_sensor(entrada, pedido.resumo), medicao)
         espera = regras.minutos_sem_resposta(entrada.falas, entrada.mensagem.recebida_em)
         anteriores = await self.portas.irritacoes(entrada)
-        return regras.avaliar(classificacao, pedido.ficha, medida, espera, anteriores)
+        gravada = entrada.celula_gravada
+        return regras.avaliar(classificacao, pedido.ficha, medida, espera, anteriores, gravada)
 
     async def conhecimento(self, contexto: Contexto, _: Medicao) -> SaidaConhecimento:
         classificacao = ler_classificacao(contexto)

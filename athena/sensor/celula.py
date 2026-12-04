@@ -13,7 +13,7 @@ from athena.sensor.marcas import PerguntaJev
 CODIGO = "CEL"
 ARQUIVO = DIR_CATALOGO / "celula.yaml"
 ENCAMINHADA = re.compile(
-    r"(?im)^[>\s]*(?:begin forwarded message:|-{2,}\s*forwarded message\s*-{2,}"
+    r"(?im)^\s*(?:begin forwarded message:|-{2,}\s*forwarded message\s*-{2,}"
     r"|in[ií]cio da mensagem encaminhada:|-{2,}\s*mensagem encaminhada\s*-{2,})\s*$"
 )
 CAMPO = re.compile(r"(?im)^\s*(?:from|de|subject|assunto|date|data|to|para|cc):.*$")
