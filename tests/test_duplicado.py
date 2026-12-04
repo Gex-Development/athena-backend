@@ -77,7 +77,7 @@ def test_duplicada_de_contato_em_rajada_resolve_e_sobe_a_original_para_p0():
     resultado, trilha, _ = atravessar(falsas, entrada(original=70))
 
     assert (resultado, trilha[0].completo()["motivo"]) == ("barrada", "conversa_duplicada")
-    aviso, original = falsas.pedidos["gravar"]
+    original, aviso = falsas.pedidos["gravar"]
     assert (aviso.etiquetas, aviso.atributos, aviso.resolver) == (["duplicado"], {}, True)
     assert aviso.nota_privada.endswith("- **Prioridade:** P0 na conversa original, para uma pessoa")
     assert (original.conversa_id, original.atributos) == (70, {"ia_prioridade": "P0"})

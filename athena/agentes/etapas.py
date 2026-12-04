@@ -134,11 +134,11 @@ class Etapas:
             return None
         conversa, link = original or (None, None)
         if not entrada.recentes:
-            with suppress(GravacaoRecusada):
-                await self.portas.gravar(aviso_da_barrada(entrada, link, em_rajada))
             if em_rajada and conversa:
                 with suppress(GravacaoRecusada):
                     await self.portas.gravar(prioridade_da_original(conversa))
+            with suppress(GravacaoRecusada):
+                await self.portas.gravar(aviso_da_barrada(entrada, link, em_rajada))
         return SaidaGuarda(
             barrada=True,
             motivo="conversa_duplicada" if original else "rajada_contato",
