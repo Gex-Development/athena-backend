@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from athena.eventos.registro import TipoEvento, registrar
 
 POSSE_SEGUNDOS = 360
+FOLGA_DO_TIME = 120
 MAX_TENTATIVAS = 4
 ESPERAS = (30, 120, 600)
 NOME_DE_FALHA = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,79}")
@@ -21,6 +22,44 @@ ENFILEIRAR = text("""
     RETURNING id
 """)
 AGRUPADA = {"passo": "entrada", "acao": "agrupada"}
+RECLASSIFICAR = {"passo": "entrada", "acao": "reclassificar"}
+ULTIMA_DO_CLIENTE = text("""
+    SELECT f.id, f.estado FROM athena.fila f
+    WHERE f.conversa_id = :conversa AND f.caixa_id = :caixa
+      AND EXISTS (SELECT 1 FROM athena.eventos e
+                  WHERE e.conversa_id = :conversa AND e.tipo = 'classificada')
+      AND NOT EXISTS (SELECT 1 FROM athena.fila o
+                      WHERE o.conversa_id = :conversa AND o.estado = 'executando')
+      AND NOT EXISTS (SELECT 1 FROM athena.chatwoot_gravacoes g
+                      WHERE g.conversa_id = :conversa
+                        AND g.times @> to_jsonb(CAST(:time AS bigint))
+                        AND g.alterado_em > now() - make_interval(secs => :folga))
+    ORDER BY f.mensagem_id DESC
+    LIMIT 1
+    FOR UPDATE OF f
+""")
+REABRIR = text("""
+    WITH reaberta AS (
+        UPDATE athena.fila
+        SET estado = 'pendente', tentativas = 0, disponivel_em = now(), posse = NULL,
+            posse_ate = NULL, gravando_em = NULL, nota_em = NULL, falha_passo = NULL,
+            falha_erro = NULL
+        WHERE id = :id AND estado IN ('concluida', 'morta')
+        RETURNING conversa_id, mensagem_id
+    )
+    DELETE FROM athena.chatwoot_notas n USING reaberta r
+    WHERE n.conversa_id = r.conversa_id AND n.mensagem_id = r.mensagem_id
+""")
+JA_CLASSIFICADA = text("""
+    SELECT EXISTS (
+        SELECT 1 FROM athena.eventos c
+        WHERE c.conversa_id = :conversa AND c.tipo = 'classificada'
+          AND c.dados->>'fila' IS DISTINCT FROM CAST(:id AS text)
+          AND NOT EXISTS (
+              SELECT 1 FROM athena.eventos r
+              WHERE r.conversa_id = :conversa AND r.tipo = 'passo'
+                AND r.dados->>'acao' = 'reclassificar' AND r.id > c.id))
+""")
 MENSAGENS_AGRUPADAS = text("""
     SELECT f.mensagem_id FROM athena.eventos e
     JOIN athena.fila f ON f.id = CAST(e.dados->>'fila' AS bigint)
@@ -130,6 +169,24 @@ def enfileirar(
 ) -> int | None:
     parametros = {"mensagem": mensagem_id, "conversa": conversa_id, "caixa": caixa_id}
     return conexao.execute(ENFILEIRAR, parametros).scalar_one_or_none()
+
+
+def reclassificar(conexao: Connection, *, conversa_id: int, caixa_id: int, time: int) -> int | None:
+    parametros = {"conversa": conversa_id, "caixa": caixa_id, "time": time}
+    ultima = conexao.execute(ULTIMA_DO_CLIENTE, parametros | {"folga": FOLGA_DO_TIME}).one_or_none()
+    if ultima is None:
+        return None
+    if ultima.estado != "pendente":
+        conexao.execute(REABRIR, {"id": ultima.id})
+    dados = RECLASSIFICAR | {"fila": ultima.id, "time": time}
+    registrar(conexao, conversa_id, TipoEvento.PASSO, dados=dados)
+    return ultima.id
+
+
+def ja_classificada(engine: Engine, item: Item) -> bool:
+    with engine.connect() as conexao:
+        parametros = {"conversa": item.conversa_id, "id": item.id}
+        return conexao.execute(JA_CLASSIFICADA, parametros).scalar_one()
 
 
 def reivindicar(engine: Engine, caixas: Collection[int], janela: int = 0) -> Item | None:

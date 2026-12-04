@@ -8,8 +8,10 @@ from starlette.requests import ClientDisconnect
 
 from athena.api.auth import erro
 from athena.api.entrada import (
+    ConversaAlterada,
     MensagemRecebida,
     aceitar,
+    aceitar_troca_de_time,
     assinatura_valida,
     instante_valido,
     token_valido,
@@ -17,7 +19,7 @@ from athena.api.entrada import (
 from athena.config.banco import get_engine
 from athena.config.settings import Settings, get_settings
 from athena.eventos.registro import TipoEvento, registrar
-from athena.fila import enfileirar
+from athena.fila import enfileirar, reclassificar
 from athena.sensor.catalogo import VERSAO_CATALOGO
 
 router = APIRouter(prefix="/v1/webhooks")
@@ -77,6 +79,12 @@ def receber(engine: Engine, mensagem: MensagemRecebida) -> None:
             )
 
 
+def reabrir(engine: Engine, conversa: ConversaAlterada) -> None:
+    ids = {"conversa_id": conversa.id, "caixa_id": conversa.inbox_id}
+    with engine.begin() as conexao:
+        reclassificar(conexao, **ids, time=conversa.time_novo)
+
+
 @router.post("/chatwoot")
 async def chatwoot(
     pedido: Request,
@@ -88,7 +96,9 @@ async def chatwoot(
         corpo = await corpo_assinado(pedido, settings.chatwoot_webhook_secret)
     else:
         corpo = await corpo_com_token(pedido, settings.webhook_token_interno, cabecalho)
-    mensagem = aceitar(corpo, settings.chatwoot_conta, settings.caixas_de_atendimento)
-    if mensagem:
+    conta, caixas = settings.chatwoot_conta, settings.caixas_de_atendimento
+    if mensagem := aceitar(corpo, conta, caixas):
         await run_in_threadpool(receber, engine, mensagem)
+    elif conversa := aceitar_troca_de_time(corpo, conta, caixas):
+        await run_in_threadpool(reabrir, engine, conversa)
     return {"status": "ok"}

@@ -18,9 +18,10 @@ from athena.api.app import app
 from athena.config.banco import get_engine
 from athena.config.settings import Settings, get_settings
 from athena.eventos import registro
-from athena.eventos.registro import TipoEvento, listar
+from athena.eventos.registro import TipoEvento, listar, registrar
+from athena.fila import enfileirar
 from athena.sensor.catalogo import VERSAO_CATALOGO
-from tests.test_entrada_chatwoot import SEGREDO, TEXTO, assinar, carga
+from tests.test_entrada_chatwoot import SEGREDO, TEXTO, assinar, carga, troca_de_time
 
 URL_TESTE = os.environ.get("ATHENA_TEST_DATABASE_URL")
 precisa_banco = pytest.mark.skipif(not URL_TESTE, reason="sem Postgres de teste")
@@ -265,3 +266,73 @@ def test_fila_fora_do_ar_devolve_erro_para_o_chatwoot(cliente):
     app.dependency_overrides[get_engine] = lambda: fora
 
     assert entregar(TestClient(app, raise_server_exceptions=False)).status_code == 500
+
+
+EXECUTANDO = "estado = 'executando', posse = gen_random_uuid(), posse_ate = now()"
+JA_ATENDIDA = (
+    "TRUNCATE athena.chatwoot_gravacoes, athena.chatwoot_notas",
+    "UPDATE athena.fila SET estado = 'concluida', tentativas = 2, nota_em = now()",
+    "INSERT INTO athena.chatwoot_notas VALUES (77, 900, repeat('a', 64), 5)",
+)
+
+
+def classificada(engine):
+    with engine.begin() as conexao:
+        fila = enfileirar(conexao, mensagem_id=900, conversa_id=77, caixa_id=62)
+        for comando in JA_ATENDIDA:
+            conexao.execute(text(comando))
+        registrar(conexao, 77, TipoEvento.CLASSIFICADA, dados={"fila": fila})
+    return fila
+
+
+def pedidos_de_reclassificacao(engine):
+    return [e.dados for e in listar(engine) if e.dados.get("acao") == "reclassificar"]
+
+
+@precisa_banco
+def test_troca_de_time_reabre_a_ultima_mensagem_da_conversa_classificada(cliente, engine):
+    fila = classificada(engine)
+
+    assert entregar(cliente, troca_de_time()).json() == {"status": "ok"}
+
+    assert na_fila(engine) == [(900, 77, 62, "pendente")]
+    pedido = {"passo": "entrada", "acao": "reclassificar", "fila": fila, "time": 2}
+    assert pedidos_de_reclassificacao(engine) == [pedido]
+    with engine.connect() as conexao:
+        limpa = text("SELECT tentativas, nota_em FROM athena.fila")
+        assert conexao.execute(limpa).one() == (0, None)
+        assert conexao.execute(text("SELECT count(*) FROM athena.chatwoot_notas")).scalar() == 0
+
+
+@precisa_banco
+@pytest.mark.parametrize(
+    "preparo",
+    [
+        "DELETE FROM athena.eventos",
+        f"UPDATE athena.fila SET {EXECUTANDO}",
+        "INSERT INTO athena.chatwoot_gravacoes (conversa_id, times) VALUES (77, '[1, 2]')",
+    ],
+)
+def test_troca_sem_classificacao_em_execucao_ou_feita_pela_athena_nao_reabre(
+    cliente, engine, preparo
+):
+    classificada(engine)
+    with engine.begin() as conexao:
+        conexao.execute(text(preparo))
+
+    assert entregar(cliente, troca_de_time()).status_code == 200
+
+    assert na_fila(engine)[0][3] != "pendente"
+    assert pedidos_de_reclassificacao(engine) == []
+
+
+@precisa_banco
+def test_time_que_a_athena_gravou_ha_mais_tempo_conta_como_troca_de_pessoa(cliente, engine):
+    classificada(engine)
+    antiga = "INSERT INTO athena.chatwoot_gravacoes (conversa_id, times, alterado_em) "
+    with engine.begin() as conexao:
+        conexao.execute(text(antiga + "VALUES (77, '[2]', now() - interval '121 seconds')"))
+
+    entregar(cliente, troca_de_time())
+
+    assert na_fila(engine) == [(900, 77, 62, "pendente")]

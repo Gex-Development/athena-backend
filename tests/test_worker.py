@@ -13,7 +13,7 @@ from athena.agentes.ligacoes import Ligacoes
 from athena.agentes.modelos import EntradaRecusada
 from athena.eventos.medicao import gravar_medicao
 from athena.eventos.registro import TipoEvento, listar
-from athena.fila import POSSE_SEGUNDOS, enfileirar, reivindicar
+from athena.fila import POSSE_SEGUNDOS, enfileirar, reclassificar, reivindicar
 from athena.ia.openrouter import ErroModelo, ErroZDR
 from athena.worker import Oficina, processar
 from tests.fluxo_falso import TEXTO, entrada, mensagem
@@ -276,3 +276,32 @@ def test_parada_no_meio_sobe_e_deixa_o_item_com_a_posse(engine, reacao):
 
     assert ler(engine) == [("executando", None, None)]
     assert tipos(engine) == []
+
+
+@precisa_banco
+def test_conversa_ja_classificada_so_roda_de_novo_com_pedido_de_reclassificacao(engine):
+    async def nunca(_):
+        raise AssertionError
+
+    por(engine)
+    processar_um(engine)
+    por(engine, 901)
+    falsas = PortasFalsas()
+
+    processar_um(engine, falsas, nunca)
+
+    assert ler(engine) == [("concluida", None, None)] * 2
+    assert not any(falsas.pedidos.values())
+    barrada = listar(engine)[0]
+    assert (barrada.tipo, barrada.dados["motivo"]) == ("barrada_flood", "ja_classificada")
+    assert (barrada.dados["passo"], tipos(engine).count("classificada")) == ("guarda", 1)
+
+    with engine.begin() as conexao:
+        conexao.execute(text("TRUNCATE athena.chatwoot_gravacoes"))
+        assert reclassificar(conexao, conversa_id=77, caixa_id=62, time=2)
+    assert ler(engine, "mensagem_id, estado") == [(900, "concluida"), (901, "pendente")]
+    processar_um(engine, falsas)
+
+    assert ler(engine) == [("concluida", None, None)] * 2
+    assert tipos(engine).count("classificada") == 2
+    assert len(falsas.notas) == 1

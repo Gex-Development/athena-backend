@@ -42,6 +42,27 @@ class MensagemRecebida(ComId):
     sender: Remetente
 
 
+class Troca(DoChatwoot):
+    previous_value: Numero | None = None
+    current_value: Numero | None = None
+
+
+class Alterado(DoChatwoot):
+    team_id: Troca | None = None
+
+
+class ConversaAlterada(ComId):
+    event: Literal["conversation_updated"]
+    inbox_id: Numero
+    account: ComId | None = None
+    changed_attributes: list[Alterado] | None = None
+
+    @property
+    def time_novo(self) -> int | None:
+        trocas = [a.team_id for a in self.changed_attributes or () if a.team_id]
+        return next((t.current_value for t in trocas if t.current_value != t.previous_value), None)
+
+
 def instante_valido(instante: str, agora: float) -> bool:
     return bool(INSTANTE.fullmatch(instante)) and abs(agora - int(instante)) <= TOLERANCIA_SEGUNDOS
 
@@ -74,3 +95,15 @@ def aceitar(corpo: bytes, conta: int | None, caixas: Collection[int]) -> Mensage
     publica_da_conta = not mensagem.private and mensagem.account.id == conta
     atendida = caixa == mensagem.inbox.id and caixa in caixas
     return mensagem if publica_da_conta and atendida else None
+
+
+def aceitar_troca_de_time(
+    corpo: bytes, conta: int | None, caixas: Collection[int]
+) -> ConversaAlterada | None:
+    try:
+        conversa = ConversaAlterada.model_validate_json(corpo)
+    except ValidationError as falha:
+        avisar_fora_do_formato(falha)
+        return None
+    da_conta = conversa.account is None or conversa.account.id == conta
+    return conversa if conversa.time_novo and da_conta and conversa.inbox_id in caixas else None
