@@ -205,7 +205,8 @@ class Etapas:
         leitura = montar_leitura(caso)
         mudou = listar_mudancas(lidos, leitura)
         calada = mudou == []
-        for saida, campos in ((decisao, montar_atributos(caso)), (recusada, {})):
+        atributos = montar_atributos(caso)
+        for saida, campos in ((decisao, atributos), (recusada, atributos), (recusada, {})):
             nota = anotar_mudancas(montar_nota(caso, decisao, completa=saida is decisao), mudou)
             gravacao = EntradaGravacao(
                 conversa_id=contexto.entrada.mensagem.conversa_id,

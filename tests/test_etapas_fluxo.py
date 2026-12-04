@@ -270,19 +270,20 @@ def test_motivo_provavel_que_muda_gera_nota_e_o_mesmo_nao(anterior, mudou):
     assert (gravacao.nota_privada or "").splitlines()[1:2] == ([mudou] if mudou else [])
 
 
-def test_nota_recusada_sai_de_novo_sem_texto_nem_atributos_e_vai_para_uma_pessoa():
+def test_nota_recusada_sai_de_novo_sem_texto_com_os_atributos_e_vai_para_uma_pessoa():
     falsas = PortasFalsas(gravar=[GravacaoRecusada(), GRAVADA])
 
     decisao = rodar("decisao", falsas)
 
     assert (decisao.acao, decisao.motivo) == ("devolvida_humano", "nota_recusada")
     assert ["Dear customer" in nota for nota in falsas.notas] == [True, False]
-    cortada = falsas.pedidos["gravar"][1]
-    assert (cortada.conversa_id, cortada.mensagem_id, cortada.atributos) == (77, 900, {})
+    inteira, cortada = falsas.pedidos["gravar"]
+    assert (cortada.conversa_id, cortada.mensagem_id) == (77, 900)
+    assert cortada.atributos == inteira.atributos != {}
 
 
 @pytest.mark.parametrize(
-    "respostas", [[SEM_NOTA], [GravacaoRecusada(), SEM_NOTA], [GravacaoRecusada()] * 2]
+    "respostas", [[SEM_NOTA], [GravacaoRecusada(), SEM_NOTA], [GravacaoRecusada()] * 3]
 )
 def test_sem_nota_gravada_nao_ha_sugestao(respostas):
     falsas = PortasFalsas(gravar=[*respostas])
@@ -296,14 +297,14 @@ def test_sem_nota_gravada_nao_ha_sugestao(respostas):
 def test_passada_sem_mudanca_com_atributos_recusados_nao_gera_nota():
     lida = classe("ruido", contratos.Confianca.A_CONFIRMAR)
     feita = contratos.SaidaGravacao(gravados=["etiqueta:athena-ai", "etiqueta:email"])
-    respostas = [GravacaoRecusada(), feita]
+    respostas = [GravacaoRecusada(), GravacaoRecusada(), feita]
     falsas = PortasFalsas(lidos={"ia_motivo": "ruido"}, gravar=respostas)
 
     decisao = rodar("decisao", falsas, ContextoFalso(classificacao=lida))
 
     assert (decisao.acao, decisao.motivo) == ("sem_mudanca", "sem_confianca")
-    assert falsas.notas == [None, None]
-    cortada = falsas.pedidos["gravar"][1]
+    assert falsas.notas == [None, None, None]
+    cortada = falsas.pedidos["gravar"][2]
     assert (cortada.atributos, cortada.leitura["ia_motivo"]) == ({}, "ruido")
 
 
