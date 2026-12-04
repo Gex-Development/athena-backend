@@ -294,7 +294,8 @@ def test_sem_nota_gravada_nao_ha_sugestao(respostas):
 
 def test_passada_sem_mudanca_com_atributos_recusados_nao_gera_nota():
     lida = classe("ruido", contratos.Confianca.A_CONFIRMAR)
-    respostas = [GravacaoRecusada(), contratos.SaidaGravacao(gravados=["etiqueta:athena-ai", "etiqueta:email"])]
+    feita = contratos.SaidaGravacao(gravados=["etiqueta:athena-ai", "etiqueta:email"])
+    respostas = [GravacaoRecusada(), feita]
     falsas = PortasFalsas(lidos={"ia_motivo": "ruido"}, gravar=respostas)
 
     decisao = rodar("decisao", falsas, ContextoFalso(classificacao=lida))
