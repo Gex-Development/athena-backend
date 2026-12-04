@@ -1,3 +1,5 @@
+import hashlib
+import json
 from datetime import UTC, datetime, timedelta, timezone
 from unittest.mock import Mock
 
@@ -7,12 +9,18 @@ import pytest
 from athena.ferramentas.contratos import EntradaClassificacao, Fala
 from athena.ferramentas.sinais import medir_irritacao, medir_sinais, mensagens_na_ultima_hora
 from athena.ia.openrouter import ErroFormato, ErroSemSaldo
+from athena.sensor.celula import pergunta_da_celula
 from athena.sensor.consulta import Sensor
 from athena.sensor.faixas import Cortes
 from tests.jev_falso import CATALOGO, JevFalso, escolha
 
 AGORA = datetime(2026, 11, 27, 15, 0, tzinfo=UTC)
 NIVEIS = ["calm", "slightly annoyed", "annoyed", "angry", "furious (threats, insults, caps)"]
+SHA_DA_CELULA = "466cf30781e6f9ac370e18399c9490beb478438c010a2cd66467d66d282cae8c"
+ENCAMINHADA = (
+    "---------- Forwarded message ---------\nFrom: Ana <ana@exemplo.com>\n"
+    "> I already mailed the bottles back"
+)
 
 
 def fala(minutos_atras, autor="cliente", texto="oi"):
@@ -48,25 +56,59 @@ def medir(jev, *falas, ler=dict):
     ],
 )
 def test_ameaca_de_disputa_vem_da_a5_e_falha_ou_incerteza_fica_sem_leitura(resposta, lida):
-    jev = JevFalso(nivel(2), resposta)
+    jev = JevFalso(nivel(2), resposta, escolha("sac"))
     entrada = EntradaClassificacao(conversa_id=7, canal="email", falas=[fala(0)])
     sensor = Sensor(CATALOGO, dict, "chave", jev.sensor().cliente)
 
     saida = medir_sinais(entrada, sensor, True)
 
     assert (saida.irritacao.irritacao, saida.ameaca_disputa) == (3, lida)
-    assert jev.perguntas == ["A4", "A5"]
+    assert jev.perguntas == ["A4", "A5", "CEL"]
     assert jev.pedidos[0]["state"] == jev.pedidos[1]["state"]
 
 
 def test_leitura_da_ameaca_desligada_nao_pergunta_a_a5_e_fica_sem_leitura():
-    jev = JevFalso(nivel(2))
+    jev = JevFalso(nivel(2), escolha("sac"))
     entrada = EntradaClassificacao(conversa_id=7, canal="email", falas=[fala(0)])
 
     saida = medir_sinais(entrada, Sensor(CATALOGO, dict, "chave", jev.sensor().cliente), False)
 
     assert (saida.irritacao.irritacao, saida.ameaca_disputa) == (3, None)
-    assert jev.perguntas == ["A4"]
+    assert jev.perguntas == ["A4", "CEL"]
+
+
+@pytest.mark.parametrize(
+    ("resposta", "lida"),
+    [
+        (escolha("backoffice", 0.85), ("bko", "alta")),
+        (escolha("retencao", 0.84), ("retencao", "a_confirmar")),
+        (escolha("sac", 0.64), ("sac", "indefinido")),
+        (httpx.Response(402), (None, "indefinido")),
+    ],
+)
+def test_celula_vem_de_uma_pergunta_so_com_a_ultima_fala_e_le_email_encaminhado(resposta, lida):
+    jev = JevFalso(nivel(2), resposta)
+    falas = [fala(9, texto="antiga"), fala(5, "agente", "meio"), fala(0, texto=ENCAMINHADA)]
+    entrada = EntradaClassificacao(conversa_id=7, canal="email", falas=falas, produto="Alpha")
+
+    saida = medir_sinais(entrada, Sensor(CATALOGO, dict, "chave", jev.sensor().cliente), False)
+
+    assert (saida.celula.celula, saida.celula.confianca) == lida
+    estado = jev.pedidos[1]["state"]
+    assert [(m["from"], m["text"]) for m in estado["conversation"]] == [
+        ("customer", "I already mailed the bottles back")
+    ]
+    assert (estado["channel"], estado["order_summary"]) == ("email", {"identified": False})
+    assert (jev.perguntas, "inbox_product" in estado) == (["A4", "CEL"], False)
+
+
+def test_pergunta_da_celula_e_a_que_foi_testada():
+    pergunta = pergunta_da_celula()
+    partes = [pergunta.tipo, pergunta.instrucao, pergunta.criterios]
+    texto = json.dumps(partes, ensure_ascii=False, sort_keys=True)
+
+    assert hashlib.sha256(texto.encode()).hexdigest() == SHA_DA_CELULA
+    assert (pergunta.cortes.alto, pergunta.cortes.baixo) == (0.85, 0.65)
 
 
 def test_os_cinco_niveis_do_catalogo_viram_irritacao_de_um_a_cinco():

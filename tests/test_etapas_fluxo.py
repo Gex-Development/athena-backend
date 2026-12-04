@@ -14,7 +14,7 @@ from athena.ferramentas.chatwoot.travas import conferir_etiquetas
 from tests.fluxo_falso import TEXTO, entrada, fala, mensagem
 from tests.portas_falsas import PortasFalsas
 from tests.test_passo_fluxo import Trilha
-from tests.test_regras_fluxo import ACHADO, APROVADA, OFERTA, avaliacao, classe
+from tests.test_regras_fluxo import ACHADO, APROVADA, OFERTA, avaliacao, classe, irritacao
 from tests.test_regras_fluxo import TEXTO as RASCUNHO
 
 TRECHO = contratos.TrechoConhecimento(titulo="Frete", texto="Prazo.", fonte="padroes.md")
@@ -197,16 +197,20 @@ def test_motivo_e_irritacao_que_nao_sairam_vao_vazios():
 
 
 @pytest.mark.parametrize(
-    ("confianca", "motivo", "celula", "linha"),
+    ("confianca", "motivo", "do_jev", "celula", "linha"),
     [
-        ("alta", "arrependimento", "retencao", "Motivo: arrependimento, confirmado"),
-        ("a_confirmar", None, "sac", "Motivo provável: arrependimento, a confirmar"),
-        ("indefinido", None, "sac", "Motivo: o agente não classificou esta conversa"),
+        ("alta", "arrependimento", "sac", "sac", "Motivo: arrependimento, confirmado"),
+        ("alta", "arrependimento", None, "retencao", "Motivo: arrependimento, confirmado"),
+        ("a_confirmar", None, "bko", "bko", "Motivo provável: arrependimento, a confirmar"),
+        ("indefinido", None, None, "sac", "Motivo: o agente não classificou esta conversa"),
     ],
 )
-def test_cada_faixa_grava_o_motivo_a_celula_e_o_aviso_dela(confianca, motivo, celula, linha):
+def test_celula_lida_vence_o_motivo_e_sem_leitura_a_conversa_fica_sem_time(
+    confianca, motivo, do_jev, celula, linha
+):
     lida = classe(confianca=contratos.Confianca(confianca))
-    falsas, contexto = PortasFalsas(), ContextoFalso(classificacao=lida)
+    falsas = PortasFalsas(medir=irritacao(2, celula=do_jev))
+    contexto = ContextoFalso(classificacao=lida)
     contexto.saidas[Passo.RISCO] = rodar("risco", falsas, contexto)
 
     rodar("decisao", falsas, contexto)
@@ -216,9 +220,9 @@ def test_cada_faixa_grava_o_motivo_a_celula_e_o_aviso_dela(confianca, motivo, ce
     assert gravacao.atributos.items() >= lidos.items()
     prioridade = f"Célula: {celula}. Prioridade: P3 (sem ler: ameaça de disputa)"
     assert gravacao.nota_privada.splitlines()[1:3] == [linha, prioridade]
-    assert gravacao.celula == (celula if motivo else None)
-    duvida = "Time: não atribuído pela Athena; o motivo precisa ser confirmado"
-    assert (duvida in gravacao.nota_privada.splitlines()) is (motivo is None)
+    assert gravacao.celula == do_jev
+    duvida = "Time: não atribuído pela Athena; a célula precisa ser confirmada"
+    assert (duvida in gravacao.nota_privada.splitlines()) is (do_jev is None)
 
 
 @pytest.mark.parametrize(

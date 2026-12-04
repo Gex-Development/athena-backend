@@ -15,6 +15,7 @@ from athena.ferramentas.contratos import (
     PedidoEncontrado,
     Rastreio,
     Risco,
+    SaidaCelula,
     TrechoConhecimento,
     em_utc,
     so_finitos,
@@ -94,12 +95,14 @@ class Irritacao(Modelo):
     irritacao: int | None = Field(default=None, ge=1, le=5)
     confianca: Confianca
     ameaca_disputa: bool | None = None
+    celula: SaidaCelula = SaidaCelula()
 
 
 class Avaliacao(Modelo):
     risco: Risco
     irritacao: int | None = Field(default=None, ge=1, le=5)
     irritado: bool = False
+    celula_lida: bool = False
 
 
 class SaidaOferta(Modelo):

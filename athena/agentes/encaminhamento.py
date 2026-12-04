@@ -1,5 +1,5 @@
 from athena.agentes.modelos import Entrada
-from athena.agentes.regras import Caso, motivo_confirmado
+from athena.agentes.regras import Caso
 from athena.ferramentas.chatwoot.avisos import Desfecho, anotar, linha_do_time
 from athena.ferramentas.contratos import Canal, Celula, EntradaGravacao
 
@@ -11,7 +11,7 @@ def razao_sem_time(entrada: Entrada, caso: Caso) -> Desfecho | None:
         return "ja_tem"
     if entrada.canal == Canal.SMS and caso.avaliacao.risco.celula != Celula.RETENCAO:
         return "sms"
-    return None if motivo_confirmado(caso.classificacao) else "duvida"
+    return None if caso.avaliacao.celula_lida else "duvida"
 
 
 def encaminhar(gravacao: EntradaGravacao, entrada: Entrada, caso: Caso) -> EntradaGravacao:

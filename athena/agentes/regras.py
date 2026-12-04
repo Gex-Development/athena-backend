@@ -74,6 +74,7 @@ def avaliar(
     anteriores: Sequence[int | None] | None = None,
 ) -> Avaliacao:
     lida = None if medida.confianca == Confianca.INDEFINIDO else medida.irritacao
+    celula = medida.celula.celula if medida.celula.confianca == Confianca.ALTA else None
     risco = calcular_risco(
         EntradaRisco(
             classificacao=classificacao,
@@ -82,10 +83,11 @@ def avaliar(
             minutos_sem_resposta=espera,
             ameaca_disputa=medida.ameaca_disputa,
             irritacao_subindo=irritacao_subindo(lida, anteriores),
+            celula_lida=celula,
         )
     )
     irritado = medida.confianca == Confianca.ALTA and (lida or 0) >= IRRITACAO_ALTA
-    return Avaliacao(risco=risco, irritacao=lida, irritado=irritado)
+    return Avaliacao(risco=risco, irritacao=lida, irritado=irritado, celula_lida=celula is not None)
 
 
 def escolher_oferta(

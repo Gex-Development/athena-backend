@@ -10,7 +10,7 @@ class PortasFalsas:
         self.respostas = {
             "classificar": SaidaClassificacao(classificacao=classe(), custo_usd=0.01),
             "buscar_pedido": ACHADO,
-            "medir": irritacao(2),
+            "medir": irritacao(2, celula="retencao"),
             "irritacoes": (),
             "conhecimento": SaidaConhecimento(trechos=[]),
             "redigir": TEXTO,

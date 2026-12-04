@@ -6,7 +6,15 @@ import pytest
 from athena.agentes import regras
 from athena.agentes.modelos import Irritacao, Rascunho, SaidaPedido
 from athena.agentes.nota import montar_nota
-from athena.ferramentas.contratos import Canal, Classificacao, Confianca, Oferta, SaidaChecagem
+from athena.ferramentas.contratos import (
+    Canal,
+    Classificacao,
+    Confianca,
+    Oferta,
+    SaidaCelula,
+    SaidaChecagem,
+)
+from athena.ferramentas.regras import definir_celula
 from tests.fluxo_falso import AGORA, fala
 from tests.test_modelos_fluxo import FICHA, PEDIDO
 
@@ -34,12 +42,14 @@ def classe(motivo="arrependimento", confianca=Confianca.ALTA):
     )
 
 
-def irritacao(valor, confianca=Confianca.ALTA):
-    return Irritacao(irritacao=valor, confianca=confianca)
+def irritacao(valor, confianca=Confianca.ALTA, celula=None):
+    lida = SaidaCelula(celula=celula, confianca=Confianca.ALTA) if celula else SaidaCelula()
+    return Irritacao(irritacao=valor, confianca=confianca, celula=lida)
 
 
 def avaliacao(motivo="arrependimento", medida=None):
-    return regras.avaliar(classe(motivo), FICHA, medida or irritacao(2), 1)
+    medida = medida or irritacao(2, celula=definir_celula(motivo))
+    return regras.avaliar(classe(motivo), FICHA, medida, 1)
 
 
 def caso(**campos):

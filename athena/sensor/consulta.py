@@ -77,7 +77,8 @@ class Consulta:
         if pergunta is None:
             raise ValueError("pergunta fora do catálogo")
         cortes = self.cortes.get(codigo, pergunta.cortes)
-        marca, custo = self.sensor.ler(
-            codigo, pergunta.para_jev(), self.estado, self.sessao, self.prazo
-        )
+        return self.perguntar_avulsa(codigo, pergunta.para_jev(), cortes)
+
+    def perguntar_avulsa(self, codigo: str, pergunta: PerguntaJev, cortes: Cortes) -> Resposta:
+        marca, custo = self.sensor.ler(codigo, pergunta, self.estado, self.sessao, self.prazo)
         return Resposta(marca.resposta, faixa(marca.tipo, marca.confianca, cortes), custo)

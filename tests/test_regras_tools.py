@@ -99,6 +99,12 @@ def test_risco_soma_os_seis_fatores_e_corta_as_faixas(fatos, score, prioridade):
     assert (saida.score, saida.prioridade) == (score, prioridade)
 
 
+def test_celula_lida_pelo_jev_vence_o_motivo_e_perde_para_a_48h():
+    assert risco("arrependimento", celula_lida="sac").celula == "sac"
+    assert risco("entrega_pedido", celula_lida="bko").celula == "bko"
+    assert definir_celula("entrega_pedido", None, True, risco("ruido").celula) == "48h"
+
+
 @pytest.mark.parametrize(
     ("motivo", "submotivo", "da_48h", "celula"),
     [

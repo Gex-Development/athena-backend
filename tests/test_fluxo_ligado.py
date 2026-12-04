@@ -157,7 +157,7 @@ def test_da_entrega_assinada_a_uma_nota_privada_com_a_trilha_na_rota(
     assert gravada["custom_attributes"]["ia_motivo"] == "entrega_pedido"
     assert (gravada["labels"], gravada["meta"]["team"]) == (["email"], {"id": 3})
     assert "\nTime: sac, atribuído pela Athena\n" in nota
-    assert cenario.ia.perguntas == ["A4", "A5", "C1", "C2_entrega_pedido_recebido"]
+    assert cenario.ia.perguntas == ["A4", "A5", "C1", "C2_entrega_pedido_recebido", "CEL"]
 
     resposta = pela_rota(cliente, monkeypatch)
     assert resposta.status_code == 200
@@ -168,7 +168,7 @@ def test_da_entrega_assinada_a_uma_nota_privada_com_a_trilha_na_rota(
     passos = {i["dados"].get("passo") for i in itens}
     esperados = "guarda classificacao pedido risco conhecimento oferta redacao checagem decisao"
     assert passos - {None} == set(esperados.split())
-    assert sum(i["dados"].get("custoUsd", 0) for i in itens) == pytest.approx(0.06)
+    assert sum(i["dados"].get("custoUsd", 0) for i in itens) == pytest.approx(0.07)
     assert all(i["duracaoMs"] is not None and i["versaoCatalogo"] == "v3.4" for i in itens[:-1])
     assert FALA not in resposta.text and CLIENTE not in resposta.text
 
@@ -446,7 +446,7 @@ def test_lake_que_trava_nao_derruba_o_fluxo_nem_repete_o_que_ja_foi_pago(
     [nota] = cenario.notas
     assert "Pedido: não consultado" in nota
     assert (motivos(banco), ler(banco, "tentativas")) == (["pedido"], [(1,)])
-    assert cenario.ia.perguntas == ["A4", "A5", "C1", "C2_entrega_pedido_recebido"]
+    assert cenario.ia.perguntas == ["A4", "A5", "C1", "C2_entrega_pedido_recebido", "CEL"]
 
 
 @pytest.mark.parametrize("perdida", [False, True])
