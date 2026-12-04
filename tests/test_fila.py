@@ -12,7 +12,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from athena import fila
-from athena.eventos.registro import listar
+from athena.eventos.registro import TipoEvento, listar, registrar
 from athena.fila import concluir, enfileirar, reivindicar
 
 URL_TESTE = os.environ.get("ATHENA_TEST_DATABASE_URL")
@@ -215,6 +215,17 @@ def test_mensagem_no_debounce_ou_em_espera_nao_e_atendida_antes_da_hora(engine):
 
     assert (item.id, item.agrupadas) == (primeira, ())
     assert estados(engine) == ["executando", "pendente"]
+
+
+def test_troca_de_time_pedida_durante_a_execucao_reabre_ao_concluir(engine):
+    por(engine, 100)
+    item = reivindicar(engine, CAIXAS)
+    pedido = {"passo": "entrada", "acao": "reclassificar", "fila": item.id, "time": 2}
+    with engine.begin() as conexao:
+        registrar(conexao, 7, TipoEvento.PASSO, dados=pedido)
+
+    assert concluir(engine, item)
+    assert estados(engine) == ["pendente"]
 
 
 def test_posse_de_outro_nao_conclui(engine):
