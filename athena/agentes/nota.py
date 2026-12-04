@@ -3,7 +3,6 @@ from collections.abc import Mapping
 from athena.agentes.modelos import Decisao
 from athena.agentes.regras import Caso, motivo_confirmado, oferta_de_uma_pessoa, pedido_incerto
 from athena.ferramentas.contratos import Classificacao, Risco
-from athena.ferramentas.regras import ETIQUETA_DE_FRAUDE, caso_de_fraude
 
 PEDIDO = {
     "encontrado": "encontrado",
@@ -24,7 +23,7 @@ RAZAO = {
 CORTADA = "Atenção: a nota completa foi recusada, e parte dela ficou de fora"
 ANOTADOS = {"ia_motivo": "motivo", "ia_celula": "célula", "ia_confianca": "confiança"}
 PRIORIDADES = ("P3", "P2", "P1", "P0")
-FRAUDE = f"Atenção: caso da fila de fraude; confira a etiqueta {ETIQUETA_DE_FRAUDE}"
+REVISAR = "Athena: caso para revisar"
 FATOR = {
     "valor": "valor do pedido",
     "ameaca_disputa": "ameaça de disputa",
@@ -65,7 +64,7 @@ def montar_nota(caso: Caso, decisao: Decisao, completa: bool = True) -> str:
     duvida += f"; não consultado: {faltas}" if faltas else ""
     sugestao = completa and decisao.motivo == "ok"
     linhas = [
-        "Athena: sugestão de resposta" if sugestao else "Athena: caso para revisar",
+        "Athena: sugestão de resposta" if sugestao else REVISAR,
         descrever_motivo(caso.classificacao),
         f"Célula: {risco.celula.value}. Prioridade: {descrever_prioridade(risco)}",
         f"Pedido: {PEDIDO[caso.pedido.situacao]}{duvida}",
@@ -75,8 +74,6 @@ def montar_nota(caso: Caso, decisao: Decisao, completa: bool = True) -> str:
         linhas.append(f"Oferta: {oferta.percentual:.0%}, US$ {oferta.valor_usd:.2f}{pessoa}")
     if decisao.motivo in RAZAO:
         linhas.append(f"Atenção: {RAZAO[decisao.motivo]}")
-    if caso_de_fraude(caso.classificacao):
-        linhas.append(FRAUDE)
     linhas += detalhes(caso) if completa else [CORTADA]
     return "\n".join(linhas)
 
@@ -120,5 +117,5 @@ def listar_mudancas(lidos: Mapping[str, str], novos: Mapping[str, object]) -> li
 def anotar_mudancas(nota: str, mudou: list[str] | None) -> str:
     if not mudou:
         return nota
-    titulo, _, resto = nota.partition("\n")
-    return "\n".join([titulo, f"Mudou: {'; '.join(mudou)}", resto])
+    _, _, resto = nota.partition("\n")
+    return "\n".join([REVISAR, f"Mudou: {'; '.join(mudou)}", resto])

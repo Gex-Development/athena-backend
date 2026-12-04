@@ -181,7 +181,7 @@ def test_compra_nao_reconhecida_vai_para_a_fila_de_fraude_pela_etiqueta_e_pela_n
     for gravacao in falsas.pedidos["gravar"]:
         assert conferir_etiquetas(gravacao.etiquetas) is None
         assert gravacao.etiquetas == ["athena-ai", "ia-fraude", "email"]
-        assert "caso da fila de fraude; confira a etiqueta ia-fraude" in gravacao.nota_privada
+        assert "Atenção: este caso é sempre de uma pessoa" in gravacao.nota_privada
 
 
 def test_motivo_e_irritacao_que_nao_sairam_vao_vazios():
