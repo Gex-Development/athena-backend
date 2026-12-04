@@ -47,6 +47,11 @@ ENVIO = {
     "devolvido": "devolvido",
 }
 SEM_RASTREIO = "Rastreio não encontrado"
+SEM_TEXTO = {
+    "so_humano": "este caso é sempre de uma pessoa",
+    "falta_dado": "faltou dado para escrever",
+    "checagem": "o texto não passou na conferência",
+}
 FATOR = {
     "valor": "valor do pedido",
     "ameaca_disputa": "ameaça de disputa",
@@ -185,6 +190,9 @@ def montar_nota(
         classificacao.append(f"- **Oferta:** {valor}")
     texto = rascunho.texto if completa and caso.checagem.aprovada else None
     citado = [f"> {linha}".rstrip() for linha in (texto or "").strip().splitlines()]
+    if not citado:
+        porque = SEM_TEXTO.get(razao)
+        citado = ["- a Athena não sugeriu resposta desta vez" + (f" ({porque})" if porque else "")]
     nota = anotar(anotar(titulo, *classificacao), listar_pedidos(caso), secao=avisos.PEDIDO)
     if resumo and completa:
         nota = anotar(nota, resumo, secao=avisos.RESUMO)

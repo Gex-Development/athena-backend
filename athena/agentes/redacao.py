@@ -155,7 +155,7 @@ def montar_briefing(pedido: PedidoDeTexto, catalogo: Catalogo) -> Briefing | str
     incerto = pedido_incerto(pedido.pedido, citados)
     certos = [] if incerto else pedido.pedido.pedidos
     dos_certos = citados & codigos_de(certos)
-    produtos = {p.produto for p in certos if p.produto}
+    produtos = {p.produto for p in certos or pedido.pedido.pedidos if p.produto}
     oferta = pedido.oferta if certos and not oferta_de_uma_pessoa(pedido.oferta) else None
     return Briefing(
         cliente=nome,
