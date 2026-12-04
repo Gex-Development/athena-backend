@@ -2,6 +2,7 @@ import json
 
 import httpx
 
+from athena.ferramentas.regras import definir_celula
 from tests.jev_falso import CATALOGO, escolha
 from tests.test_redator import CERTA
 
@@ -9,7 +10,9 @@ from tests.test_redator import CERTA
 class OpenRouterFalso:
     def __init__(self, motivo="Entrega & Pedido recebido", nivel=1, textos=()):
         submotivos = {m.opcao: m.submotivos for m in CATALOGO.motivos}[motivo]
-        self.respostas = {"C1": escolha(motivo)}
+        celula = definir_celula(CATALOGO.motivo(motivo).codigo).value
+        do_time = escolha("backoffice" if celula == "bko" else celula)
+        self.respostas = {"C1": escolha(motivo), "CEL": do_time}
         self.submotivo = submotivos[0]
         self.nivel, self.textos = nivel, list(textos)
         self.corpos = []

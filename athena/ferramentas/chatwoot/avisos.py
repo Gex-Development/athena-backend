@@ -9,7 +9,7 @@ LINHA_DO_TIME: dict[Desfecho, str] = {
     "sem_time": "Time: não atribuído; falta um time válido para a célula {celula} na configuração",
     "recusado": "Time: não atribuído; o Chatwoot não confirmou o time da célula {celula}",
     "ja_tem": "Time: mantido; a conversa já tinha time quando foi lida",
-    "duvida": "Time: não atribuído pela Athena; o motivo precisa ser confirmado",
+    "duvida": "Time: não atribuído pela Athena; a célula precisa ser confirmada",
     "sms": "Time: não atribuído pela Athena; conversa de SMS fora da Retenção segue na fila do SMS",
 }
 ETIQUETAS_RECUSADAS = "Etiquetas não confirmadas pelo Chatwoot: {etiquetas}"

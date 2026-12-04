@@ -191,7 +191,8 @@ def priorizar_risco(entrada: EntradaRisco, score: float) -> Risco:
         if score >= CORTES_DE_PRIORIDADE[Prioridade.P2]
         else Prioridade.P3
     )
-    celula = definir_celula(entrada.classificacao.motivo, entrada.classificacao.submotivo)
+    lida = entrada.classificacao
+    celula = definir_celula(lida.motivo, lida.submotivo, lida=entrada.celula_lida)
     return Risco(score=score, prioridade=prioridade, celula=celula)
 
 
@@ -209,10 +210,15 @@ def definir_oferta(entrada: EntradaOferta) -> Oferta:
 
 
 def definir_celula(
-    motivo: str | None, submotivo: str | None = None, da_48h: bool = False
+    motivo: str | None,
+    submotivo: str | None = None,
+    da_48h: bool = False,
+    lida: Celula | None = None,
 ) -> Celula:
     if da_48h:
         return Celula.H48
+    if lida:
+        return lida
     if ja_devolveu(motivo, submotivo) or devolucao_nao_lida(motivo, submotivo):
         return Celula.BKO
     if CELULA_POR_MOTIVO.get(motivo or "") == Celula.RETENCAO:

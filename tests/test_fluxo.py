@@ -15,7 +15,7 @@ from tests.fluxo_falso import TEXTO, entrada, mensagem
 from tests.portas_falsas import PortasFalsas
 from tests.test_etapas_fluxo import classificada
 from tests.test_passo_fluxo import Trilha
-from tests.test_regras_fluxo import classe
+from tests.test_regras_fluxo import classe, irritacao
 
 MEIO = [("classificacao", "classificada"), ("pedido", "pedido_buscado")]
 COMUNS = ("risco", "conhecimento", "oferta", "redacao", "checagem")
@@ -119,8 +119,9 @@ def test_redacao_sem_texto_grava_a_razao_e_vai_para_uma_pessoa(razao):
 
 
 def test_conferencia_que_barra_e_motivo_sem_oferta_aparecem_nos_eventos():
-    lida = classificada(classe("entrega_pedido"))
-    resultado, trilha, _ = atravessar(PortasFalsas(classificar=lida, redigir=VALOR_INVENTADO))
+    lida, do_sac = classificada(classe("entrega_pedido")), irritacao(2, celula="sac")
+    falsas = PortasFalsas(classificar=lida, medir=do_sac, redigir=VALOR_INVENTADO)
+    resultado, trilha, _ = atravessar(falsas)
 
     assert resultado == "devolvida_humano"
     assert trilha[5].completo()["semOferta"] == "motivo"

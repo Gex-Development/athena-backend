@@ -101,6 +101,7 @@ class Ligador:
             irritacao=lida.irritacao.irritacao,
             confianca=lida.irritacao.confianca,
             ameaca_disputa=lida.ameaca_disputa,
+            celula=lida.celula,
         )
 
     def irritacoes(self, entrada: Entrada) -> list[int | None] | None:

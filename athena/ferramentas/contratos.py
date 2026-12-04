@@ -144,9 +144,16 @@ class SaidaIrritacao(Modelo):
     custo_usd: float | None
 
 
+class SaidaCelula(Modelo):
+    celula: Celula | None = None
+    confianca: Confianca = Confianca.INDEFINIDO
+    seguinte: bool = False
+
+
 class SaidaSinais(Modelo):
     irritacao: SaidaIrritacao
     ameaca_disputa: bool | None = None
+    celula: SaidaCelula = SaidaCelula()
 
 
 class EntradaBuscaPedido(Modelo):
@@ -251,6 +258,7 @@ class EntradaRisco(Modelo):
     minutos_sem_resposta: float = Field(default=0, ge=0)
     ameaca_disputa: bool | None = None
     irritacao_subindo: bool | None = None
+    celula_lida: Celula | None = None
 
 
 class Risco(BaseModel):
