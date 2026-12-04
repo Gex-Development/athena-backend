@@ -96,7 +96,8 @@ def avaliar(
         )
     )
     irritado = medida.confianca == Confianca.ALTA and (lida or 0) >= IRRITACAO_ALTA
-    return Avaliacao(risco=risco, irritacao=lida, irritado=irritado, celula_lida=celula is not None)
+    celula_lida = celula is not None and risco.celula == celula
+    return Avaliacao(risco=risco, irritacao=lida, irritado=irritado, celula_lida=celula_lida)
 
 
 def escolher_oferta(
