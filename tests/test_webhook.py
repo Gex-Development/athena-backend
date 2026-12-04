@@ -309,11 +309,12 @@ def test_troca_de_time_reabre_a_ultima_mensagem_da_conversa_classificada(cliente
     "preparo",
     [
         "DELETE FROM athena.eventos",
-        f"UPDATE athena.fila SET {EXECUTANDO}",
         "INSERT INTO athena.chatwoot_gravacoes (conversa_id, times) VALUES (77, '[1, 2]')",
+        "INSERT INTO athena.chatwoot_gravacoes (conversa_id, times, alterado_em) "
+        "VALUES (77, '[2]', now() - interval '1 day')",
     ],
 )
-def test_troca_sem_classificacao_em_execucao_ou_feita_pela_athena_nao_reabre(
+def test_troca_sem_classificacao_ou_feita_pela_athena_nao_reabre(
     cliente, engine, preparo
 ):
     classificada(engine)
@@ -327,12 +328,44 @@ def test_troca_sem_classificacao_em_execucao_ou_feita_pela_athena_nao_reabre(
 
 
 @precisa_banco
-def test_time_que_a_athena_gravou_ha_mais_tempo_conta_como_troca_de_pessoa(cliente, engine):
-    classificada(engine)
-    antiga = "INSERT INTO athena.chatwoot_gravacoes (conversa_id, times, alterado_em) "
+def test_troca_durante_a_execucao_fica_pedida_sem_reabrir(cliente, engine):
+    fila = classificada(engine)
     with engine.begin() as conexao:
-        conexao.execute(text(antiga + "VALUES (77, '[2]', now() - interval '121 seconds')"))
+        conexao.execute(text(f"UPDATE athena.fila SET {EXECUTANDO}"))
 
     entregar(cliente, troca_de_time())
 
-    assert na_fila(engine) == [(900, 77, 62, "pendente")]
+    assert na_fila(engine)[0][3] == "executando"
+    assert pedidos_de_reclassificacao(engine) == [
+        {"passo": "entrada", "acao": "reclassificar", "fila": fila, "time": 2}
+    ]
+
+
+@precisa_banco
+def test_entrega_repetida_da_troca_reabre_uma_vez(cliente, engine):
+    classificada(engine)
+    entregar(cliente, troca_de_time())
+    with engine.begin() as conexao:
+        conexao.execute(text("UPDATE athena.fila SET estado = 'concluida'"))
+
+    entregar(cliente, troca_de_time())
+
+    assert na_fila(engine)[0][3] == "concluida"
+    assert len(pedidos_de_reclassificacao(engine)) == 1
+
+
+@precisa_banco
+def test_volta_para_o_time_que_a_athena_gravou_reabre(cliente, engine):
+    classificada(engine)
+    gravado = "INSERT INTO athena.chatwoot_gravacoes (conversa_id, times) VALUES (77, '[1]')"
+    with engine.begin() as conexao:
+        conexao.execute(text(gravado))
+    entregar(cliente, troca_de_time())
+    with engine.begin() as conexao:
+        conexao.execute(text("UPDATE athena.fila SET estado = 'concluida'"))
+    volta = [{"team_id": {"previous_value": 2, "current_value": 1}}]
+
+    entregar(cliente, troca_de_time(changed_attributes=volta))
+
+    assert na_fila(engine)[0][3] == "pendente"
+    assert [p["time"] for p in pedidos_de_reclassificacao(engine)] == [2, 1]

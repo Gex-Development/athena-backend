@@ -11,7 +11,6 @@ from sqlalchemy.exc import IntegrityError
 from athena.eventos.registro import TipoEvento, registrar
 
 POSSE_SEGUNDOS = 360
-FOLGA_DO_TIME = 120
 MAX_TENTATIVAS = 4
 ESPERAS = (30, 120, 600)
 NOME_DE_FALHA = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,79}")
@@ -26,17 +25,31 @@ RECLASSIFICAR = {"passo": "entrada", "acao": "reclassificar"}
 ULTIMA_DO_CLIENTE = text("""
     SELECT f.id, f.estado FROM athena.fila f
     WHERE f.conversa_id = :conversa AND f.caixa_id = :caixa
-      AND EXISTS (SELECT 1 FROM athena.eventos e
-                  WHERE e.conversa_id = :conversa AND e.tipo = 'classificada')
-      AND NOT EXISTS (SELECT 1 FROM athena.fila o
-                      WHERE o.conversa_id = :conversa AND o.estado = 'executando')
-      AND NOT EXISTS (SELECT 1 FROM athena.chatwoot_gravacoes g
-                      WHERE g.conversa_id = :conversa
-                        AND g.times @> to_jsonb(CAST(:time AS bigint))
-                        AND g.alterado_em > now() - make_interval(secs => :folga))
+      AND (f.estado = 'executando'
+           OR EXISTS (SELECT 1 FROM athena.eventos e
+                      WHERE e.conversa_id = :conversa AND e.tipo = 'classificada'))
     ORDER BY f.mensagem_id DESC
     LIMIT 1
     FOR UPDATE OF f
+""")
+MESMO_TIME = text("""
+    SELECT COALESCE(
+        (SELECT CAST(e.dados->>'time' AS bigint) = :time FROM athena.eventos e
+         WHERE e.conversa_id = :conversa AND e.tipo = 'passo'
+           AND e.dados->>'acao' = 'reclassificar'
+         ORDER BY e.id DESC
+         LIMIT 1),
+        EXISTS (SELECT 1 FROM athena.chatwoot_gravacoes g
+                WHERE g.conversa_id = :conversa
+                  AND g.times @> to_jsonb(CAST(:time AS bigint))))
+""")
+TRAVAR_ITEM = text("SELECT id FROM athena.fila WHERE id = :id AND posse = :posse FOR UPDATE")
+PEDIDA_DURANTE = text("""
+    SELECT EXISTS (
+        SELECT 1 FROM athena.fila f JOIN athena.eventos e ON e.conversa_id = f.conversa_id
+        WHERE f.id = :id AND f.posse = :posse AND e.tipo = 'passo'
+          AND e.dados->>'acao' = 'reclassificar' AND e.dados->>'fila' = CAST(:id AS text)
+          AND e.em_utc >= f.posse_ate - make_interval(secs => :segundos))
 """)
 REABRIR = text("""
     WITH reaberta AS (
@@ -183,10 +196,10 @@ def enfileirar(
 
 def reclassificar(conexao: Connection, *, conversa_id: int, caixa_id: int, time: int) -> int | None:
     parametros = {"conversa": conversa_id, "caixa": caixa_id, "time": time}
-    ultima = conexao.execute(ULTIMA_DO_CLIENTE, parametros | {"folga": FOLGA_DO_TIME}).one_or_none()
-    if ultima is None or ultima.estado == "executando":
+    ultima = conexao.execute(ULTIMA_DO_CLIENTE, parametros).one_or_none()
+    if ultima is None or conexao.execute(MESMO_TIME, parametros).scalar_one():
         return None
-    if ultima.estado != "pendente":
+    if ultima.estado not in ("pendente", "executando"):
         conexao.execute(REABRIR, {"id": ultima.id})
     dados = RECLASSIFICAR | {"fila": ultima.id, "time": time}
     registrar(conexao, conversa_id, TipoEvento.PASSO, dados=dados)
@@ -233,7 +246,16 @@ def mudar(engine: Engine, comando: TextClause, item: Item) -> bool:
 
 
 def concluir(engine: Engine, item: Item) -> bool:
-    return mudar(engine, CONCLUIR, item)
+    parametros = {"id": item.id, "posse": item.posse}
+    with engine.begin() as conexao:
+        conexao.execute(TRAVAR_ITEM, parametros)
+        durante = parametros | {"segundos": POSSE_SEGUNDOS}
+        pedida = conexao.execute(PEDIDA_DURANTE, durante).scalar_one()
+        if conexao.execute(CONCLUIR, parametros).scalar_one_or_none() is None:
+            return False
+        if pedida:
+            conexao.execute(REABRIR, {"id": item.id})
+        return True
 
 
 def soltar(engine: Engine, item: Item) -> bool:
