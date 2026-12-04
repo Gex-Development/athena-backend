@@ -229,7 +229,7 @@ def montar_atributos(caso: Caso) -> dict[str, str | int | float | bool | None]:
     lida, risco = caso.classificacao, caso.avaliacao.risco
     pedidos = ", ".join(dict.fromkeys(achado.codigo for achado in caso.pedido.pedidos))
     return {
-        "ia_motivo": lida.motivo or lida.provavel,
+        "ia_motivo": lida.motivo,
         "ia_submotivo": lida.submotivo,
         "ia_confianca": lida.confianca.value,
         "ia_celula": risco.celula.value,
@@ -241,7 +241,8 @@ def montar_atributos(caso: Caso) -> dict[str, str | int | float | bool | None]:
 
 
 def montar_leitura(caso: Caso) -> dict[str, str | int | float | bool | None]:
-    return montar_atributos(caso)
+    lida = caso.classificacao
+    return montar_atributos(caso) | {"ia_motivo": lida.motivo or lida.provavel}
 
 
 def prioridade_subiu(antes: str, agora: str) -> bool:
