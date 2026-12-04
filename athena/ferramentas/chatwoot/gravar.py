@@ -142,7 +142,7 @@ class Gravacao:
         try:
             time = self.cliente.time_da(celula)
         except TravaChatwoot:
-            return None
+            return avisos.REPASSE.format(celula=celula.value)
         alvo, _ = self._abrir()
         return None if alvo.time == time else avisos.REPASSE.format(celula=celula.value)
 
