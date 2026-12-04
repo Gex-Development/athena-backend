@@ -155,7 +155,7 @@ def test_da_entrega_assinada_a_uma_nota_privada_com_a_trilha_na_rota(
     assert cenario.escritas == ["custom_attributes", "labels", "assignments", "messages"]
     gravada = cenario.chatwoot.conversas[77]
     assert gravada["custom_attributes"]["ia_motivo"] == "entrega_pedido"
-    assert (gravada["labels"], gravada["meta"]["team"]) == (["email"], {"id": 3})
+    assert (gravada["labels"], gravada["meta"]["team"]) == (["athena-ai", "email"], {"id": 3})
     assert "\nTime: sac, atribuído pela Athena\n" in nota
     assert cenario.ia.perguntas == ["A4", "A5", "C1", "C2_entrega_pedido_recebido", "CEL"]
 
