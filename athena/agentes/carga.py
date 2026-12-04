@@ -111,6 +111,7 @@ def montar_entrada(
         recusas_anteriores=0 if sem_resposta else None,
         celula_48h=da_48h(conversa, ate_aqui, etiquetas_48h),
         tem_time=conversa.time is not None,
+        tem_agente=conversa.responsavel is not None,
         celula_gravada=celula_gravada(conversa),
         assinatura=assinar(conversa.assunto, primeira.texto) if lidas.completa else None,
     )

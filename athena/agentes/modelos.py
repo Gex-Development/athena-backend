@@ -40,6 +40,7 @@ class Entrada(Modelo):
     recusas_anteriores: int | None = Field(default=0, ge=0)
     celula_48h: bool = False
     tem_time: bool = False
+    tem_agente: bool = False
     celula_gravada: Celula | None = None
     assinatura: str | None = Field(default=None, repr=False)
 

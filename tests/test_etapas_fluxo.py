@@ -230,6 +230,7 @@ def test_celula_lida_vence_o_motivo_e_sem_leitura_a_conversa_fica_sem_time(
     [
         ({"canal": "sms"}, "entrega_pedido", "sms", "fora da Retenção segue na fila do SMS"),
         ({"tem_time": True}, "arrependimento", "email", "a conversa já tinha time quando foi lida"),
+        ({"tem_agente": True}, "arrependimento", "email", "já tem um agente responsável"),
     ],
 )
 def test_conversa_de_sms_ou_que_ja_tem_time_nao_recebe_time(campos, motivo, etiqueta, aviso):

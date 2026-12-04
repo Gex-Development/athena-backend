@@ -1,6 +1,8 @@
 from typing import Literal
 
-type Desfecho = Literal["atribuido", "mantido", "sem_time", "recusado", "ja_tem", "duvida", "sms"]
+type Desfecho = Literal[
+    "atribuido", "mantido", "sem_time", "recusado", "ja_tem", "com_agente", "duvida", "sms"
+]
 
 LINHA_DA_CELULA = "Célula:"
 LINHA_DO_TIME: dict[Desfecho, str] = {
@@ -9,6 +11,7 @@ LINHA_DO_TIME: dict[Desfecho, str] = {
     "sem_time": "Time: não atribuído; falta um time válido para a célula {celula} na configuração",
     "recusado": "Time: não atribuído; o Chatwoot não confirmou o time da célula {celula}",
     "ja_tem": "Time: mantido; a conversa já tinha time quando foi lida",
+    "com_agente": "Time: não atribuído pela Athena; a conversa já tem um agente responsável",
     "duvida": "Time: não atribuído pela Athena; a célula precisa ser confirmada",
     "sms": "Time: não atribuído pela Athena; conversa de SMS fora da Retenção segue na fila do SMS",
 }
