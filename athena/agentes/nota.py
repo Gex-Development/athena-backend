@@ -1,3 +1,4 @@
+import textwrap
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from functools import cache
@@ -41,6 +42,8 @@ PRIORIDADE = {
 }
 SEM_RASTREIO = "Rastreio não encontrado"
 LINHA_EM_BRANCO = "\u00a0"
+LARGURA_DA_RESPOSTA = 60
+BLOCO = "```"
 SEM_TEXTO = {
     "so_humano": "este caso é sempre de uma pessoa",
     "falta_dado": "faltou dado para escrever",
@@ -159,15 +162,26 @@ def descrever_prioridade(risco: Risco) -> str:
     return texto + (f" (sem ler: {faltam})" if faltam else "")
 
 
-def linha_em_destaque(linha: str) -> str:
+def linha_em_destaque(linha: str) -> list[str]:
     limpa = " ".join(linha.replace("**", "").replace("`", "'").split())
-    if limpa.startswith("* "):
+    if limpa.startswith(("* ", "- ")):
         limpa = "• " + limpa[2:]
-    return f"`{limpa}`" if limpa else LINHA_EM_BRANCO
+    recuo = "  " if limpa.startswith("• ") else ""
+    quebradas = textwrap.wrap(
+        limpa,
+        LARGURA_DA_RESPOSTA,
+        subsequent_indent=recuo,
+        break_long_words=False,
+        break_on_hyphens=False,
+    )
+    return quebradas or [LINHA_EM_BRANCO]
 
 
 def em_destaque(texto: str) -> list[str]:
-    return [linha_em_destaque(linha) for linha in texto.strip().splitlines()]
+    if not texto.strip():
+        return []
+    linhas = [parte for linha in texto.strip().splitlines() for parte in linha_em_destaque(linha)]
+    return [BLOCO, *linhas, BLOCO]
 
 
 def montar_nota(
