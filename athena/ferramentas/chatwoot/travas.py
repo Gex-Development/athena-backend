@@ -63,6 +63,7 @@ class Alvo(DaApi):
     conta: Id = Field(validation_alias="account_id")
     caixa: Id = Field(validation_alias="inbox_id")
     time: Id | None = Field(None, validation_alias=AliasPath("meta", "team", "id"))
+    responsavel: Id | None = Field(None, validation_alias=AliasPath("meta", "assignee", "id"))
     atributos: dict[str, Any] = Field(validation_alias="custom_attributes", repr=False)
     etiquetas: tuple[str, ...] = Field(validation_alias="labels", repr=False)
 

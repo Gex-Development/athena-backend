@@ -35,6 +35,7 @@ class Gravacao:
     prazo: Prazo
     gravados: list[str] = field(default_factory=list)
     preservados: list[str] = field(default_factory=list)
+    com_agente: bool = False
 
     def _abrir(self) -> tuple[Alvo, UltimaGravacao]:
         alvo = self.cliente.abrir(self.entrada.conversa_id, self.prazo)
@@ -105,6 +106,9 @@ class Gravacao:
         if estado.celula_do_humano(alvo, ultima):
             self.preservados.append(estado.CELULA)
             return
+        if alvo.time != time and alvo.responsavel is not None:
+            self.com_agente = True
+            return
         if alvo.time != time:
             ultima = self._salvar(ultima, times=[alvo.time, time])
             salvar = partial(self._salvar, ultima, times=[time])
@@ -129,7 +133,9 @@ class Gravacao:
 
     def mover(self, celula: Celula) -> str:
         recusa = self.tentar(lambda: self.celula(self.cliente.time_da(celula)), "time")
-        feito = "atribuido" if estado.CELULA in self.gravados else "mantido"
+        feito: avisos.Desfecho = "atribuido" if estado.CELULA in self.gravados else "mantido"
+        if self.com_agente:
+            feito = "com_agente"
         return avisos.linha_do_time(recusa or feito, celula.value)
 
     def _guardar(self, mensagem: int, sha256: str, nota_id: int | None = None) -> None:
