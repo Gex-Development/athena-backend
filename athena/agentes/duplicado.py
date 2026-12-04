@@ -5,6 +5,7 @@ from sqlalchemy import Engine, text
 
 from athena.agentes.modelos import Entrada
 from athena.config.settings import Settings
+from athena.eventos.registro import TipoEvento, registrar
 from athena.ferramentas.contratos import EntradaGravacao
 
 JANELA_DO_DUPLICADO = timedelta(hours=24)
@@ -13,8 +14,12 @@ PRIORIDADE_DA_RAJADA = "P0"
 SEM_DIGITO = str.maketrans("0123456789", "ghijklmnop")
 ORIGINAL = text(
     "SELECT min(conversa_id) FROM athena.eventos WHERE dados->>'contato' = :contato"
-    " AND dados->>'assinatura' = :assinatura AND conversa_id < :conversa AND em_utc >= :inicio"
+    " AND dados->>'assinatura' = :assinatura AND conversa_id <> :conversa AND em_utc >= :inicio"
+    " AND (conversa_id < :conversa OR NOT EXISTS (SELECT 1 FROM athena.eventos propria"
+    " WHERE propria.conversa_id = :conversa AND propria.dados->>'assinatura' = :assinatura))"
 )
+TRAVAR_CONTATO = text("SELECT pg_advisory_xact_lock(hashtext('guarda:' || :contato))")
+RESERVA = {"passo": "entrada", "acao": "assinatura"}
 DUPLICADA = (
     "O mesmo contato abriu outra conversa com o mesmo assunto e a mesma primeira mensagem"
     " nas últimas 24 horas."
@@ -39,8 +44,13 @@ def conversa_original(engine: Engine, entrada: Entrada) -> int | None:
         "conversa": atual.conversa_id,
         "inicio": atual.recebida_em - JANELA_DO_DUPLICADO,
     }
-    with engine.connect() as conexao:
-        return conexao.execute(ORIGINAL, parametros).scalar_one()
+    with engine.begin() as conexao:
+        conexao.execute(TRAVAR_CONTATO, parametros)
+        original = conexao.execute(ORIGINAL, parametros).scalar_one()
+        if original is None:
+            marca = {"contato": parametros["contato"], "assinatura": entrada.assinatura}
+            registrar(conexao, atual.conversa_id, TipoEvento.PASSO, dados=RESERVA | marca)
+        return original
 
 
 def link_da_conversa(settings: Settings, conversa_id: int) -> str:
