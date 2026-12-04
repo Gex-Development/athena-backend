@@ -20,7 +20,7 @@ from tests.test_regras_fluxo import TEXTO as RASCUNHO
 TRECHO = contratos.TrechoConhecimento(titulo="Frete", texto="Prazo.", fonte="padroes.md")
 GRAVADA = contratos.SaidaGravacao(gravados=["nota_privada"])
 SEM_NOTA = contratos.SaidaGravacao(gravados=["ia_motivo"])
-CALADA = contratos.SaidaGravacao(gravados=["ia_motivo", "etiqueta:email"])
+CALADA = contratos.SaidaGravacao(gravados=["ia_motivo", "etiqueta:athena-ai", "etiqueta:email"])
 
 
 def classificada(lida, **campos):
@@ -168,7 +168,7 @@ def test_decisao_grava_uma_nota_privada_com_os_atributos_lidos():
     lida = {"ia_motivo": "arrependimento", "ia_submotivo": None, "ia_confianca": "alta"}
     risco = {"ia_celula": "retencao", "ia_prioridade": "P3", "ia_risco": 0.28, "ia_irritacao": 2}
     assert gravacao.atributos == lida | risco
-    assert (gravacao.etiquetas, gravacao.celula) == (["email"], "retencao")
+    assert (gravacao.etiquetas, gravacao.celula) == (["athena-ai", "email"], "retencao")
     assert "fraude" not in gravacao.nota_privada
 
 
@@ -180,7 +180,7 @@ def test_compra_nao_reconhecida_vai_para_a_fila_de_fraude_pela_etiqueta_e_pela_n
 
     for gravacao in falsas.pedidos["gravar"]:
         assert conferir_etiquetas(gravacao.etiquetas) is None
-        assert gravacao.etiquetas == ["ia-fraude", "email"]
+        assert gravacao.etiquetas == ["athena-ai", "ia-fraude", "email"]
         assert "caso da fila de fraude; confira a etiqueta ia-fraude" in gravacao.nota_privada
 
 
@@ -239,7 +239,7 @@ def test_conversa_de_sms_ou_que_ja_tem_time_nao_recebe_time(campos, motivo, etiq
     rodar("decisao", falsas, contexto)
 
     [gravacao] = falsas.pedidos["gravar"]
-    assert (gravacao.etiquetas, gravacao.celula) == ([etiqueta], None)
+    assert (gravacao.etiquetas, gravacao.celula) == (["athena-ai", etiqueta], None)
     linha = gravacao.nota_privada.splitlines()[3]
     assert linha.startswith("Time: ") and linha.endswith(aviso)
 
@@ -250,7 +250,7 @@ def test_conversa_de_sms_da_retencao_recebe_o_time_da_retencao():
     rodar("decisao", falsas, contexto)
 
     [gravacao] = falsas.pedidos["gravar"]
-    assert (gravacao.etiquetas, gravacao.celula) == (["sms"], "retencao")
+    assert (gravacao.etiquetas, gravacao.celula) == (["athena-ai", "sms"], "retencao")
 
 
 @pytest.mark.parametrize(
@@ -294,7 +294,8 @@ def test_sem_nota_gravada_nao_ha_sugestao(respostas):
 
 def test_passada_sem_mudanca_com_atributos_recusados_nao_gera_nota():
     lida = classe("ruido", contratos.Confianca.A_CONFIRMAR)
-    respostas = [GravacaoRecusada(), contratos.SaidaGravacao(gravados=["etiqueta:email"])]
+    feita = contratos.SaidaGravacao(gravados=["etiqueta:athena-ai", "etiqueta:email"])
+    respostas = [GravacaoRecusada(), feita]
     falsas = PortasFalsas(lidos={"ia_motivo": "ruido"}, gravar=respostas)
 
     decisao = rodar("decisao", falsas, ContextoFalso(classificacao=lida))
@@ -315,7 +316,7 @@ def test_passada_sem_mudanca_com_etiqueta_de_canal_recusada_vai_para_uma_pessoa(
     decisao = rodar("decisao", falsas, ContextoFalso(classificacao=lida))
 
     assert (decisao.acao, decisao.motivo) == ("devolvida_humano", "sem_etiqueta")
-    assert falsas.pedidos["gravar"][-1].etiquetas == ["email"]
+    assert falsas.pedidos["gravar"][-1].etiquetas == ["athena-ai", "email"]
     assert falsas.notas == [None] * len(respostas)
 
 
