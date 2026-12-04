@@ -44,6 +44,8 @@ SEM_RASTREIO = "Rastreio não encontrado"
 LINHA_EM_BRANCO = "\u00a0"
 LARGURA_DA_RESPOSTA = 60
 BLOCO = "```"
+CONFIRA = "⚠️ **Confira antes de enviar:** a conferência automática apontou"
+PROBLEMAS_NA_NOTA = 3
 SEM_TEXTO = {
     "so_humano": "este caso é sempre de uma pessoa",
     "falta_dado": "faltou dado para escrever",
@@ -177,6 +179,11 @@ def linha_em_destaque(linha: str) -> list[str]:
     return quebradas or [LINHA_EM_BRANCO]
 
 
+def conferir_antes(problemas: Sequence[str]) -> str:
+    vistos = [" ".join(p.split()) for p in problemas[:PROBLEMAS_NA_NOTA] if p.strip()]
+    return f"{CONFIRA} {'; '.join(vistos)}." if vistos else f"{CONFIRA} um problema."
+
+
 def em_destaque(texto: str) -> list[str]:
     if not texto.strip():
         return []
@@ -204,8 +211,10 @@ def montar_nota(
         pessoa = ", precisa de uma pessoa" if humana else ""
         valor = f"{oferta.percentual:.0%}, US$ {oferta.valor_usd:.2f}{pessoa}"
         classificacao.append(f"- **Oferta:** {valor}")
-    texto = rascunho.texto if completa and caso.checagem.aprovada else None
+    texto = rascunho.texto if completa else None
     citado = em_destaque(texto or "")
+    if citado and not caso.checagem.aprovada:
+        citado = [conferir_antes(caso.checagem.problemas), *citado]
     if not citado:
         porque = SEM_TEXTO.get(razao)
         citado = ["- a Athena não sugeriu resposta desta vez" + (f" ({porque})" if porque else "")]

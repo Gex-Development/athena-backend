@@ -206,10 +206,13 @@ def em_rascunho(redacao: Redacao, briefing: Briefing, padroes: str) -> Rascunho:
     aviso = redacao.aviso
     if redacao.falta:
         return sem_dado(" ".join(filter(None, (redacao.falta, aviso))))
-    if redacao.texto_cliente:
-        conhecidos = valores_do_caso(briefing, padroes).conhecidos
-        return Rascunho(texto=redacao.texto_cliente, valores_conhecidos=conhecidos, falta=aviso)
     problemas = [p.detalhe for p in redacao.problemas]
+    if redacao.rascunho:
+        conhecidos = valores_do_caso(briefing, padroes).conhecidos
+        texto = redacao.rascunho[0]
+        return Rascunho(
+            texto=texto, valores_conhecidos=conhecidos, problemas=problemas, falta=aviso
+        )
     return Rascunho(sem_texto="reprovado", problemas=problemas, falta=aviso)
 
 
