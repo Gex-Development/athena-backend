@@ -55,7 +55,12 @@ def test_rajada_comeca_no_limite_e_so_a_primeira_conversa_da_janela_passa():
 def test_remetente_de_sistema_casa_por_endereco_ou_dominio():
     sistemas = Settings(database_url="postgresql://u:s@h/db", _env_file=None).sistemas
 
-    for email in ("Pedidos@LogicallCS.io", "a@mail.logicallcs.io", "noreply@clickbank.com", "ana@clickbank.com"):
+    for email in (
+        "Pedidos@LogicallCS.io",
+        "a@mail.logicallcs.io",
+        "noreply@clickbank.com",
+        "ana@clickbank.com",
+    ):
         assert remetente_de_sistema(email, sistemas)
     for email in (None, "", "ana@exemplo.com", "a@naologicallcs.io"):
         assert not remetente_de_sistema(email, sistemas)
