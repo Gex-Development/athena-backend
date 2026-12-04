@@ -342,7 +342,7 @@ def test_contato_que_nao_esta_no_lake_nao_vira_conversa_sem_contato_na_nota():
     saida = buscar(LakeFalso(completo(email="bia@exemplo.com")), cliente=modelo_que_le(lidos))
 
     assert (saida.situacao, saida.pedidos) == ("sem_chave", [])
-    assert SITUACOES[saida.situacao].startswith("nenhuma compra achada pelos dados da conversa")
+    assert SITUACOES[saida.situacao] == "não encontrado"
 
 
 @pytest.mark.parametrize("com_vinculo", [True, False])

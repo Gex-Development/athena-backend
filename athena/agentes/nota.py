@@ -4,15 +4,11 @@ from athena.agentes.modelos import Decisao
 from athena.agentes.regras import Caso, motivo_confirmado, oferta_de_uma_pessoa, pedido_incerto
 from athena.ferramentas.contratos import Classificacao, Risco
 from athena.ferramentas.regras import ETIQUETA_DE_FRAUDE, caso_de_fraude
-from athena.lake.compras import DIAS
 
 PEDIDO = {
     "encontrado": "encontrado",
     "ambiguo": "mais de um cliente possível",
-    "sem_chave": (
-        "nenhuma compra achada pelos dados da conversa; a busca cobre as compras da prata"
-        f" dos últimos {DIAS} dias, carregadas até o dia anterior"
-    ),
+    "sem_chave": "não encontrado",
     "sem_grupo_na_janela": "nenhuma compra no período do caso",
     "indisponivel": "não consultado, a base de pedidos está fora",
 }
