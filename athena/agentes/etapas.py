@@ -115,15 +115,16 @@ class Etapas:
             return SaidaGuarda(barrada=True, motivo=flood.motivo)
         if self.portas.de_sistema(entrada.email):
             return SaidaGuarda(barrada=False)
-        if repetida := await self.repetida(entrada):
+        em_rajada = await self.portas.em_rajada(entrada.mensagem)
+        estourou = not em_rajada and await self.portas.teto_estourou(entrada.mensagem.contato_id)
+        if repetida := await self.repetida(entrada, em_rajada, livre=not estourou):
             return repetida
-        estourou = await self.portas.teto_estourou(entrada.mensagem.contato_id)
         motivo = "teto_custo" if estourou else None
         return SaidaGuarda(barrada=estourou, motivo=motivo, assinatura=entrada.assinatura)
 
-    async def repetida(self, entrada: Entrada) -> SaidaGuarda | None:
-        original = await self.portas.original(entrada) if entrada.assinatura else None
-        em_rajada = await self.portas.em_rajada(entrada.mensagem)
+    async def repetida(self, entrada: Entrada, em_rajada: bool, livre: bool) -> SaidaGuarda | None:
+        consulta = entrada.assinatura and livre and not em_rajada
+        original = await self.portas.original(entrada) if consulta else None
         if not original and not em_rajada:
             return None
         conversa, link = original or (None, None)
