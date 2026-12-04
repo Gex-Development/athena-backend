@@ -28,7 +28,16 @@ ATRIBUTOS = frozenset(CLASSIFICACAO | {"ia_irritacao", "ia_confianca", "ia_pedid
 MAX_ATRIBUTO = 200
 MAIOR_NUMERO = 10**15
 ETIQUETAS = frozenset(
-    {"ia-sugeriu", "ia-enviou", "ia-barrada", "ia-fraude", "sms", "email", "duplicado"}
+    {
+        "athena-ai",
+        "ia-sugeriu",
+        "ia-enviou",
+        "ia-barrada",
+        "ia-fraude",
+        "sms",
+        "email",
+        "duplicado",
+    }
 )
 ETIQUETAS_PROIBIDAS = frozenset({"humano", "paginaobrigado"})
 MAX_NOTA = 5_000

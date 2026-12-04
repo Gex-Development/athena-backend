@@ -20,7 +20,7 @@ from tests.test_regras_fluxo import TEXTO as RASCUNHO
 TRECHO = contratos.TrechoConhecimento(titulo="Frete", texto="Prazo.", fonte="padroes.md")
 GRAVADA = contratos.SaidaGravacao(gravados=["nota_privada"])
 SEM_NOTA = contratos.SaidaGravacao(gravados=["ia_motivo"])
-CALADA = contratos.SaidaGravacao(gravados=["ia_motivo", "etiqueta:email"])
+CALADA = contratos.SaidaGravacao(gravados=["ia_motivo", "etiqueta:athena-ai", "etiqueta:email"])
 
 
 def classificada(lida, **campos):
@@ -294,7 +294,7 @@ def test_sem_nota_gravada_nao_ha_sugestao(respostas):
 
 def test_passada_sem_mudanca_com_atributos_recusados_nao_gera_nota():
     lida = classe("ruido", contratos.Confianca.A_CONFIRMAR)
-    respostas = [GravacaoRecusada(), contratos.SaidaGravacao(gravados=["etiqueta:email"])]
+    respostas = [GravacaoRecusada(), contratos.SaidaGravacao(gravados=["etiqueta:athena-ai", "etiqueta:email"])]
     falsas = PortasFalsas(lidos={"ia_motivo": "ruido"}, gravar=respostas)
 
     decisao = rodar("decisao", falsas, ContextoFalso(classificacao=lida))
@@ -315,7 +315,7 @@ def test_passada_sem_mudanca_com_etiqueta_de_canal_recusada_vai_para_uma_pessoa(
     decisao = rodar("decisao", falsas, ContextoFalso(classificacao=lida))
 
     assert (decisao.acao, decisao.motivo) == ("devolvida_humano", "sem_etiqueta")
-    assert falsas.pedidos["gravar"][-1].etiquetas == ["email"]
+    assert falsas.pedidos["gravar"][-1].etiquetas == ["athena-ai", "email"]
     assert falsas.notas == [None] * len(respostas)
 
 
