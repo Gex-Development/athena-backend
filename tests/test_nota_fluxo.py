@@ -118,7 +118,7 @@ def test_pedido_duvidoso_ou_com_leitura_que_falhou_aparece_mesmo_quando_a_razao_
 
 
 def test_cada_situacao_do_pedido_tem_frase_e_sem_oferta_nao_ha_linha():
-    assert "prata dos últimos 400 dias, carregadas até o dia anterior" in SITUACOES["sem_chave"]
+    assert SITUACOES["sem_chave"] == "não encontrado"
     for situacao, frase in SITUACOES.items():
         pedido = ACHADO if situacao == "encontrado" else SaidaPedido(situacao=situacao)
         texto = nota(pedido=pedido, oferta=None)
