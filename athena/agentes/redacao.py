@@ -161,7 +161,9 @@ def montar_briefing(pedido: PedidoDeTexto, catalogo: Catalogo) -> Briefing | str
         objetivo=objetivo_de(pedido, catalogo),
         mensagens_do_cliente=escrito,
         respostas_da_equipe=o_que_o_cliente_escreveu(pedido, "agente") or None,
-        primeiro_contato=not any(fala.autor == "agente" for fala in entrada.falas),
+        primeiro_contato=(
+            entrada.leitura_completa and not any(fala.autor == "agente" for fala in entrada.falas)
+        ),
         assinatura=ASSINATURA,
         idioma=idioma,
         canal=entrada.canal,

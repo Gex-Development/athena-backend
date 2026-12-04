@@ -224,6 +224,7 @@ def test_conversa_respondida_nao_e_primeiro_contato_e_sem_motivo_o_objetivo_e_ne
 
     assert not pronto.primeiro_contato
     assert briefing(entrada=conversa(recusas_anteriores=None)).primeiro_contato
+    assert not briefing(entrada=conversa(leitura_completa=False)).primeiro_contato
     assert pronto.mensagens_do_cliente == f"Hello\n\n{TEXTO}"
     assert pronto.respostas_da_equipe == "Hi, I am here"
     assert pronto.objetivo == "Responder à última mensagem do cliente."

@@ -38,6 +38,7 @@ class Entrada(Modelo):
     codigo: str | None = Field(default=None, repr=False)
     produto: str | None = None
     recusas_anteriores: int | None = Field(default=0, ge=0)
+    leitura_completa: bool = True
     celula_48h: bool = False
     tem_time: bool = False
     tem_agente: bool = False

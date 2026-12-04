@@ -109,6 +109,7 @@ def montar_entrada(
         email=contato.email,
         telefone=contato.telefone,
         recusas_anteriores=0 if sem_resposta else None,
+        leitura_completa=lidas.completa,
         celula_48h=da_48h(conversa, ate_aqui, etiquetas_48h),
         tem_time=conversa.time is not None,
         tem_agente=conversa.responsavel is not None,
