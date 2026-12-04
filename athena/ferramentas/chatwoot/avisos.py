@@ -15,6 +15,8 @@ LINHA_DO_TIME: dict[Desfecho, str] = {
     "duvida": "Time: não atribuído pela Athena; a célula precisa ser confirmada",
     "sms": "Time: não atribuído pela Athena; conversa de SMS fora da Retenção segue na fila do SMS",
 }
+LINHA_DE_TIME = "Time:"
+REPASSE = "Orientação: repassar a conversa para o time {celula}"
 ETIQUETAS_RECUSADAS = "Etiquetas não confirmadas pelo Chatwoot: {etiquetas}"
 
 
@@ -22,8 +24,8 @@ def linha_do_time(desfecho: Desfecho, celula: str = "") -> str:
     return LINHA_DO_TIME[desfecho].format(celula=celula)
 
 
-def anotar(nota: str, *avisos: str) -> str:
+def anotar(nota: str, *avisos: str, depois: str = LINHA_DA_CELULA) -> str:
     linhas = nota.split("\n")
-    marcadas = (n for n, linha in enumerate(linhas, 1) if linha.startswith(LINHA_DA_CELULA))
+    marcadas = (n for n, linha in enumerate(linhas, 1) if linha.startswith(depois))
     posicao = next(marcadas, len(linhas))
     return "\n".join([*linhas[:posicao], *avisos, *linhas[posicao:]])

@@ -138,6 +138,14 @@ class Gravacao:
             feito = "com_agente"
         return avisos.linha_do_time(recusa or feito, celula.value)
 
+    def repasse(self, celula: Celula) -> str | None:
+        try:
+            time = self.cliente.time_da(celula)
+        except TravaChatwoot:
+            return avisos.REPASSE.format(celula=celula.value)
+        alvo, _ = self._abrir()
+        return None if alvo.time == time else avisos.REPASSE.format(celula=celula.value)
+
     def _guardar(self, mensagem: int, sha256: str, nota_id: int | None = None) -> None:
         estado.salvar_nota(self.conexao, self.entrada.conversa_id, mensagem, Nota(sha256, nota_id))
 
@@ -203,6 +211,9 @@ def chatwoot_gravar(
         if entrada.celula:
             linhas.append(gravacao.mover(entrada.celula))
         nota = nota and avisos.anotar(nota, *linhas)
+        pedida = entrada.repasse or (entrada.celula if gravacao.com_agente else None)
+        if nota and pedida and (linha := gravacao.repasse(pedida)):
+            nota = avisos.anotar(nota, linha, depois=avisos.LINHA_DE_TIME)
         if nota and mensagem:
             gravacao.nota(nota, mensagem)
         if entrada.resolver and cliente.resolve:

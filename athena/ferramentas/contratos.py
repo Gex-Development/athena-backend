@@ -318,6 +318,7 @@ class EntradaGravacao(Modelo):
     nota_privada: str | None = None
     etiquetas: list[str] = []
     celula: Celula | None = None
+    repasse: Celula | None = None
     rastreios_do_caso: list[str] = []
     leitura: dict[str, str | int | float | bool | None] = {}
     resolver: bool = False
