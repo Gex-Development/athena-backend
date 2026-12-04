@@ -45,7 +45,9 @@ def test_conversa_duplicada_para_na_guarda_com_etiqueta_e_link_da_original():
     assert dados["assinatura"] == ASSINATURA
     (aviso,) = falsas.pedidos["gravar"]
     assert (aviso.etiquetas, aviso.atributos, aviso.resolver) == (["duplicado"], {}, True)
-    assert (aviso.conversa_id, aviso.mensagem_id, LINK in aviso.nota_privada) == (77, 900, True)
+    assert (aviso.conversa_id, aviso.mensagem_id) == (77, 900)
+    assert aviso.nota_privada.startswith("🧠 **Classificação Athena**\n\n**🔁 Conversa duplicada**")
+    assert f"\n- **Conversa original:** {LINK}\n\n**📌 Atenção**\n- " in aviso.nota_privada
     assert falsas.pedidos["classificar"] == []
 
 
@@ -56,7 +58,8 @@ def test_contato_em_rajada_aparece_como_p0_com_nota_para_uma_pessoa():
     assert (resultado, trilha[0].completo()["motivo"]) == ("barrada", "rajada_contato")
     (aviso,) = falsas.pedidos["gravar"]
     assert (aviso.atributos, aviso.etiquetas) == ({"ia_prioridade": "P0"}, [])
-    assert ("rajada" in aviso.nota_privada, aviso.resolver) == (True, False)
+    assert "\n\n**🚨 Contato em rajada**\n" in aviso.nota_privada
+    assert aviso.resolver is False
     assert falsas.pedidos["classificar"] == falsas.pedidos["original"] == []
 
     seguinte = entrada(recentes=[mensagem("outra frase", minutos=30)])

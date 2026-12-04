@@ -136,7 +136,7 @@ class Gravacao:
         feito: avisos.Desfecho = "atribuido" if estado.CELULA in self.gravados else "mantido"
         if self.com_agente:
             feito = "com_agente"
-        return avisos.linha_do_time(recusa or feito, celula.value)
+        return avisos.linha_do_time(recusa or feito)
 
     def repasse(self, celula: Celula) -> str | None:
         try:
@@ -200,20 +200,20 @@ def chatwoot_gravar(
         travas.conferir_nota(nota, entrada.rastreios_do_caso)
         if mensagem is None:
             raise TravaChatwoot("nota_sem_mensagem")
-    linhas: list[str] = []
     with estado.trava_da_conversa(engine, entrada.conversa_id) as conexao:
         gravacao = Gravacao(entrada, cliente, conexao, Prazo(PRAZO_DA_GRAVACAO))
         if entrada.atributos:
             gravacao.atributos()
         if entrada.etiquetas and gravacao.tentar(gravacao.etiquetas, "etiquetas"):
             pedidas = ", ".join(dict.fromkeys(entrada.etiquetas))
-            linhas.append(avisos.ETIQUETAS_RECUSADAS.format(etiquetas=pedidas))
+            aviso = avisos.ETIQUETAS_RECUSADAS.format(etiquetas=pedidas)
+            nota = nota and avisos.anotar(nota, aviso, secao=avisos.ATENCAO)
         if entrada.celula:
-            linhas.append(gravacao.mover(entrada.celula))
-        nota = nota and avisos.anotar(nota, *linhas)
+            linha = gravacao.mover(entrada.celula)
+            nota = nota and avisos.anotar(nota, linha)
         pedida = entrada.repasse or (entrada.celula if gravacao.com_agente else None)
-        if nota and pedida and (linha := gravacao.repasse(pedida)):
-            nota = avisos.anotar(nota, linha, depois=avisos.LINHA_DE_TIME)
+        if nota and pedida and (repasse := gravacao.repasse(pedida)):
+            nota = avisos.anotar(nota, repasse)
         if nota and mensagem:
             gravacao.nota(nota, mensagem)
         if entrada.resolver and cliente.resolve:
