@@ -245,7 +245,6 @@ class Rastreio(Modelo):
     status: str | None = None
     enviado_em: AwareDatetime | None = None
     entregue_em: AwareDatetime | None = None
-    atualizado_em: AwareDatetime | None = None
 
 
 class SaidaRastreio(Modelo):

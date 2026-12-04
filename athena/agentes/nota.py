@@ -39,13 +39,6 @@ PRIORIDADE = {
     "P2": "média, atender na ordem da fila",
     "P3": "baixa, sem urgência",
 }
-ENVIO = {
-    "processado": "enviado",
-    "nao_processado": "ainda não enviado",
-    "em_transito": "a caminho",
-    "entregue": "entregue",
-    "devolvido": "devolvido",
-}
 SEM_RASTREIO = "Rastreio não encontrado"
 SEM_TEXTO = {
     "so_humano": "este caso é sempre de uma pessoa",
@@ -91,11 +84,7 @@ def descrever_envio(rastreios: Sequence[Rastreio] | None) -> str:
     com_codigo = [r for r in rastreios or () if r.codigo_rastreio]
     if not com_codigo:
         return SEM_RASTREIO
-    envio = com_codigo[0]
-    status = ENVIO.get(envio.status or "", (envio.status or "").replace("_", " "))
-    quando = no_dia(envio.atualizado_em or envio.enviado_em)
-    partes = [envio.transportadora, status, f"última atualização em {quando}" if quando else None]
-    return f"`{envio.codigo_rastreio}` — " + ", ".join(filter(None, partes))
+    return f"`{com_codigo[0].codigo_rastreio}`"
 
 
 def descrever_valor(ficha: FichaPedido) -> str:
