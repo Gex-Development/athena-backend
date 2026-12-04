@@ -12,13 +12,20 @@ JANELA_DO_DUPLICADO = timedelta(hours=24)
 ETIQUETA_DE_DUPLICADO = "duplicado"
 PRIORIDADE_DA_RAJADA = "P0"
 SEM_DIGITO = str.maketrans("0123456789", "ghijklmnop")
-ORIGINAL = text(
-    "SELECT min(conversa_id) FROM athena.eventos WHERE dados->>'contato' = :contato"
-    " AND dados->>'assinatura' = :assinatura AND conversa_id <> :conversa AND em_utc >= :inicio"
-    " AND (conversa_id < :conversa OR NOT EXISTS (SELECT 1 FROM athena.eventos propria"
-    " WHERE propria.conversa_id = :conversa AND propria.dados->>'assinatura' = :assinatura))"
+BARRADA = (
+    "EXISTS (SELECT 1 FROM athena.eventos barrada WHERE barrada.conversa_id = {dona}"
+    " AND barrada.dados->>'assinatura' = :assinatura AND barrada.dados->>'motivo' IS NOT NULL)"
 )
-TRAVAR_CONTATO = text("SELECT pg_advisory_xact_lock(hashtext('guarda:' || :contato))")
+ORIGINAL = text(
+    "SELECT min(outra.conversa_id) FROM athena.eventos outra"
+    " WHERE outra.dados->>'contato' = :contato AND outra.dados->>'assinatura' = :assinatura"
+    " AND outra.dados->>'motivo' IS NULL AND outra.conversa_id <> :conversa"
+    f" AND outra.em_utc >= :inicio AND NOT {BARRADA.format(dona='outra.conversa_id')}"
+    " AND NOT EXISTS (SELECT 1 FROM athena.eventos propria WHERE propria.conversa_id = :conversa"
+    " AND propria.dados->>'assinatura' = :assinatura AND propria.dados->>'motivo' IS NULL"
+    f" AND NOT {BARRADA.format(dona=':conversa')})"
+)
+TRAVAR_CONTATO = text("SELECT pg_advisory_xact_lock(hashtextextended('guarda:' || :contato, 0))")
 RESERVA = {"passo": "entrada", "acao": "assinatura"}
 DUPLICADA = (
     "O mesmo contato abriu outra conversa com o mesmo assunto e a mesma primeira mensagem"
