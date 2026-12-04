@@ -7,10 +7,10 @@ ETIQUETAS_DO_CANAL = {Canal.SMS: ["sms"], Canal.EMAIL: ["email"]}
 
 
 def razao_sem_time(entrada: Entrada, caso: Caso) -> Desfecho | None:
-    if entrada.canal == Canal.SMS and caso.avaliacao.risco.celula != Celula.RETENCAO:
-        return "sms"
     if entrada.tem_time:
         return "ja_tem"
+    if entrada.canal == Canal.SMS and caso.avaliacao.risco.celula != Celula.RETENCAO:
+        return "sms"
     return None if motivo_confirmado(caso.classificacao) else "duvida"
 
 
