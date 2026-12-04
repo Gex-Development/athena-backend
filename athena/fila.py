@@ -58,7 +58,9 @@ JA_CLASSIFICADA = text("""
           AND NOT EXISTS (
               SELECT 1 FROM athena.eventos r
               WHERE r.conversa_id = :conversa AND r.tipo = 'passo'
-                AND r.dados->>'acao' = 'reclassificar' AND r.id > c.id))
+                AND (r.dados->>'acao' = 'reclassificar' AND r.id > c.id
+                     OR r.dados->>'acao' = 'agrupada' AND r.dados->'fila' = c.dados->'fila'
+                        AND r.dados->>'atendidaPela' = CAST(:id AS text))))
 """)
 MENSAGENS_AGRUPADAS = text("""
     SELECT f.mensagem_id FROM athena.eventos e
@@ -174,7 +176,7 @@ def enfileirar(
 def reclassificar(conexao: Connection, *, conversa_id: int, caixa_id: int, time: int) -> int | None:
     parametros = {"conversa": conversa_id, "caixa": caixa_id, "time": time}
     ultima = conexao.execute(ULTIMA_DO_CLIENTE, parametros | {"folga": FOLGA_DO_TIME}).one_or_none()
-    if ultima is None:
+    if ultima is None or ultima.estado == "executando":
         return None
     if ultima.estado != "pendente":
         conexao.execute(REABRIR, {"id": ultima.id})

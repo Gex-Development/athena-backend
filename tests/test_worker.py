@@ -305,3 +305,20 @@ def test_conversa_ja_classificada_so_roda_de_novo_com_pedido_de_reclassificacao(
     assert ler(engine) == [("concluida", None, None)] * 2
     assert tipos(engine).count("classificada") == 2
     assert len(falsas.notas) == 1
+
+
+@precisa_banco
+def test_mensagem_que_agrupa_a_que_falhou_depois_de_classificar_roda_o_fluxo(engine):
+    por(engine)
+    processar_um(engine, PortasFalsas(redigir=ErroModelo("x")))
+    por(engine, 901)
+    madura = "disponivel_em = now(), criado_em = now() - interval '11 seconds'"
+    with engine.begin() as conexao:
+        conexao.execute(text(f"UPDATE athena.fila SET {madura}"))
+    falsas = PortasFalsas()
+
+    asyncio.run(processar(oficina(engine, falsas), reivindicar(engine, CAIXAS, 10)))
+
+    assert ler(engine, "mensagem_id, estado") == [(900, "concluida"), (901, "concluida")]
+    assert tipos(engine).count("classificada") == 2
+    assert len(falsas.notas) == 1
