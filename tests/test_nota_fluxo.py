@@ -55,7 +55,7 @@ def test_caso_para_revisar_diz_a_razao_e_so_traz_texto_aprovado(campos, razao, c
     assert texto.startswith("🧠 **Classificação Athena**\n\n")
     assert f"\n\n**📌 Atenção**\n- {RAZAO[razao]}" in texto
     assert ("\n\n**💬 Resposta sugerida**\n> Dear customer" in texto) == com_texto
-    assert texto.count(", precisa de uma pessoa") == (razao == "oferta")
+    assert ", precisa de uma pessoa" not in texto
     assert texto.count("\n- **Oferta:** 5%") == 1
 
 
@@ -63,8 +63,8 @@ def test_caso_para_revisar_diz_a_razao_e_so_traz_texto_aprovado(campos, razao, c
     ("lida", "linha"),
     [
         (classe(), "- **Motivo:** arrependimento (confirmado)"),
-        (classe("ruido", Confianca.A_CONFIRMAR), "- **Motivo provável:** ruido (a confirmar)"),
-        (classe("inventado"), "- **Motivo:** inventado (a confirmar)"),
+        (classe("ruido", Confianca.A_CONFIRMAR), "- **Motivo provável:** ruido"),
+        (classe("inventado"), "- **Motivo:** inventado"),
         (classe(confianca=Confianca.INDEFINIDO), SEM_LEITURA),
         (classe(None), SEM_LEITURA),
     ],
@@ -122,8 +122,17 @@ def test_pedido_duvidoso_ou_com_leitura_que_falhou_aparece_mesmo_quando_a_razao_
     texto = nota(classificacao=classe("ruido", Confianca.A_CONFIRMAR), pedido=achado)
     assert "\n- **Situação:** encontrado, a confirmar\n" in texto
     faltou = ajustar(ACHADO, nao_consultados=["ficha", "rastreio"])
-    situacao = "\n- **Situação:** encontrado, a confirmar; não consultado: ficha, rastreio\n"
-    assert situacao in nota(pedido=faltou)
+    assert "\n- **Situação:** encontrado; não consultado: ficha, rastreio\n" in nota(pedido=faltou)
+
+
+def test_duvida_que_nao_e_a_razao_da_atencao_fica_na_linha_do_dado():
+    lida = classe("ruido", Confianca.A_CONFIRMAR)
+    humana = ajustar(OFERTA, precisa_humano=True)
+    texto = nota(classificacao=lida, oferta=humana, checagem=REPROVADA)
+
+    assert "\n- **Motivo provável:** ruido (a confirmar)\n" in texto
+    assert "\n- **Oferta:** 5%, US$ 4.50, precisa de uma pessoa\n" in texto
+    assert texto.endswith(f"\n\n**📌 Atenção**\n- {RAZAO['checagem']}")
 
 
 def test_cada_situacao_do_pedido_tem_frase_e_sem_oferta_nao_ha_linha():

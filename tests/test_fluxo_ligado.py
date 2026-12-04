@@ -323,7 +323,8 @@ def test_oferta_fora_da_garantia_ou_de_outro_pedido_vai_a_uma_pessoa(
     cenario.atender()
 
     [nota] = cenario.notas
-    assert ("US$ 4.50, precisa de uma pessoa" in nota) is (motivo is not None)
+    assert ("US$ 4.50, precisa de uma pessoa" in nota) is (motivo == "pedido")
+    assert ("\n- a oferta precisa de uma pessoa" in nota) is (motivo == "oferta")
     assert motivos(banco) == ([motivo] if motivo else [])
 
 

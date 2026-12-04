@@ -201,7 +201,7 @@ def test_motivo_e_irritacao_que_nao_sairam_vao_vazios():
     [
         ("alta", "arrependimento", "sac", "sac", "Motivo:** arrependimento (confirmado)"),
         ("alta", "arrependimento", None, "retencao", "Motivo:** arrependimento (confirmado)"),
-        ("a_confirmar", None, "bko", "bko", "Motivo provável:** arrependimento (a confirmar)"),
+        ("a_confirmar", None, "bko", "bko", "Motivo provável:** arrependimento"),
         ("indefinido", None, None, "sac", "Motivo:** o agente não classificou esta conversa"),
     ],
 )
