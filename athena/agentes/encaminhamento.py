@@ -12,6 +12,8 @@ def fila_do_sms(entrada: Entrada, caso: Caso) -> bool:
 
 
 def razao_sem_time(entrada: Entrada, caso: Caso) -> Desfecho | None:
+    if entrada.time_do_analista:
+        return "do_analista"
     if entrada.tem_time:
         return "ja_tem"
     if entrada.tem_agente:

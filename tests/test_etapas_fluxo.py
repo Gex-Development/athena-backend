@@ -10,6 +10,7 @@ from athena.agentes.modelos import GravacaoRecusada, PedidoDeTexto, Rascunho, Sa
 from athena.agentes.passo import Execucao
 from athena.eventos.medicao import Medicao, Passo
 from athena.ferramentas import contratos
+from athena.ferramentas.chatwoot import avisos
 from athena.ferramentas.chatwoot.travas import conferir_etiquetas
 from tests.fluxo_falso import TEXTO, entrada, fala, mensagem
 from tests.portas_falsas import PortasFalsas
@@ -196,12 +197,16 @@ def test_motivo_e_irritacao_que_nao_sairam_vao_vazios():
     assert vazios == {"ia_motivo", "ia_submotivo", "ia_irritacao"}
 
 
+CONFIRMADO = "Motivo:** Arrependimento (motivo pessoal) (confirmado)"
+PROVAVEL = "Motivo provável:** Arrependimento (motivo pessoal)"
+
+
 @pytest.mark.parametrize(
     ("confianca", "motivo", "do_jev", "celula", "linha"),
     [
-        ("alta", "arrependimento", "sac", "sac", "Motivo:** arrependimento (confirmado)"),
-        ("alta", "arrependimento", None, "retencao", "Motivo:** arrependimento (confirmado)"),
-        ("a_confirmar", None, "bko", "bko", "Motivo provável:** arrependimento"),
+        ("alta", "arrependimento", "sac", "sac", CONFIRMADO),
+        ("alta", "arrependimento", None, "retencao", CONFIRMADO),
+        ("a_confirmar", None, "bko", "bko", PROVAVEL),
         ("indefinido", None, None, "sac", "Motivo:** o agente não classificou esta conversa"),
     ],
 )
@@ -219,7 +224,7 @@ def test_celula_lida_vence_o_motivo_e_sem_leitura_a_conversa_fica_sem_time(
     lidos = {"ia_motivo": motivo, "ia_confianca": confianca, "ia_celula": celula}
     assert gravacao.atributos.items() >= lidos.items()
     prioridade = "- **Prioridade:** P3 (sem ler: ameaça de disputa)"
-    lidas = [f"- **{linha}", f"- **Célula:** {celula}", prioridade]
+    lidas = [f"- **{linha}", f"- **Célula:** {avisos.nome_da_celula(celula)}", prioridade]
     assert gravacao.nota_privada.splitlines()[3:6] == lidas
     assert gravacao.celula == do_jev
     duvida = "- **Time:** não atribuído pela Athena; a célula precisa ser confirmada"
@@ -257,7 +262,7 @@ def test_conversa_de_sms_da_retencao_recebe_o_time_da_retencao():
 
 @pytest.mark.parametrize(
     ("anterior", "mudou"),
-    [("saude", "- motivo de saude para ruido"), ("ruido", None)],
+    [("saude", "- motivo de Saúde para Ruído / Não é cliente"), ("ruido", None)],
 )
 def test_motivo_provavel_que_muda_gera_nota_e_o_mesmo_nao(anterior, mudou):
     lida = classe("ruido", contratos.Confianca.A_CONFIRMAR)

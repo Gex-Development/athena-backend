@@ -150,7 +150,8 @@ def test_da_entrega_assinada_a_uma_nota_privada_com_a_trilha_na_rota(
 
     [nota] = cenario.notas
     assert nota.startswith("🧠 **Classificação Athena**\n\n**📋 Classificação**\n")
-    assert "\n- **Motivo:** entrega_pedido (confirmado)\n" in nota
+    entrega = "Entrega & Pedido recebido › Não chegou / atraso / rastreio"
+    assert f"\n- **Motivo:** {entrega} (confirmado)\n" in nota
     assert "\n- **Situação:** encontrado\n" in nota and nota.endswith(CITADO)
     publicas = [m for m in cenario.chatwoot.mensagens[77] if m["message_type"] == 1]
     assert [m["private"] for m in publicas] == [True]

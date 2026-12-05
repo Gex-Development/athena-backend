@@ -91,6 +91,9 @@ class Mensagem(DaApi):
     texto: str | None = Field(None, validation_alias="content", repr=False)
     criada_em: Data = Field(validation_alias="created_at")
     autor: str | None = Field(None, validation_alias=AliasPath("sender", "type"))
+    nome_do_autor: str | None = Field(
+        None, validation_alias=AliasPath("sender", "name"), repr=False
+    )
     anexos: Annotated[tuple[Anexo, ...], BeforeValidator(_anexos)] = Field(
         (), validation_alias="attachments"
     )
