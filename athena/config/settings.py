@@ -11,6 +11,9 @@ ROTAS_PUBLICAS_AGENTOS = ["/", "/health", "/info", "/v1/*"]
 CONTA_PROIBIDA_NO_CHATWOOT = 2
 REMETENTE = r"(?:[^@\s]+@)?[a-z0-9-]+(?:\.[a-z0-9-]+)+"
 MENOR_TOKEN_INTERNO = 32
+ETIQUETAS_48H = frozenset(
+    {"time-48h", "time-48h-sodaslim", "time-48h-sodatide", "time-48h-gumitide"}
+)
 OBRIGATORIAS_COMUNS = (
     "chatwoot_api_url",
     "chatwoot_conta",
@@ -112,7 +115,7 @@ class Settings(BaseSettings):
     chatwoot_escrita: bool = False
     chatwoot_resolver_duplicado: bool = False
     chatwoot_times: str = ""
-    chatwoot_etiquetas_48h: str = "time-48h"
+    chatwoot_etiquetas_48h: str = ""
     openrouter_api_key: Segredo = None
     integrations_key: Segredo = None
     planilhas_client_id: str | None = None
@@ -182,7 +185,8 @@ class Settings(BaseSettings):
 
     @property
     def etiquetas_48h(self) -> frozenset[str]:
-        return frozenset(e.strip() for e in self.chatwoot_etiquetas_48h.split(",") if e.strip())
+        extras = (e.strip() for e in self.chatwoot_etiquetas_48h.split(","))
+        return ETIQUETAS_48H | {e for e in extras if e}
 
     @property
     def sistemas(self) -> frozenset[str]:

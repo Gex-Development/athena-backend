@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass
@@ -6,7 +7,7 @@ from agno.workflow import Parallel
 from pydantic import JsonValue
 
 from athena.agentes import regras
-from athena.agentes.duplicado import aviso_da_barrada
+from athena.agentes.duplicado import aviso_da_barrada, com_o_p0_mantido, prioridade_da_original
 from athena.agentes.encaminhamento import encaminhar
 from athena.agentes.modelos import (
     Avaliacao,
@@ -45,6 +46,8 @@ from athena.ferramentas.contratos import (
 )
 from athena.ferramentas.regras import guarda_flood
 from athena.identificacao.janela import NOVA_YORK
+
+logger = logging.getLogger("athena.agentes")
 
 DO_MOTIVO = frozenset({"ia_motivo", "ia_submotivo", "ia_confianca"})
 
@@ -128,26 +131,34 @@ class Etapas:
             return SaidaGuarda(barrada=False)
         em_rajada = await self.portas.em_rajada(entrada.mensagem)
         estourou = not em_rajada and await self.portas.teto_estourou(entrada.mensagem.contato_id)
-        if repetida := await self.repetida(entrada, em_rajada, livre=not estourou):
+        if estourou is not False:
+            return SaidaGuarda(barrada=estourou, motivo="teto_custo")
+        if repetida := await self.repetida(entrada, em_rajada):
             return repetida
-        motivo = "teto_custo" if estourou else None
-        return SaidaGuarda(barrada=estourou, motivo=motivo, assinatura=entrada.assinatura)
+        return SaidaGuarda(barrada=False, duplicado_sem_checagem=entrada.duplicado_sem_checagem)
 
-    async def repetida(self, entrada: Entrada, em_rajada: bool, livre: bool) -> SaidaGuarda | None:
-        consulta = entrada.assinatura and livre and not em_rajada
-        original = await self.portas.original(entrada) if consulta else None
+    async def repetida(self, entrada: Entrada, em_rajada: bool) -> SaidaGuarda | None:
+        original = await self.portas.original(entrada)
         if not original and not em_rajada:
             return None
         conversa, link = original or (None, None)
         if not entrada.recentes:
+            na_original = bool(em_rajada and conversa and await self.p0_na_original(conversa))
             with suppress(GravacaoRecusada):
-                await self.portas.gravar(aviso_da_barrada(entrada, link, em_rajada))
+                await self.portas.gravar(aviso_da_barrada(entrada, link, em_rajada, na_original))
         return SaidaGuarda(
             barrada=True,
             motivo="conversa_duplicada" if original else "rajada_contato",
-            assinatura=entrada.assinatura,
             original=conversa,
         )
+
+    async def p0_na_original(self, conversa: int) -> bool:
+        try:
+            feita = await self.portas.gravar(prioridade_da_original(conversa))
+        except Exception as falha:
+            logger.warning("P0 sem gravar na conversa %s (%s)", conversa, type(falha).__name__)
+            return False
+        return "ia_prioridade" in feita.gravados
 
     async def classificacao(self, contexto: Contexto, medicao: Medicao) -> SaidaClassificacao:
         return await self.portas.classificar(para_o_sensor(contexto.entrada), medicao)
@@ -211,10 +222,11 @@ class Etapas:
         )
 
     async def decisao(self, contexto: Contexto, medicao: Medicao) -> Decisao:
-        caso, trocada = ler_caso(contexto), contexto.entrada.reclassificada
+        trocada = contexto.entrada.reclassificada
+        lidos = await self.portas.lidos(contexto.entrada.mensagem.conversa_id)
+        caso = com_o_p0_mantido(ler_caso(contexto), lidos)
         decisao = regras.decidir(caso)
         recusada = Decisao(acao="devolvida_humano", motivo="nota_recusada")
-        lidos = await self.portas.lidos(contexto.entrada.mensagem.conversa_id)
         mantido = {chave: lidos[chave] for chave in DO_MOTIVO if chave in lidos}
         mantem = trocada and not caso.classificacao.motivo
         leitura = sem_motivo(montar_leitura(caso)) if mantem else montar_leitura(caso)

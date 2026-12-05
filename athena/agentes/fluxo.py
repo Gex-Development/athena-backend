@@ -15,7 +15,7 @@ DEVOLVIDAS_NA_GUARDA = ("teto_custo", "celula_48h")
 
 
 def resumo_guarda(saida: SaidaGuarda) -> Resumo:
-    dados = saida.model_dump(include={"assinatura", "original"}, exclude_none=True)
+    dados = saida.model_dump(include={"original", "duplicado_sem_checagem"}, exclude_none=True)
     if not saida.barrada:
         return TipoEvento.PASSO, dados
     devolvida = saida.motivo in DEVOLVIDAS_NA_GUARDA

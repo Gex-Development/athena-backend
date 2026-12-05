@@ -1,20 +1,24 @@
+import logging
 from collections.abc import Mapping, Sequence, Set
 
-from athena.agentes.duplicado import assinar
-from athena.agentes.modelos import Entrada, EntradaRecusada
+from athena.agentes.duplicado import conversa_original
+from athena.agentes.modelos import Entrada, EntradaRecusada, SemChecagem
 from athena.agentes.resumo import roteiro_de
 from athena.ferramentas.celula import reconhecer_48h
 from athena.ferramentas.chatwoot.avisos import TITULO
 from athena.ferramentas.chatwoot.leitura import ClienteLeitura, Pagina
 from athena.ferramentas.chatwoot.modelos import Conversa
 from athena.ferramentas.chatwoot.modelos import Mensagem as DoChatwoot
-from athena.ferramentas.chatwoot.rotas import Prazo
+from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.contratos import Canal, Celula, Fala, Mensagem
 from athena.ferramentas.mascara import mascarar
 from athena.fila import Item
 
+logger = logging.getLogger("athena.carga")
+
 MAX_MENSAGENS = 100
-PRAZO = 18.0
+PRAZO = 13.0
+PRAZO_DO_CONTATO = 5.0
 DO_CLIENTE = 0
 AUTORES = {DO_CLIENTE: "cliente", 1: "agente"}
 CANAIS = {
@@ -87,6 +91,8 @@ def montar_entrada(
     etiquetas_48h: Set[str] = frozenset(),
     caixas_sms: Set[int] = frozenset(),
     times: Mapping[int, Celula] | None = None,
+    original: int | None = None,
+    sem_checagem: SemChecagem | None = None,
 ) -> Entrada:
     contato = conversa.contato
     if contato is None:
@@ -104,7 +110,6 @@ def montar_entrada(
         if m.tipo == DO_CLIENTE
     }
     do_grupo = {item.mensagem_id, *item.mensagens_agrupadas}
-    primeira = next(iter(do_cliente.values()))
     sem_resposta = lidas.completa and all(m.tipo == DO_CLIENTE for m in todas)
     trocada = item.time_pedido is not None
     return Entrada(
@@ -125,12 +130,33 @@ def montar_entrada(
         tem_time=conversa.time is not None,
         tem_agente=conversa.responsavel is not None,
         celula_gravada=celula_gravada(conversa),
-        assinatura=assinar(conversa.assunto, primeira.texto) if lidas.completa else None,
+        original=original,
+        duplicado_sem_checagem=sem_checagem,
         reclassificada=trocada,
         time_do_analista=(times or {}).get(conversa.time or 0) if trocada else None,
         novas=falas_de(novas_de(lidas.itens, item.mensagem_id)) if trocada else [],
         roteiro=roteiro_de(publicas(todas), contato.nome) if trocada else [],
     )
+
+
+def original_do_contato(
+    leitor: ClienteLeitura, conversa: Conversa
+) -> tuple[int | None, SemChecagem | None]:
+    if conversa.contato is None:
+        return None, None
+    try:
+        pagina = leitor.conversas_do_contato(conversa.contato.id, Prazo(PRAZO_DO_CONTATO), True)
+    except FalhaChatwoot as falha:
+        logger.warning(
+            "Conversa %s sem checagem de duplicado (%s)", conversa.numero, type(falha).__name__
+        )
+        return None, "leitura_falhou"
+    original = conversa_original(conversa, pagina.itens)
+    if original is None and not pagina.completa:
+        aviso = "Conversa %s com o contato acima do limite de conversas lidas"
+        logger.warning(aviso, conversa.numero)
+        return None, "lista_cortada"
+    return original, None
 
 
 def carregar_do_chatwoot(
@@ -145,4 +171,8 @@ def carregar_do_chatwoot(
     if conversa is None:
         raise EntradaRecusada
     lidas = leitor.mensagens(conversa, MAX_MENSAGENS, prazo)
-    return montar_entrada(item, conversa, lidas, etiquetas_48h, caixas_sms, times)
+    original, falta = None, None
+    if item.time_pedido is None:
+        original, falta = original_do_contato(leitor, conversa)
+    marcas = etiquetas_48h, caixas_sms, times
+    return montar_entrada(item, conversa, lidas, *marcas, original, falta)

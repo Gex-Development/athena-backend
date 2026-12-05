@@ -1,11 +1,11 @@
 import logging
 from dataclasses import replace
 
+import httpx
 import pytest
 
 from athena.agentes import regras
 from athena.agentes.carga import MensagemNaoAchada, carregar_do_chatwoot, falas_de
-from athena.agentes.duplicado import assinar
 from athena.agentes.modelos import EntradaRecusada
 from athena.config.settings import Settings
 from athena.ferramentas.chatwoot.leitura import ClienteLeitura
@@ -51,7 +51,7 @@ def test_monta_a_entrada_congelada_na_mensagem_atendida():
     assert lida.mensagem.texto == lida.falas[-1].texto == "meu cartão é [cartão final 1111]"
     assert (lida.mensagem.conversa_id, lida.mensagem.contato_id) == (702, 5)
     assert [m.texto for m in lida.recentes] == ["primeira"]
-    assert lida.assinatura == assinar(None, "primeira")
+    assert lida.original is None
     assert (lida.nome, lida.email, lida.telefone) == ("Ana Inventada", CLIENTE, "+5511999998888")
     for segredo in ("Ana Inventada", CLIENTE, "primeira", "cartão"):
         assert segredo not in repr(lida)
@@ -195,3 +195,16 @@ def test_falas_de_uma_conversa_servem_ao_chat():
     lidas = [ler(Mensagem, m) for m in (mensagem(1), do_agente(2), do_agente(3, private=True))]
 
     assert [f.autor for f in falas_de(lidas)] == ["cliente", "agente"]
+
+
+@pytest.mark.parametrize(
+    ("outras", "falta"), [(httpx.Response(500), "leitura_falhou"), (None, None)]
+)
+def test_checagem_do_duplicado_pulada_fica_na_entrada(outras, falta):
+    falso = chatwoot(mensagem(900))
+    if outras is not None:
+        falso.fixas["/contacts/5/conversations"] = outras
+    ajustes = BASE | {"chatwoot_caixas": "62", "chatwoot_caixas_atendimento": ""}
+    lida = carregar_do_chatwoot(ClienteLeitura(Settings(**ajustes), falso.http), ITEM)
+
+    assert (lida.original, lida.duplicado_sem_checagem) == (None, falta)

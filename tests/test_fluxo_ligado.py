@@ -166,11 +166,11 @@ def test_da_entrega_assinada_a_uma_nota_privada_com_a_trilha_na_rota(
     assert resposta.status_code == 200
     itens = resposta.json()["itens"]
     tipos = [item["tipo"] for item in reversed(itens)]
-    assert (tipos[0], tipos[-1], len(tipos)) == ("recebida", "sugerida", 11)
-    assert {tipo: tipos.count(tipo) for tipo in TRILHA} == TRILHA | {"passo": 7}
+    assert (tipos[0], tipos[-1], len(tipos)) == ("recebida", "sugerida", 10)
+    assert {tipo: tipos.count(tipo) for tipo in TRILHA} == TRILHA
     passos = {i["dados"].get("passo") for i in itens}
     esperados = "guarda classificacao pedido risco conhecimento oferta redacao checagem decisao"
-    assert passos - {None} == {"entrada", *esperados.split()}
+    assert passos - {None} == set(esperados.split())
     assert sum(i["dados"].get("custoUsd", 0) for i in itens) == pytest.approx(0.07)
     medidos = [i for i in itens[:-1] if i["dados"].get("passo") != "entrada"]
     assert all(i["duracaoMs"] is not None and i["versaoCatalogo"] == "v3.4" for i in medidos)
@@ -370,6 +370,7 @@ def test_conversa_protegida_ou_movida_de_caixa_nao_recebe_nada(cliente, banco, c
         ({"additional_attributes": {"mail_subject": "Fwd: GMT48H"}}, FALA),
         ({"custom_attributes": {"celula_48h_codigo": "RCV48H"}}, FALA),
         ({"labels": ["time-48h"]}, FALA),
+        ({"labels": ["time-48h-gumitide"]}, FALA),
         ({"labels": ["Produto-Inventado"]}, FALA),
     ],
 )

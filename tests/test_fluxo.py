@@ -64,8 +64,10 @@ def test_barrada_para_na_guarda_sem_chamar_ninguem():
     assert not any(falsas.pedidos.values())
 
 
-def test_contato_no_teto_de_custo_vai_para_uma_pessoa_sem_gastar_mais():
-    resultado, trilha, falsas = atravessar(PortasFalsas(teto_estourou=True))
+@pytest.mark.parametrize("original", [None, 70])
+def test_contato_no_teto_de_custo_vai_para_uma_pessoa_sem_gastar_mais(original):
+    falsas = PortasFalsas(teto_estourou=True, original=original and (original, "link"))
+    resultado, trilha, falsas = atravessar(falsas, entrada(original=original))
 
     assert (resultado, trilha.resumo) == ("devolvida_humano", [("guarda", "devolvida_humano")])
     assert trilha[0].completo()["motivo"] == "teto_custo"
