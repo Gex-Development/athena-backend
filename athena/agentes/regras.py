@@ -100,6 +100,13 @@ def avaliar(
     return Avaliacao(risco=risco, irritacao=lida, irritado=irritado, celula_lida=celula_lida)
 
 
+def no_time_do_analista(avaliacao: Avaliacao, celula: Celula | None) -> Avaliacao:
+    if celula is None:
+        return avaliacao
+    risco = avaliacao.risco.model_copy(update={"celula": celula})
+    return avaliacao.model_copy(update={"risco": risco, "celula_lida": False})
+
+
 def escolher_oferta(
     classificacao: Classificacao,
     avaliacao: Avaliacao,

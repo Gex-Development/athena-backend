@@ -182,7 +182,7 @@ def test_prazo_de_cada_passo():
 
     fluxo.criar_fluxo(PortasFalsas().portas, SimpleNamespace(montar=montar))
 
-    segundos = [35, 30, 40, 30, 10, 5, 114, 5, 70]
+    segundos = [35, 30, 40, 30, 10, 5, 114, 5, 90]
     assert prazos == dict(zip([passo for passo, _ in ROTA], segundos, strict=True))
 
 

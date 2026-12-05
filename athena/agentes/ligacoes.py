@@ -14,6 +14,7 @@ from athena.agentes.medidor import medido
 from athena.agentes.modelos import Entrada, GravacaoIncerta, GravacaoRecusada, Irritacao
 from athena.agentes.pedido import PRAZO, Buscador, Fontes
 from athena.agentes.redacao import Redator
+from athena.agentes.resumo import Resumidor
 from athena.config.settings import Settings
 from athena.eventos.custo import teto_do_contato_estourou
 from athena.eventos.medicao import Medicao, irritacoes_anteriores
@@ -27,6 +28,7 @@ from athena.ferramentas.chatwoot.travas import TravaChatwoot
 from athena.ferramentas.classificar import classificar_conversa
 from athena.ferramentas.conhecimento import buscar_conhecimento
 from athena.ferramentas.contratos import (
+    Celula,
     EntradaClassificacao,
     EntradaGravacao,
     Mensagem,
@@ -52,6 +54,7 @@ logger = logging.getLogger("athena.worker")
 PRAZO_DO_PEDIDO = PRAZO + 2.0
 PRAZO_DA_REDACAO = 111.0
 PRAZO_DAS_IRRITACOES = 3.0
+PRAZO_DO_RESUMO = 20.0
 DO_CONTEUDO = {"atributo_desconhecido", "atributo_invalido", "dado_pessoal", "nota_invalida"}
 
 
@@ -201,6 +204,7 @@ def ligar(
     ligador = Ligador(settings, engine, sensor, chatwoot)
     buscador = Buscador(fontes, sensor, chave, ia)
     redator = Redator(engine, sensor.catalogo, chave, ia, ficha_com(settings, engine, planilhas))
+    resumidor = Resumidor(engine, chave, ia)
     portas = Portas(
         classificar=em_fio(ligador.classificar),
         buscar_pedido=com_prazo(buscador, PRAZO_DO_PEDIDO, buscador.sem_tempo),
@@ -216,7 +220,9 @@ def ligar(
         em_rajada=em_fio(ligador.em_rajada),
         original=em_fio(ligador.original),
         de_sistema=ligador.de_sistema,
+        resumir=com_prazo(resumidor, PRAZO_DO_RESUMO, resumidor.sem_tempo),
     )
-    marcas = settings.etiquetas_48h, settings.caixas_de_sms
+    times = {time: Celula(nome) for nome, time in settings.times_do_chatwoot.items()}
+    marcas = settings.etiquetas_48h, settings.caixas_de_sms, times
     carregar = em_fio(lambda item: carregar_do_chatwoot(leitor, item, *marcas))
     return Ligacoes(portas, carregar, sensor.catalogo.versao)

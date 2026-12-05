@@ -1,10 +1,12 @@
 from collections.abc import Mapping
+from functools import cache
 
 from athena.agentes.modelos import Decisao
 from athena.agentes.regras import Caso, motivo_confirmado, oferta_de_uma_pessoa, pedido_incerto
 from athena.ferramentas.chatwoot import avisos
 from athena.ferramentas.chatwoot.avisos import anotar
 from athena.ferramentas.contratos import Classificacao, Risco
+from athena.sensor import catalogo
 
 PEDIDO = {
     "encontrado": "encontrado",
@@ -34,13 +36,25 @@ FATOR = {
 }
 
 
+@cache
+def nomes_do_catalogo() -> dict[str, tuple[str, dict[str, str]]]:
+    motivos = catalogo.carregar().motivos
+    return {m.codigo: (m.nome, {s.codigo: s.nome for s in m.submotivos}) for m in motivos}
+
+
+def nome_do_motivo(codigo: str, submotivo: str | None = None) -> str:
+    nome, submotivos = nomes_do_catalogo().get(codigo, (codigo, {}))
+    do_submotivo = submotivos.get(submotivo or "")
+    return f"{nome} › {do_submotivo}" if do_submotivo else nome
+
+
 def descrever_motivo(lida: Classificacao, razao: str) -> str:
     duvida = "" if razao == "sem_confianca" else " (a confirmar)"
     if lida.motivo:
         estado = " (confirmado)" if motivo_confirmado(lida) else duvida
-        return f"- **Motivo:** {lida.motivo}{estado}"
+        return f"- **Motivo:** {nome_do_motivo(lida.motivo, lida.submotivo)}{estado}"
     if lida.provavel:
-        return f"- **Motivo provável:** {lida.provavel}{duvida}"
+        return f"- **Motivo provável:** {nome_do_motivo(lida.provavel)}{duvida}"
     return "- **Motivo:** o agente não classificou esta conversa"
 
 
@@ -49,7 +63,9 @@ def descrever_prioridade(risco: Risco) -> str:
     return risco.prioridade.value + (f" (sem ler: {faltam})" if faltam else "")
 
 
-def montar_nota(caso: Caso, decisao: Decisao, completa: bool = True) -> str:
+def montar_nota(
+    caso: Caso, decisao: Decisao, completa: bool = True, resumo: str | None = None
+) -> str:
     risco, oferta, rascunho = caso.avaliacao.risco, caso.oferta, caso.rascunho
     incerto = caso.pedido.pedidos and pedido_incerto(caso.pedido, caso.citados)
     faltas = ", ".join(caso.pedido.nao_consultados)
@@ -58,7 +74,7 @@ def montar_nota(caso: Caso, decisao: Decisao, completa: bool = True) -> str:
     duvida += f"; não consultado: {faltas}" if faltas else ""
     classificacao = [
         descrever_motivo(caso.classificacao, razao),
-        f"- **Célula:** {risco.celula.value}",
+        f"- **Célula:** {avisos.nome_da_celula(risco.celula.value)}",
         f"- **Prioridade:** {descrever_prioridade(risco)}",
     ]
     pedido = [f"- **Situação:** {PEDIDO[caso.pedido.situacao]}{duvida}"]
@@ -71,6 +87,8 @@ def montar_nota(caso: Caso, decisao: Decisao, completa: bool = True) -> str:
     texto = rascunho.texto if completa and caso.checagem.aprovada else None
     citado = [f"> {linha}".rstrip() for linha in (texto or "").strip().splitlines()]
     nota = anotar(anotar(avisos.TITULO, *classificacao), *pedido, secao=avisos.PEDIDO)
+    if resumo and completa:
+        nota = anotar(nota, resumo, secao=avisos.RESUMO)
     nota = anotar(nota, *atencao, secao=avisos.ATENCAO)
     return anotar(nota, *citado, secao=avisos.RESPOSTA)
 
@@ -98,7 +116,15 @@ def prioridade_subiu(antes: str, agora: str) -> bool:
     return nivel.get(agora, -1) > nivel.get(antes, -1)
 
 
-def listar_mudancas(lidos: Mapping[str, str], novos: Mapping[str, object]) -> list[str] | None:
+def dito(chave: str, valor: str) -> str:
+    if chave == "ia_motivo":
+        return nome_do_motivo(valor)
+    return avisos.nome_da_celula(valor) if chave == "ia_celula" else valor.replace("_", " ")
+
+
+def listar_mudancas(
+    lidos: Mapping[str, str], novos: Mapping[str, object], toda_prioridade: bool = False
+) -> list[str] | None:
     nomes = ANOTADOS | {"ia_prioridade": "prioridade"}
     vistos = [chave for chave in nomes if chave in lidos]
     if not vistos:
@@ -106,8 +132,10 @@ def listar_mudancas(lidos: Mapping[str, str], novos: Mapping[str, object]) -> li
     mudou = []
     for chave in vistos:
         antes, agora = lidos[chave], str(novos.get(chave) or "").strip()
-        if antes != agora and (chave in ANOTADOS or prioridade_subiu(antes, agora)):
-            mudou.append(f"{nomes[chave]} de {antes or 'vazio'} para {agora or 'vazio'}")
+        vale = chave in ANOTADOS or toda_prioridade or prioridade_subiu(antes, agora)
+        if antes != agora and vale:
+            era, ficou = (dito(chave, valor) or "vazio" for valor in (antes, agora))
+            mudou.append(f"{nomes[chave]} de {era} para {ficou}")
     return mudou
 
 

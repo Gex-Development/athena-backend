@@ -117,7 +117,7 @@ def test_agente_que_assumiu_depois_da_leitura_fica_sem_troca_de_time(falso):
     assert "assignments" not in [recurso for recurso, _ in falso.corpos()]
     fim = notas(falso)[-1].splitlines()[-2:]
     assert fim[0].endswith("a conversa já tem um agente responsável")
-    assert fim[1] == "- **Orientação:** repassar a conversa para o time sac"
+    assert fim[1] == "- **Orientação:** repassar a conversa para o time SAC"
 
 
 def perder_resposta(falso, recurso, aplicou=True, rele=True, depois=(), confirma=False, **campos):

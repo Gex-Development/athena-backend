@@ -1,8 +1,10 @@
-from collections.abc import Sequence, Set
+from collections.abc import Mapping, Sequence, Set
 
 from athena.agentes.duplicado import assinar
 from athena.agentes.modelos import Entrada, EntradaRecusada
+from athena.agentes.resumo import roteiro_de
 from athena.ferramentas.celula import reconhecer_48h
+from athena.ferramentas.chatwoot.avisos import TITULO
 from athena.ferramentas.chatwoot.leitura import ClienteLeitura, Pagina
 from athena.ferramentas.chatwoot.modelos import Conversa
 from athena.ferramentas.chatwoot.modelos import Mensagem as DoChatwoot
@@ -61,6 +63,13 @@ def ate_a_mensagem(mensagens: Sequence[DoChatwoot], mensagem_id: int) -> list[Do
     return publicas(congeladas)
 
 
+def novas_de(mensagens: Sequence[DoChatwoot], mensagem_id: int) -> list[DoChatwoot]:
+    ate = list(mensagens[: [m.id for m in mensagens].index(mensagem_id) + 1])
+    notas = [n for n, m in enumerate(ate) if m.privada and (m.texto or "").startswith(TITULO)]
+    novas = [m for m in publicas(ate[notas[-1] + 1 :]) if texto_da(m)] if notas else []
+    return novas if any(m.tipo == DO_CLIENTE for m in novas) else []
+
+
 def celula_gravada(conversa: Conversa) -> Celula | None:
     gravada = conversa.celula_gravada
     return Celula(gravada) if isinstance(gravada, str) and gravada in set(Celula) else None
@@ -77,6 +86,7 @@ def montar_entrada(
     lidas: Pagina[DoChatwoot],
     etiquetas_48h: Set[str] = frozenset(),
     caixas_sms: Set[int] = frozenset(),
+    times: Mapping[int, Celula] | None = None,
 ) -> Entrada:
     contato = conversa.contato
     if contato is None:
@@ -96,6 +106,7 @@ def montar_entrada(
     do_grupo = {item.mensagem_id, *item.mensagens_agrupadas}
     primeira = next(iter(do_cliente.values()))
     sem_resposta = lidas.completa and all(m.tipo == DO_CLIENTE for m in todas)
+    trocada = item.time_pedido is not None
     return Entrada(
         fila_id=item.id,
         tentativa=item.tentativas,
@@ -115,6 +126,10 @@ def montar_entrada(
         tem_agente=conversa.responsavel is not None,
         celula_gravada=celula_gravada(conversa),
         assinatura=assinar(conversa.assunto, primeira.texto) if lidas.completa else None,
+        reclassificada=trocada,
+        time_do_analista=(times or {}).get(conversa.time or 0) if trocada else None,
+        novas=falas_de(novas_de(lidas.itens, item.mensagem_id)) if trocada else [],
+        roteiro=roteiro_de(publicas(todas), contato.nome) if trocada else [],
     )
 
 
@@ -123,10 +138,11 @@ def carregar_do_chatwoot(
     item: Item,
     etiquetas_48h: Set[str] = frozenset(),
     caixas_sms: Set[int] = frozenset(),
+    times: Mapping[int, Celula] | None = None,
 ) -> Entrada:
     prazo = Prazo(PRAZO)
     conversa = leitor.conversa(item.conversa_id, prazo)
     if conversa is None:
         raise EntradaRecusada
     lidas = leitor.mensagens(conversa, MAX_MENSAGENS, prazo)
-    return montar_entrada(item, conversa, lidas, etiquetas_48h, caixas_sms)
+    return montar_entrada(item, conversa, lidas, etiquetas_48h, caixas_sms, times)

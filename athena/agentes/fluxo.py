@@ -67,7 +67,7 @@ def criar_fluxo(portas: Portas, execucao: Execucao) -> Workflow:
         Etapa(Passo.OFERTA, 5, SaidaOferta, e.oferta, resumo_oferta),
         Etapa(Passo.REDACAO, 114, Rascunho, e.redacao, resumo_redacao),
         Etapa(Passo.CHECAGEM, 5, SaidaChecagem, e.checagem, resumo_checagem),
-        Etapa(Passo.DECISAO, 70, Decisao, e.decisao, resumo_decisao),
+        Etapa(Passo.DECISAO, 90, Decisao, e.decisao, resumo_decisao),
     ]
     return Workflow(
         id="athena-atendimento",

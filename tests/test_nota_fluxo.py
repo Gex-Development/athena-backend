@@ -13,8 +13,8 @@ from tests.test_regras_fluxo import ACHADO, OFERTA, REPROVADA, ajustar, caso, cl
 SUGESTAO = """🧠 **Classificação Athena**
 
 **📋 Classificação**
-- **Motivo:** arrependimento (confirmado)
-- **Célula:** retencao
+- **Motivo:** Arrependimento (motivo pessoal) (confirmado)
+- **Célula:** Retenção
 - **Prioridade:** P3 (sem ler: ameaça de disputa, irritação subindo)
 
 **📦 Pedido**
@@ -62,8 +62,8 @@ def test_caso_para_revisar_diz_a_razao_e_so_traz_texto_aprovado(campos, razao, c
 @pytest.mark.parametrize(
     ("lida", "linha"),
     [
-        (classe(), "- **Motivo:** arrependimento (confirmado)"),
-        (classe("ruido", Confianca.A_CONFIRMAR), "- **Motivo provável:** ruido"),
+        (classe(), "- **Motivo:** Arrependimento (motivo pessoal) (confirmado)"),
+        (classe("ruido", Confianca.A_CONFIRMAR), "- **Motivo provável:** Ruído / Não é cliente"),
         (classe("inventado"), "- **Motivo:** inventado"),
         (classe(confianca=Confianca.INDEFINIDO), SEM_LEITURA),
         (classe(None), SEM_LEITURA),
@@ -130,7 +130,7 @@ def test_duvida_que_nao_e_a_razao_da_atencao_fica_na_linha_do_dado():
     humana = ajustar(OFERTA, precisa_humano=True)
     texto = nota(classificacao=lida, oferta=humana, checagem=REPROVADA)
 
-    assert "\n- **Motivo provável:** ruido (a confirmar)\n" in texto
+    assert "\n- **Motivo provável:** Ruído / Não é cliente (a confirmar)\n" in texto
     assert "\n- **Oferta:** 5%, US$ 4.50, precisa de uma pessoa\n" in texto
     assert texto.endswith(f"\n\n**📌 Atenção**\n- {RAZAO['checagem']}")
 
