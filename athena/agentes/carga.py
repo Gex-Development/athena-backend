@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Mapping, Sequence, Set
 
 from athena.agentes.duplicado import conversa_original
@@ -12,6 +13,8 @@ from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.contratos import Canal, Celula, Fala, Mensagem
 from athena.ferramentas.mascara import mascarar
 from athena.fila import Item
+
+logger = logging.getLogger("athena.carga")
 
 MAX_MENSAGENS = 100
 PRAZO = 18.0
@@ -137,10 +140,16 @@ def original_do_contato(leitor: ClienteLeitura, conversa: Conversa, prazo: Prazo
     if conversa.contato is None:
         return None
     try:
-        do_contato = leitor.conversas_do_contato(conversa.contato.id, prazo).itens
-    except FalhaChatwoot:
+        pagina = leitor.conversas_do_contato(conversa.contato.id, prazo)
+    except FalhaChatwoot as falha:
+        logger.warning(
+            "Conversa %s sem checagem de duplicado (%s)", conversa.numero, type(falha).__name__
+        )
         return None
-    return conversa_original(conversa, do_contato)
+    if not pagina.completa:
+        aviso = "Conversa %s com o contato acima do limite de conversas lidas"
+        logger.warning(aviso, conversa.numero)
+    return conversa_original(conversa, pagina.itens)
 
 
 def carregar_do_chatwoot(
