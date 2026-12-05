@@ -5,6 +5,7 @@ from athena.agentes.modelos import Decisao
 from athena.agentes.regras import Caso, motivo_confirmado, oferta_de_uma_pessoa, pedido_incerto
 from athena.ferramentas.chatwoot import avisos
 from athena.ferramentas.chatwoot.avisos import anotar
+from athena.ferramentas.chatwoot.travas import MAX_ATRIBUTO
 from athena.ferramentas.contratos import Classificacao, Risco
 from athena.sensor import catalogo
 
@@ -93,6 +94,13 @@ def montar_nota(
     return anotar(nota, *citado, secao=avisos.RESPOSTA)
 
 
+def codigos_dos_pedidos(caso: Caso) -> str | None:
+    codigos = list(dict.fromkeys(achado.codigo for achado in caso.pedido.pedidos))
+    while len(", ".join(codigos)) > MAX_ATRIBUTO:
+        codigos.pop()
+    return ", ".join(codigos) or None
+
+
 def montar_atributos(caso: Caso) -> dict[str, str | int | float | bool | None]:
     lida, risco = caso.classificacao, caso.avaliacao.risco
     return {
@@ -103,6 +111,7 @@ def montar_atributos(caso: Caso) -> dict[str, str | int | float | bool | None]:
         "ia_prioridade": risco.prioridade.value,
         "ia_risco": risco.score,
         "ia_irritacao": caso.avaliacao.irritacao,
+        "ia_pedidos": codigos_dos_pedidos(caso),
     }
 
 
