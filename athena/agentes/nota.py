@@ -103,6 +103,8 @@ def codigos_dos_pedidos(caso: Caso) -> str | None:
 
 def montar_atributos(caso: Caso) -> dict[str, str | int | float | bool | None]:
     lida, risco = caso.classificacao, caso.avaliacao.risco
+    incerto = pedido_incerto(caso.pedido, caso.citados)
+    pedidos = {} if incerto else {"ia_pedidos": codigos_dos_pedidos(caso)}
     return {
         "ia_motivo": lida.motivo,
         "ia_submotivo": lida.submotivo,
@@ -111,8 +113,7 @@ def montar_atributos(caso: Caso) -> dict[str, str | int | float | bool | None]:
         "ia_prioridade": risco.prioridade.value,
         "ia_risco": risco.score,
         "ia_irritacao": caso.avaliacao.irritacao,
-        "ia_pedidos": codigos_dos_pedidos(caso),
-    }
+    } | pedidos
 
 
 def montar_leitura(caso: Caso) -> dict[str, str | int | float | bool | None]:

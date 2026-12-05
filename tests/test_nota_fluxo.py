@@ -4,7 +4,7 @@ import pytest
 
 from athena.agentes.modelos import Decisao, Rascunho, SaidaPedido
 from athena.agentes.nota import PEDIDO as SITUACOES
-from athena.agentes.nota import RAZAO, montar_nota
+from athena.agentes.nota import RAZAO, montar_atributos, montar_nota
 from athena.agentes.regras import decidir
 from athena.ferramentas.contratos import Confianca
 from tests.test_modelos_fluxo import PEDIDO
@@ -142,3 +142,11 @@ def test_cada_situacao_do_pedido_tem_frase_e_sem_oferta_nao_ha_linha():
         texto = nota(pedido=pedido, oferta=None)
         assert f"\n- **Situação:** {frase}" in texto
         assert "Oferta:" not in texto
+
+
+def test_ia_pedidos_so_leva_pedido_confirmado_e_nao_apaga_o_anterior_na_duvida():
+    assert montar_atributos(caso())["ia_pedidos"] == PEDIDO.codigo
+    duvidoso = ajustar(ACHADO, pedidos=[ajustar(PEDIDO, como_achou="ia")])
+    sem_lake = ajustar(ACHADO, pedidos=[], situacao="indisponivel", nao_consultados=["ficha"])
+    for pedido in (duvidoso, sem_lake):
+        assert "ia_pedidos" not in montar_atributos(caso(pedido=pedido))
