@@ -158,9 +158,14 @@ def mascarar(texto: str) -> str:
 
 
 def sem_nome(texto: str, nome: str | None, marca: str = "[NAME]") -> str:
-    partes = {p for p in re.split(r"[^\w'-]+", nome or "") if len(p) >= 3}
-    formas = sorted({f for p in partes for f in (p, p.capitalize(), p.upper())}, key=len)
+    if not nome or "@" in nome or any(letra.isdigit() for letra in nome):
+        return texto
+    partes = {p for p in re.split(r"[^\w'-]+", nome) if len(p) >= 3 and p[0].isalpha()}
+    formas: set[str] = set()
+    for parte in partes:
+        formas |= {parte.capitalize(), parte.upper()} | (set() if parte.islower() else {parte})
     if not formas:
         return texto
-    padrao = r"(?<!\w)(?:" + "|".join(map(re.escape, reversed(formas))) + r")(?!\w)"
+    ordem = sorted(formas, key=len, reverse=True)
+    padrao = r"(?<!\w)(?:" + "|".join(map(re.escape, ordem)) + r")(?!\w)"
     return re.sub(padrao, marca, texto)
