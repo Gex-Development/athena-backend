@@ -370,6 +370,7 @@ def test_conversa_protegida_ou_movida_de_caixa_nao_recebe_nada(cliente, banco, c
         ({"additional_attributes": {"mail_subject": "Fwd: GMT48H"}}, FALA),
         ({"custom_attributes": {"celula_48h_codigo": "RCV48H"}}, FALA),
         ({"labels": ["time-48h"]}, FALA),
+        ({"labels": ["time-48h-gumitide"]}, FALA),
         ({"labels": ["Produto-Inventado"]}, FALA),
     ],
 )
