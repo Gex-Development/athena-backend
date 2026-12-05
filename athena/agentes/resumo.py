@@ -23,20 +23,19 @@ SUFIXO = (
     r"|pkwy|terrace|circle|cir|way|place|pl|trail|trl|loop|square|sq"
 )
 SOLTA = (
-    r"(?!(?:my|the|a|an|to|and|or|but|of|for|from|with|by|at|on|in|up|down|out|over|no|not|any"
-    r"|some|this|that|all|it|its|his|her|your|our|their|i|we|you|they|he|she|is|are|was|were|be"
-    r"|been|has|have|had|will|would|can|could|so|as|if|just|more|other|same|last|next|every"
-    r"|each|per)\s)"
+    r"(?!(?:my|the|a|an|to|and|or|but|of|for|from|with|by|at|on|in|no|not|it|its|their|your|i|we"
+    r"|you|is|are|was|were|be|has|have|had|will|so|as|if|just|more|last|next|every|each|per)\s)"
 )
 ESTADOS = (
     "AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ"
     "|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY"
 )
 ENDERECO = re.compile(
-    rf"(?<![\w#])\d{{1,6}}[a-z]?\s+(?:{SOLTA}[\w.'-]{{1,20}}\s+){{1,4}}?(?:{SUFIXO})\b\.?"
-    r"(?:,?\s*(?:(?:apt|apartment|suite|ste|unit)\.?\s*#?|#)\s*[\w-]+)?"
+    rf"(?:(?<![\w#])\d{{1,6}}[a-z]?\s+(?:{SOLTA}[\w.'-]{{1,20}}\s+){{1,4}}?(?:{SUFIXO})\b\.?"
     r"|\b(?:rua|r\.|avenida|av\.?|travessa|alameda|rodovia|estrada)\s+[^,\n]{1,60}?,?\s*"
-    r"(?:n[º°o.]?\s*)?\d{1,6}\b"
+    r"(?:n(?:[º°o.]|[úu]mero)?\s*)?\d{1,6}\b)"
+    r"(?:\s*[,-]?\s*(?:(?:apt|apartment|suite|ste|unit|bldg|floor|apto|ap|apartamento|bloco"
+    r"|casa|sala|conjunto|cj|lote|quadra|andar)\b\.?\s*(?:n[º°o.]?\s*)?#?|#)\s*[\w-]+)*"
     r"|\bp\.?\s*o\.?\s*box\s+\d+"
     rf"|(?<!order )(?<!pedido )\b(?:{ESTADOS}),?\s+\d{{5}}(?:-\d{{4}})?\b"
     r"|\b\d{5}-\d{3}\b",
