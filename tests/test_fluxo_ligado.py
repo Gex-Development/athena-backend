@@ -34,7 +34,7 @@ from tests.test_worker_laco import trabalhar_ate
 __all__ = ["cliente", "engine"]
 pytestmark = precisa_banco
 FALA = "Where is my order? I want to know when it arrives."
-CITADO = "> " + INGLES.replace("\n\n", "\n>\n> ")
+CITADO = "> " + INGLES.replace("\n\n", "\n>\n> ").replace("Sample", "[nome do cliente]")
 QUANDO = datetime.fromtimestamp(1_790_000_000, UTC)
 PEDIDO = grupo("AAAA1111", CLIENTE).model_copy(
     update={
