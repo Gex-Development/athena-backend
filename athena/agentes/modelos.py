@@ -22,7 +22,6 @@ from athena.ferramentas.contratos import (
     so_finitos,
 )
 
-
 SemChecagem = Literal["leitura_falhou", "lista_cortada"]
 
 

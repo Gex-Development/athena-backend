@@ -197,7 +197,9 @@ def test_falas_de_uma_conversa_servem_ao_chat():
     assert [f.autor for f in falas_de(lidas)] == ["cliente", "agente"]
 
 
-@pytest.mark.parametrize(("outras", "falta"), [(httpx.Response(500), "leitura_falhou"), (None, None)])
+@pytest.mark.parametrize(
+    ("outras", "falta"), [(httpx.Response(500), "leitura_falhou"), (None, None)]
+)
 def test_checagem_do_duplicado_pulada_fica_na_entrada(outras, falta):
     falso = chatwoot(mensagem(900))
     if outras is not None:
