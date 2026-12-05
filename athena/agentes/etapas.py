@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass
@@ -6,7 +7,7 @@ from agno.workflow import Parallel
 from pydantic import JsonValue
 
 from athena.agentes import regras
-from athena.agentes.duplicado import aviso_da_barrada, prioridade_da_original
+from athena.agentes.duplicado import aviso_da_barrada, com_o_p0_mantido, prioridade_da_original
 from athena.agentes.encaminhamento import encaminhar
 from athena.agentes.modelos import (
     Avaliacao,
@@ -45,6 +46,8 @@ from athena.ferramentas.contratos import (
 )
 from athena.ferramentas.regras import guarda_flood
 from athena.identificacao.janela import NOVA_YORK
+
+logger = logging.getLogger("athena.agentes")
 
 DO_MOTIVO = frozenset({"ia_motivo", "ia_submotivo", "ia_confianca"})
 
@@ -127,11 +130,11 @@ class Etapas:
         if self.portas.de_sistema(entrada.email):
             return SaidaGuarda(barrada=False)
         em_rajada = await self.portas.em_rajada(entrada.mensagem)
-        estourou = not em_rajada and await self.portas.teto_estourou(entrada.mensagem.contato_id)
+        if not em_rajada and await self.portas.teto_estourou(entrada.mensagem.contato_id):
+            return SaidaGuarda(barrada=True, motivo="teto_custo")
         if repetida := await self.repetida(entrada, em_rajada):
             return repetida
-        motivo = "teto_custo" if estourou else None
-        return SaidaGuarda(barrada=estourou, motivo=motivo)
+        return SaidaGuarda(barrada=False, duplicado_sem_checagem=entrada.duplicado_sem_checagem)
 
     async def repetida(self, entrada: Entrada, em_rajada: bool) -> SaidaGuarda | None:
         original = await self.portas.original(entrada)
@@ -151,7 +154,8 @@ class Etapas:
     async def p0_na_original(self, conversa: int) -> bool:
         try:
             feita = await self.portas.gravar(prioridade_da_original(conversa))
-        except GravacaoRecusada:
+        except Exception as falha:
+            logger.warning("P0 sem gravar na conversa %s (%s)", conversa, type(falha).__name__)
             return False
         return "ia_prioridade" in feita.gravados
 
@@ -217,10 +221,11 @@ class Etapas:
         )
 
     async def decisao(self, contexto: Contexto, medicao: Medicao) -> Decisao:
-        caso, trocada = ler_caso(contexto), contexto.entrada.reclassificada
+        trocada = contexto.entrada.reclassificada
+        lidos = await self.portas.lidos(contexto.entrada.mensagem.conversa_id)
+        caso = com_o_p0_mantido(ler_caso(contexto), lidos)
         decisao = regras.decidir(caso)
         recusada = Decisao(acao="devolvida_humano", motivo="nota_recusada")
-        lidos = await self.portas.lidos(contexto.entrada.mensagem.conversa_id)
         mantido = {chave: lidos[chave] for chave in DO_MOTIVO if chave in lidos}
         mantem = trocada and not caso.classificacao.motivo
         leitura = sem_motivo(montar_leitura(caso)) if mantem else montar_leitura(caso)

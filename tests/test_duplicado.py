@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from athena.agentes.duplicado import conversa_original
-from athena.agentes.modelos import GravacaoRecusada
+from athena.agentes.modelos import GravacaoIncerta, GravacaoRecusada
 from athena.ferramentas.chatwoot.modelos import Conversa
 from athena.ferramentas.contratos import SaidaGravacao
 from tests.chatwoot_falso import conversa
@@ -52,7 +52,8 @@ def test_duplicada_de_contato_em_rajada_leva_o_p0_para_a_original():
     assert atravessar(falsas, entrada(original=70))[0] == "barrada"
 
     original, aviso = falsas.pedidos["gravar"]
-    assert (original.conversa_id, original.atributos) == (70, {"ia_prioridade": "P0"})
+    p0 = {"ia_prioridade": "P0"}
+    assert (original.conversa_id, original.atributos, original.leitura) == (70, p0, p0)
     assert (aviso.conversa_id, aviso.atributos, aviso.etiquetas) == (77, {}, ["duplicado"])
     assert "P0 na conversa original" in aviso.nota_privada
 
@@ -63,6 +64,7 @@ def test_duplicada_de_contato_em_rajada_leva_o_p0_para_a_original():
         SaidaGravacao(gravados=[]),
         SaidaGravacao(gravados=[], preservados_do_humano=["ia_prioridade"]),
         GravacaoRecusada(),
+        GravacaoIncerta(),
     ],
 )
 def test_p0_fica_na_barrada_quando_a_original_nao_aceita_a_prioridade(original):
@@ -90,3 +92,13 @@ def test_contato_em_rajada_aparece_como_p0_com_nota_para_uma_pessoa():
     seguinte = entrada(recentes=[mensagem("outra frase", minutos=30)])
     assert atravessar(falsas, seguinte)[0] == "barrada"
     assert len(falsas.pedidos["gravar"]) == 1
+
+
+def test_p0_da_rajada_na_conversa_nao_cai_numa_passada_seguinte():
+    comum = atravessar()[2].pedidos["gravar"][0]
+    assert comum.atributos["ia_prioridade"] != "P0"
+
+    falsas = PortasFalsas(lidos={"ia_prioridade": "P0"})
+    gravacao = atravessar(falsas)[2].pedidos["gravar"][0]
+    assert (gravacao.atributos["ia_prioridade"], gravacao.leitura["ia_prioridade"]) == ("P0", "P0")
+    assert "**Prioridade:** P0" in gravacao.nota_privada

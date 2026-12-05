@@ -1,11 +1,13 @@
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from datetime import timedelta
 
 from athena.agentes.modelos import Entrada
+from athena.agentes.regras import Caso
 from athena.config.settings import Settings
 from athena.ferramentas.chatwoot.avisos import ATENCAO, TITULO
 from athena.ferramentas.chatwoot.modelos import Conversa
-from athena.ferramentas.contratos import EntradaGravacao
+from athena.ferramentas.contratos import EntradaGravacao, Prioridade
 
 JANELA_DO_DUPLICADO = timedelta(hours=24)
 ETIQUETA_DE_DUPLICADO = "duplicado"
@@ -61,4 +63,12 @@ def aviso_da_barrada(
 
 def prioridade_da_original(conversa_id: int) -> EntradaGravacao:
     atributos = {"ia_prioridade": PRIORIDADE_DA_RAJADA}
-    return EntradaGravacao(conversa_id=conversa_id, atributos=atributos)
+    return EntradaGravacao(conversa_id=conversa_id, atributos=atributos, leitura=atributos)
+
+
+def com_o_p0_mantido(caso: Caso, lidos: Mapping[str, str]) -> Caso:
+    risco = caso.avaliacao.risco
+    if lidos.get("ia_prioridade") != PRIORIDADE_DA_RAJADA or risco.prioridade == Prioridade.P0:
+        return caso
+    mantido = risco.model_copy(update={"prioridade": Prioridade.P0})
+    return replace(caso, avaliacao=caso.avaliacao.model_copy(update={"risco": mantido}))
