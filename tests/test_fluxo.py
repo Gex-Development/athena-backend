@@ -70,7 +70,7 @@ def test_contato_no_teto_de_custo_vai_para_uma_pessoa_sem_gastar_mais():
     assert (resultado, trilha.resumo) == ("devolvida_humano", [("guarda", "devolvida_humano")])
     assert trilha[0].completo()["motivo"] == "teto_custo"
     assert falsas.pedidos.pop("teto_estourou") == [12]
-    assert len(falsas.pedidos.pop("em_rajada")) == 1
+    assert len(falsas.pedidos.pop("em_rajada")) == len(falsas.pedidos.pop("original")) == 1
     assert not any(falsas.pedidos.values())
 
 

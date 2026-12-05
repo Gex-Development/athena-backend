@@ -166,7 +166,7 @@ def test_da_entrega_assinada_a_uma_nota_privada_com_a_trilha_na_rota(
     assert resposta.status_code == 200
     itens = resposta.json()["itens"]
     tipos = [item["tipo"] for item in reversed(itens)]
-    assert (tipos[0], tipos[-1], len(tipos)) == ("recebida", "sugerida", 11)
+    assert (tipos[0], tipos[-1], len(tipos)) == ("recebida", "sugerida", 10)
     assert {tipo: tipos.count(tipo) for tipo in TRILHA} == TRILHA | {"passo": 7}
     passos = {i["dados"].get("passo") for i in itens}
     esperados = "guarda classificacao pedido risco conhecimento oferta redacao checagem decisao"
