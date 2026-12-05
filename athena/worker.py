@@ -26,6 +26,7 @@ from athena.fila import (
     concluir,
     devolver,
     fechar_gravacao,
+    ja_classificada,
     recuperar_vencidas,
     reivindicar,
     soltar,
@@ -42,6 +43,7 @@ PRAZO_DA_CARGA = 20.0
 PRAZO_DO_FLUXO = 315.0
 ESPERA_DA_PARADA = 8.0
 POSSE_VENCIDA = "PosseVencida"
+JA_CLASSIFICADA = {"motivo": "ja_classificada"}
 
 
 class PossePerdida(Exception):
@@ -140,9 +142,14 @@ async def processar(oficina: Oficina, item: Item) -> None:
     ultima = item.tentativas >= MAX_TENTATIVAS
     execucao = Execucao(oficina.ligacoes.versao_catalogo, oficina.anotar, ultima)
     try:
-        entrada = await carregar(oficina, item)
-        passo = Passo.FLUXO
-        resultado = await rodar(oficina, item, execucao, entrada)
+        if await asyncio.to_thread(ja_classificada, oficina.engine, item):
+            barrada = Passo.GUARDA, TipoEvento.BARRADA_FLOOD
+            await oficina.anotar_item(item, *barrada, **JA_CLASSIFICADA)
+            resultado = "barrada"
+        else:
+            entrada = await carregar(oficina, item)
+            passo = Passo.FLUXO
+            resultado = await rodar(oficina, item, execucao, entrada)
     except FalhaDoPasso as achada:
         falha = achada
     except asyncio.CancelledError:

@@ -17,7 +17,7 @@ from tests.test_chatwoot_escrita import cliente
 PACOTE = Path(modulo.__file__).parents[2]
 NOTA = "Sugestão da Athena."
 OUTRA = "Outra sugestão."
-COM_TIME = f"{NOTA}\nTime: sac, atribuído pela Athena"
+COM_TIME = f"{NOTA}\n\n**📋 Classificação**\n- **Time:** atribuído pela Athena"
 CONVERSA = "/conversations/702"
 COMPLETA = {
     "atributos": {"ia_motivo": "rastreio", "ia_risco": 0.4},
@@ -117,7 +117,7 @@ def test_agente_que_assumiu_depois_da_leitura_fica_sem_troca_de_time(falso):
     assert "assignments" not in [recurso for recurso, _ in falso.corpos()]
     fim = notas(falso)[-1].splitlines()[-2:]
     assert fim[0].endswith("a conversa já tem um agente responsável")
-    assert fim[1] == "Orientação: repassar a conversa para o time sac"
+    assert fim[1] == "- **Orientação:** repassar a conversa para o time sac"
 
 
 def perder_resposta(falso, recurso, aplicou=True, rele=True, depois=(), confirma=False, **campos):
@@ -602,10 +602,13 @@ def test_etiqueta_e_time_recusados_nao_derrubam_os_atributos_nem_a_nota(falso):
     saida = gravar(falso, **COMPLETA | {"celula": "bko"})
     assert saida.gravados == ["ia_motivo", "ia_risco", "nota_privada"]
     avisos = [
-        "Etiquetas não confirmadas pelo Chatwoot: ia-sugeriu",
-        "Time: não atribuído; falta um time válido para a célula bko na configuração",
+        "**📋 Classificação**",
+        "- **Time:** não atribuído; falta um time válido para esta célula na configuração",
+        "",
+        "**📌 Atenção**",
+        "- etiquetas não confirmadas pelo Chatwoot: ia-sugeriu",
     ]
-    assert notas(falso) == ["\n".join([NOTA, *avisos])]
+    assert notas(falso) == ["\n".join([NOTA, "", *avisos])]
 
 
 def test_so_chatwoot_gravar_usa_o_cliente_de_escrita():

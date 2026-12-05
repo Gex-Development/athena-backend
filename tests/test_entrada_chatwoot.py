@@ -5,7 +5,7 @@ import logging
 
 import pytest
 
-from athena.api.entrada import aceitar, assinatura_valida, instante_valido
+from athena.api.entrada import aceitar, aceitar_troca_de_time, assinatura_valida, instante_valido
 
 SEGREDO = "segredo-inventado"
 TEXTO = "quero cancelar, meu e-mail é ana@exemplo.com"
@@ -28,6 +28,20 @@ def carga(**mudancas) -> dict:
         "inbox": {"id": 62, "name": "Teste"},
         "conversation": {"id": 77, "inbox_id": 62, "status": "open"},
         "sender": {"id": 12, "name": "Ana", "email": "ana@exemplo.com"},
+    } | mudancas
+
+
+def troca_de_time(**mudancas) -> dict:
+    return {
+        "event": "conversation_updated",
+        "id": 77,
+        "inbox_id": 62,
+        "account": {"id": 1},
+        "meta": {"team": {"id": 2, "name": "Retencao"}},
+        "changed_attributes": [
+            {"updated_at": {"previous_value": "ontem", "current_value": "hoje"}},
+            {"team_id": {"previous_value": 1, "current_value": 2}},
+        ],
     } | mudancas
 
 
@@ -157,4 +171,30 @@ def test_o_que_fica_de_fora_de_proposito_nao_avisa(caplog, mudanca):
     with caplog.at_level(logging.DEBUG):
         assert ler(carga(**mudanca)) is None
 
+    assert caplog.messages == []
+
+
+@pytest.mark.parametrize("mudanca", [{}, {"account": None}])
+def test_troca_de_time_na_caixa_atendida_e_aceita(mudanca):
+    conversa = aceitar_troca_de_time(json.dumps(troca_de_time(**mudanca)).encode(), 1, CAIXAS)
+
+    assert (conversa.id, conversa.inbox_id, conversa.time_novo) == (77, 62, 2)
+
+
+@pytest.mark.parametrize(
+    "mudanca",
+    [
+        {"changed_attributes": [{"team_id": {"previous_value": 1, "current_value": None}}]},
+        {"changed_attributes": [{"team_id": {"previous_value": 2, "current_value": 2}}]},
+        {"changed_attributes": [{"status": {"previous_value": 0, "current_value": 1}}]},
+        {"changed_attributes": None},
+        {"inbox_id": 63},
+        {"account": {"id": 2}},
+        {"event": "conversation_created"},
+    ],
+)
+def test_conversa_alterada_sem_time_novo_ou_de_fora_e_ignorada(caplog, mudanca):
+    corpo = json.dumps(troca_de_time(**mudanca)).encode()
+
+    assert aceitar_troca_de_time(corpo, 1, CAIXAS) is None
     assert caplog.messages == []

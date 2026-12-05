@@ -54,7 +54,8 @@ TOTAIS = text(f"""
                AND NOT EXISTS (SELECT 1 FROM athena.eventos c
                    WHERE c.conversa_id = e.conversa_id AND c.dados ? 'canal'))
                AS "conversasSemCanal",
-           count(*) FILTER (WHERE e.tipo = 'barrada_flood') AS "barradasFlood",
+           count(*) FILTER (WHERE e.tipo = 'barrada_flood'
+               AND e.dados->>'motivo' IS DISTINCT FROM 'ja_classificada') AS "barradasFlood",
            count(*) FILTER (WHERE e.tipo = 'devolvida_humano') AS "devolvidasHumano",
            count(*) FILTER (WHERE e.tipo = 'falhou') AS falhas,
            avg(CASE WHEN e.dados->>'confianca' = 'alta' THEN 1.0 ELSE 0.0 END)

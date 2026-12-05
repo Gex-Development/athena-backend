@@ -1,7 +1,7 @@
 webhookChatwoot:
   post:
     tags: [Entrada]
-    summary: Recebe eventos do Chatwoot (message_created)
+    summary: Recebe eventos do Chatwoot (message_created e conversation_updated)
     x-implementada: true
     x-estabilidade: firme
     security:
@@ -16,6 +16,10 @@ webhookChatwoot:
       Ignora, também com 200, o que não é mensagem de cliente numa caixa de atendimento: nota
       privada, mensagem de agente e de bot (inclui o usuário Copilot IA), outro evento, outra
       conta e outra caixa. Corpo acima de 1 MiB devolve 413. Se o banco falhar, devolve 500.
+      O `conversation_updated` só conta quando `changed_attributes` traz `team_id` com valor
+      novo: numa conversa já classificada, reabre na fila a última mensagem do cliente para a
+      Athena reclassificar. Remoção de time, conversa ainda não classificada, item da conversa
+      em execução e time gravado pela própria Athena nos últimos 120 segundos são ignorados.
     parameters:
       - name: X-Chatwoot-Timestamp
         in: header
