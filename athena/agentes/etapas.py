@@ -51,6 +51,7 @@ from athena.identificacao.janela import NOVA_YORK
 logger = logging.getLogger("athena.agentes")
 
 DO_MOTIVO = frozenset({"ia_motivo", "ia_submotivo", "ia_confianca"})
+NOME_DO_CLIENTE = "[nome do cliente]"
 
 
 def sem_motivo[T](campos: dict[str, T]) -> dict[str, T]:
@@ -241,7 +242,7 @@ class Etapas:
         atributos = sem_motivo(atributos) if mantem else atributos
         for saida, campos in ((decisao, atributos), (recusada, atributos), (recusada, {})):
             nota = montar_nota(caso, decisao, completa=saida is decisao, resumo=resumo)
-            nota = anotar_mudancas(nota, mudou)
+            nota = sem_nome(anotar_mudancas(nota, mudou), contexto.entrada.nome, NOME_DO_CLIENTE)
             gravacao = EntradaGravacao(
                 conversa_id=contexto.entrada.mensagem.conversa_id,
                 mensagem_id=contexto.entrada.mensagem_id,

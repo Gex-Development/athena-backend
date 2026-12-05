@@ -136,7 +136,7 @@ def test_texto_enorme_volta_igual_e_rapido(texto):
 
 
 def test_nome_do_cliente_sai_do_texto_e_palavra_parecida_fica():
-    texto = "Hi, I'm ana inventada. Anastasia told me Ana's order is late"
-    esperado = "Hi, I'm [NAME] [NAME]. Anastasia told me [NAME]'s order is late"
+    texto = "Hi, I'm ANA Inventada. Anastasia told me Ana's order will be late"
+    esperado = "Hi, I'm [NAME] [NAME]. Anastasia told me [NAME]'s order will be late"
     assert sem_nome(texto, "Ana Inventada") == esperado
-    assert sem_nome(texto, None) == texto
+    assert sem_nome(texto, None) == sem_nome(texto, "Will") == texto
