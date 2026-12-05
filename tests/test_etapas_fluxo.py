@@ -210,7 +210,7 @@ PROVAVEL = "Motivo provável:** Arrependimento (motivo pessoal)"
         ("indefinido", None, None, "sac", "Motivo:** o agente não classificou esta conversa"),
     ],
 )
-def test_celula_lida_vence_o_motivo_e_sem_leitura_a_conversa_fica_sem_time(
+def test_so_move_com_motivo_e_celula_na_faixa_alta_e_na_duvida_fica_no_sac(
     confianca, motivo, do_jev, celula, linha
 ):
     lida = classe(confianca=contratos.Confianca(confianca))
@@ -226,9 +226,9 @@ def test_celula_lida_vence_o_motivo_e_sem_leitura_a_conversa_fica_sem_time(
     prioridade = "- **Prioridade:** P3 (sem ler: ameaça de disputa)"
     lidas = [f"- **{linha}", f"- **Célula:** {avisos.nome_da_celula(celula)}", prioridade]
     assert gravacao.nota_privada.splitlines()[3:6] == lidas
-    assert gravacao.celula == do_jev
-    duvida = "- **Time:** não atribuído pela Athena; a célula precisa ser confirmada"
-    assert (duvida in gravacao.nota_privada.splitlines()) is (do_jev is None)
+    certa = do_jev if motivo and do_jev else "sac"
+    assert gravacao.celula == certa
+    assert (avisos.DUVIDA in gravacao.nota_privada.splitlines()) is (certa != do_jev)
 
 
 @pytest.mark.parametrize(
