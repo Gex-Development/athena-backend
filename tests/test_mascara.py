@@ -1,4 +1,5 @@
 import time
+import unicodedata
 
 import pytest
 
@@ -139,5 +140,7 @@ def test_nome_do_cliente_sai_do_texto_e_palavra_parecida_fica():
     texto = "Hi, I'm ANA Inventada. Anastasia told me Ana's order will be late"
     esperado = "Hi, I'm [NAME] [NAME]. Anastasia told me [NAME]'s order will be late"
     assert sem_nome(texto, "Ana Inventada") == esperado
+    decomposto = unicodedata.normalize("NFD", "Mary-Jane José")
+    assert sem_nome("Mary e José", decomposto) == "[NAME] e [NAME]"
     assert sem_nome(texto, None) == sem_nome(texto, "will") == texto
     assert sem_nome("ok com 559", "a@b.com") == sem_nome("ok com 559", "+1 559 363") == "ok com 559"

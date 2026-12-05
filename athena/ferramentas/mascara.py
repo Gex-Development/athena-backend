@@ -160,7 +160,8 @@ def mascarar(texto: str) -> str:
 def sem_nome(texto: str, nome: str | None, marca: str = "[NAME]") -> str:
     if not nome or "@" in nome or any(letra.isdigit() for letra in nome):
         return texto
-    partes = {p for p in re.split(r"[^\w'-]+", nome) if len(p) >= 3 and p[0].isalpha()}
+    nome = unicodedata.normalize("NFC", nome)
+    partes = {p for p in re.split(r"[^\w']+", nome) if len(p) >= 3 and p[0].isalpha()}
     formas: set[str] = set()
     for parte in partes:
         formas |= {parte.capitalize(), parte.upper()} | (set() if parte.islower() else {parte})
