@@ -48,6 +48,7 @@ class Entrada(Modelo):
     time_do_analista: Celula | None = None
     novas: list[Fala] = Field(default=[], repr=False)
     roteiro: list[str] = Field(default=[], repr=False)
+    outras: list[str] = Field(default=[], repr=False)
 
     @model_validator(mode="after")
     def congelada_na_mensagem(self) -> Entrada:
@@ -84,6 +85,7 @@ class SaidaPedido(Modelo):
     situacao: Literal["encontrado", "ambiguo", "sem_chave", "sem_grupo_na_janela", "indisponivel"]
     pedidos: list[PedidoEncontrado] = []
     ficha: FichaPedido | None = None
+    fichas: list[FichaPedido] = []
     rastreios: list[Rastreio] = []
     nao_consultados: list[Falta] = []
     resumo: Annotated[dict[str, JsonValue] | None, AfterValidator(so_finitos)] = Field(
@@ -94,7 +96,7 @@ class SaidaPedido(Modelo):
     def so_encontrado_traz_pedido(self) -> SaidaPedido:
         if (self.situacao == "encontrado") != bool(self.pedidos):
             raise ValueError("encontrado exige pedido, e as outras situações não têm pedido")
-        if not self.pedidos and (self.ficha or self.rastreios):
+        if not self.pedidos and (self.ficha or self.fichas or self.rastreios):
             raise ValueError("ficha e rastreio só existem com pedido encontrado")
         return self
 

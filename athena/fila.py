@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from athena.eventos.registro import TipoEvento, registrar
 
-POSSE_SEGUNDOS = 360
+POSSE_SEGUNDOS = 380
 FOLGA_DO_TIME = 120
 MAX_TENTATIVAS = 4
 ESPERAS = (30, 120, 600)

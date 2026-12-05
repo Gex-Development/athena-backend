@@ -6,7 +6,7 @@ from sqlalchemy import Engine, text
 from athena.agentes.modelos import Entrada
 from athena.config.settings import Settings
 from athena.eventos.registro import TipoEvento, registrar
-from athena.ferramentas.chatwoot.avisos import ATENCAO, TITULO
+from athena.ferramentas.chatwoot.avisos import ATENCAO, TITULO_DA_BARRADA
 from athena.ferramentas.contratos import EntradaGravacao
 
 JANELA_DO_DUPLICADO = timedelta(hours=24)
@@ -73,7 +73,7 @@ def link_da_conversa(settings: Settings, conversa_id: int) -> str:
 
 
 def aviso_da_barrada(entrada: Entrada, link: str | None, em_rajada: bool) -> EntradaGravacao:
-    blocos = [TITULO, DUPLICADA.format(link=link)] if link else [TITULO]
+    blocos = [TITULO_DA_BARRADA, DUPLICADA.format(link=link)] if link else [TITULO_DA_BARRADA]
     blocos += [RAJADA] if em_rajada else []
     return EntradaGravacao(
         conversa_id=entrada.mensagem.conversa_id,

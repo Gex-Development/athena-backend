@@ -12,14 +12,18 @@ type Desfecho = Literal[
     "do_analista",
 ]
 
-TITULO = "🧠 **Classificação Athena**"
-RESUMO = "**📝 Resumo da conversa**"
+TITULO = "🧠 **Classificação inicial · Athena**"
+RECLASSIFICACAO = "🧠 **Reclassificação por troca de time · Athena**"
+TITULO_DA_BARRADA = "🧠 **Conversa barrada · Athena**"
+TITULOS = (TITULO, RECLASSIFICACAO, TITULO_DA_BARRADA)
+RESUMO = "**📝 Resumo do caso**"
 CLASSIFICACAO = "**📋 Classificação**"
 PEDIDO = "**📦 Pedido**"
 MUDANCAS = "**🔄 O que mudou**"
-ATENCAO = "**📌 Atenção**"
+ATENCAO = "**📌 Pendências**"
 RESPOSTA = "**💬 Resposta sugerida**"
-ORDEM = (RESUMO, CLASSIFICACAO, PEDIDO, MUDANCAS, ATENCAO, RESPOSTA)
+OUTRAS = "**🔗 Outras conversas do cliente**"
+ORDEM = (RESUMO, PEDIDO, CLASSIFICACAO, MUDANCAS, ATENCAO, RESPOSTA, OUTRAS)
 CELULAS = {"sac": "SAC", "retencao": "Retenção", "bko": "BKO"}
 LINHA_DO_TIME: dict[Desfecho, str] = {
     "atribuido": "atribuído pela Athena",

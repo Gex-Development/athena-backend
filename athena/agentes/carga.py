@@ -1,19 +1,22 @@
-from collections.abc import Mapping, Sequence, Set
+from collections.abc import Callable, Mapping, Sequence, Set
 
 from athena.agentes.duplicado import assinar
 from athena.agentes.modelos import Entrada, EntradaRecusada
 from athena.agentes.resumo import roteiro_de
 from athena.ferramentas.celula import reconhecer_48h
-from athena.ferramentas.chatwoot.avisos import TITULO
+from athena.ferramentas.chatwoot.avisos import TITULOS
+from athena.ferramentas.chatwoot.formatos import BRASILIA, STATUS
 from athena.ferramentas.chatwoot.leitura import ClienteLeitura, Pagina
 from athena.ferramentas.chatwoot.modelos import Conversa
 from athena.ferramentas.chatwoot.modelos import Mensagem as DoChatwoot
-from athena.ferramentas.chatwoot.rotas import Prazo
+from athena.ferramentas.chatwoot.relacionadas import outras_do_cliente
+from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.contratos import Canal, Celula, Fala, Mensagem
 from athena.ferramentas.mascara import mascarar
 from athena.fila import Item
 
 MAX_MENSAGENS = 100
+MAX_OUTRAS = 5
 PRAZO = 18.0
 DO_CLIENTE = 0
 AUTORES = {DO_CLIENTE: "cliente", 1: "agente"}
@@ -65,9 +68,22 @@ def ate_a_mensagem(mensagens: Sequence[DoChatwoot], mensagem_id: int) -> list[Do
 
 def novas_de(mensagens: Sequence[DoChatwoot], mensagem_id: int) -> list[DoChatwoot]:
     ate = list(mensagens[: [m.id for m in mensagens].index(mensagem_id) + 1])
-    notas = [n for n, m in enumerate(ate) if m.privada and (m.texto or "").startswith(TITULO)]
+    notas = [n for n, m in enumerate(ate) if m.privada and (m.texto or "").startswith(TITULOS)]
     novas = [m for m in publicas(ate[notas[-1] + 1 :]) if texto_da(m)] if notas else []
     return novas if any(m.tipo == DO_CLIENTE for m in novas) else []
+
+
+def linhas_das_outras(outras: Sequence[Conversa], link: Callable[[int], str]) -> list[str]:
+    linhas = []
+    for outra in outras[:MAX_OUTRAS]:
+        status = STATUS.get(outra.status or "", outra.status)
+        criada = outra.criada_em
+        dia = f"criada em {criada.astimezone(BRASILIA):%d/%m/%Y}" if criada else None
+        detalhes = ", ".join(filter(None, (status, dia)))
+        linhas.append(f"- [#{outra.numero}]({link(outra.numero)}) — {detalhes}".rstrip(" —"))
+    if len(outras) > MAX_OUTRAS:
+        linhas.append(f"- e mais {len(outras) - MAX_OUTRAS} conversa(s) do mesmo cliente")
+    return linhas
 
 
 def celula_gravada(conversa: Conversa) -> Celula | None:
@@ -87,6 +103,7 @@ def montar_entrada(
     etiquetas_48h: Set[str] = frozenset(),
     caixas_sms: Set[int] = frozenset(),
     times: Mapping[int, Celula] | None = None,
+    outras: Sequence[str] = (),
 ) -> Entrada:
     contato = conversa.contato
     if contato is None:
@@ -129,7 +146,8 @@ def montar_entrada(
         reclassificada=trocada,
         time_do_analista=(times or {}).get(conversa.time or 0) if trocada else None,
         novas=falas_de(novas_de(lidas.itens, item.mensagem_id)) if trocada else [],
-        roteiro=roteiro_de(publicas(todas), contato.nome) if trocada else [],
+        roteiro=roteiro_de(publicas(todas), contato.nome),
+        outras=list(outras),
     )
 
 
@@ -139,10 +157,17 @@ def carregar_do_chatwoot(
     etiquetas_48h: Set[str] = frozenset(),
     caixas_sms: Set[int] = frozenset(),
     times: Mapping[int, Celula] | None = None,
+    link: Callable[[int], str] | None = None,
 ) -> Entrada:
     prazo = Prazo(PRAZO)
     conversa = leitor.conversa(item.conversa_id, prazo)
     if conversa is None:
         raise EntradaRecusada
     lidas = leitor.mensagens(conversa, MAX_MENSAGENS, prazo)
-    return montar_entrada(item, conversa, lidas, etiquetas_48h, caixas_sms, times)
+    outras: list[str] = []
+    if link:
+        try:
+            outras = linhas_das_outras(outras_do_cliente(leitor, conversa, prazo), link)
+        except FalhaChatwoot:
+            outras = []
+    return montar_entrada(item, conversa, lidas, etiquetas_48h, caixas_sms, times, outras)

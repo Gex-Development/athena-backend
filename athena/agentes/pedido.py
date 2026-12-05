@@ -20,13 +20,14 @@ from athena.ferramentas.contratos import (
     Rastreio,
 )
 from athena.ferramentas.conversa import mensagens_em_ordem
-from athena.ferramentas.ficha import lake_ficha_pedido
+from athena.ferramentas.ficha import lake_ficha_pedido, montar_ficha
 from athena.ferramentas.pedidos import procurar
 from athena.ferramentas.rastreio import FonteRastreios, lake_rastreio
 from athena.fila import MAX_TENTATIVAS
 from athena.ia.openrouter import ErroModelo
 from athena.identificacao.extracao import MODELOS, Candidatos, extrair
 from athena.identificacao.identificar import Conversa, Identificacao, Vinculo
+from athena.identificacao.janela import normalizar_codigo
 from athena.identificacao.pedidos import Chaves, FontePedidos, Grupo
 from athena.identificacao.resumo import FonteVendas, montar_resumo
 from athena.identificacao.vinculo import perguntar_vinculo
@@ -38,6 +39,7 @@ logger = logging.getLogger("athena.fluxo")
 
 PRAZO = 36.0
 CONSULTAS_JUNTAS = 3
+MAX_FICHAS = 6
 TENTATIVAS = 2
 ESPERA = 12.0
 FORA = SaidaPedido(situacao="indisponivel")
@@ -77,6 +79,13 @@ def ou_nada[T](nome: Falta, consultar: Callable[[], T], padrao: T, faltas: list[
         logger.warning("Pedido sem %s consultado (%s)", nome, type(falha).__name__)
         faltas.append(nome)
         return padrao
+
+
+def fichas_dos_pedidos(
+    identificacao: Identificacao, pedidos: Sequence[PedidoEncontrado]
+) -> list[FichaPedido]:
+    pares = zip(identificacao.pedidos, pedidos[:MAX_FICHAS], strict=False)
+    return [montar_ficha(p.grupo, normalizar_codigo(achado.codigo)) for p, achado in pares]
 
 
 def chaves_da_busca(entrada: Entrada) -> EntradaBuscaPedido | None:
@@ -133,6 +142,7 @@ class Buscador:
             situacao=saida.status,
             pedidos=saida.pedidos,
             ficha=ficha.result(),
+            fichas=fichas_dos_pedidos(identificacao, saida.pedidos),
             rastreios=rastreios.result(),
             nao_consultados=sorted(faltas),
             resumo=resumo.result(),

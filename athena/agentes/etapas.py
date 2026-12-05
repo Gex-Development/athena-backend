@@ -1,6 +1,6 @@
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from agno.workflow import Parallel
 from pydantic import JsonValue
@@ -22,6 +22,7 @@ from athena.agentes.modelos import (
 )
 from athena.agentes.nota import (
     anotar_mudancas,
+    codigos_do_caso,
     listar_mudancas,
     montar_atributos,
     montar_leitura,
@@ -30,9 +31,11 @@ from athena.agentes.nota import (
 from athena.agentes.passo import Contexto, Etapa, Execucao, Resumo
 from athena.eventos.medicao import Medicao, Passo
 from athena.eventos.registro import TipoEvento
+from athena.ferramentas.chatwoot import avisos
 from athena.ferramentas.chatwoot.estado import nome_da_etiqueta
 from athena.ferramentas.contratos import (
     Classificacao,
+    Confianca,
     EntradaClassificacao,
     EntradaConhecimento,
     EntradaFlood,
@@ -44,6 +47,7 @@ from athena.ferramentas.contratos import (
     SaidaGravacao,
 )
 from athena.ferramentas.regras import guarda_flood
+from athena.ia.openrouter import ErroModelo
 from athena.identificacao.janela import NOVA_YORK
 
 DO_MOTIVO = frozenset({"ia_motivo", "ia_submotivo", "ia_confianca"})
@@ -51,6 +55,18 @@ DO_MOTIVO = frozenset({"ia_motivo", "ia_submotivo", "ia_confianca"})
 
 def sem_motivo[T](campos: dict[str, T]) -> dict[str, T]:
     return {chave: valor for chave, valor in campos.items() if chave not in DO_MOTIVO}
+
+
+def classificacao_mantida(lidos: Mapping[str, str], lida: Classificacao) -> Classificacao:
+    motivo, confianca = lidos.get("ia_motivo") or None, lidos.get("ia_confianca") or ""
+    alta = confianca == Confianca.ALTA
+    mantida = {
+        "motivo": motivo if alta else None,
+        "submotivo": lidos.get("ia_submotivo") or None if alta else None,
+        "provavel": None if alta else motivo,
+        "confianca": Confianca(confianca) if confianca in set(Confianca) else lida.confianca,
+    }
+    return lida.model_copy(update=mantida)
 
 
 async def sem_resumo(_: Entrada, __: Medicao) -> str | None:
@@ -75,12 +91,12 @@ class Portas:
 
 
 def para_o_sensor(
-    entrada: Entrada, resumo: dict[str, JsonValue] | None = None
+    entrada: Entrada, resumo: dict[str, JsonValue] | None = None, toda: bool = False
 ) -> EntradaClassificacao:
     return EntradaClassificacao(
         conversa_id=entrada.mensagem.conversa_id,
         canal=entrada.canal,
-        falas=entrada.novas or entrada.falas,
+        falas=entrada.falas if toda else entrada.novas or entrada.falas,
         produto=entrada.produto,
         resumo_pedido=resumo,
     )
@@ -150,14 +166,21 @@ class Etapas:
         )
 
     async def classificacao(self, contexto: Contexto, medicao: Medicao) -> SaidaClassificacao:
-        return await self.portas.classificar(para_o_sensor(contexto.entrada), medicao)
+        entrada = contexto.entrada
+        lida = await self.portas.classificar(para_o_sensor(entrada), medicao)
+        if entrada.novas and regras.sem_razao(lida.classificacao):
+            with suppress(ErroModelo):
+                toda = await self.portas.classificar(para_o_sensor(entrada, toda=True), medicao)
+                melhor = not regras.sem_razao(toda.classificacao)
+                lida = toda if melhor or not regras.motivo_confirmado(lida.classificacao) else lida
+        return lida
 
     async def pedido(self, contexto: Contexto, medicao: Medicao) -> SaidaPedido:
         return await self.portas.buscar_pedido(contexto.entrada, medicao)
 
     def classificar_e_buscar(self, execucao: Execucao) -> Parallel:
         classificacao = Etapa(
-            Passo.CLASSIFICACAO, 30, SaidaClassificacao, self.classificacao, resumo_classificacao
+            Passo.CLASSIFICACAO, 56, SaidaClassificacao, self.classificacao, resumo_classificacao
         )
         pedido = Etapa(Passo.PEDIDO, 40, SaidaPedido, self.pedido, resumo_pedido)
         return Parallel(*map(execucao.montar, (classificacao, pedido)), name="classificar_e_buscar")
@@ -212,19 +235,24 @@ class Etapas:
 
     async def decisao(self, contexto: Contexto, medicao: Medicao) -> Decisao:
         caso, trocada = ler_caso(contexto), contexto.entrada.reclassificada
+        titulo = avisos.RECLASSIFICACAO if trocada else avisos.TITULO
         decisao = regras.decidir(caso)
         recusada = Decisao(acao="devolvida_humano", motivo="nota_recusada")
         lidos = await self.portas.lidos(contexto.entrada.mensagem.conversa_id)
         mantido = {chave: lidos[chave] for chave in DO_MOTIVO if chave in lidos}
         mantem = trocada and not caso.classificacao.motivo
         leitura = sem_motivo(montar_leitura(caso)) if mantem else montar_leitura(caso)
-        resumo = await self.portas.resumir(contexto.entrada, medicao) if trocada else None
         mudou = listar_mudancas(lidos, mantido | leitura, toda_prioridade=trocada)
         calada = mudou == [] and not trocada
+        resumo = None if calada else await self.portas.resumir(contexto.entrada, medicao)
         atributos = montar_atributos(caso)
         atributos = sem_motivo(atributos) if mantem else atributos
+        da_nota = caso
+        if mantem and mantido:
+            da_nota = replace(caso, classificacao=classificacao_mantida(lidos, caso.classificacao))
         for saida, campos in ((decisao, atributos), (recusada, atributos), (recusada, {})):
-            nota = montar_nota(caso, decisao, completa=saida is decisao, resumo=resumo)
+            outras = contexto.entrada.outras
+            nota = montar_nota(da_nota, decisao, saida is decisao, resumo, titulo, outras)
             nota = anotar_mudancas(nota, mudou)
             gravacao = EntradaGravacao(
                 conversa_id=contexto.entrada.mensagem.conversa_id,
@@ -233,9 +261,7 @@ class Etapas:
                 nota_privada=None if calada else nota,
                 leitura=leitura,
                 etiquetas=regras.etiquetas_de_fila(caso.classificacao),
-                rastreios_do_caso=[
-                    r.codigo_rastreio for r in caso.pedido.rastreios if r.codigo_rastreio
-                ],
+                rastreios_do_caso=codigos_do_caso(caso),
             )
             gravacao = encaminhar(gravacao, contexto.entrada, caso)
             try:

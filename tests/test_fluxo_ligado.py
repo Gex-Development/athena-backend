@@ -35,6 +35,14 @@ __all__ = ["cliente", "engine"]
 pytestmark = precisa_banco
 FALA = "Where is my order? I want to know when it arrives."
 CITADO = "> " + INGLES.replace("\n\n", "\n>\n> ")
+TITULO = "🧠 **Classificação inicial · Athena**\n\n**📝 Resumo do caso**\n"
+ACHADO = "\n\n**📦 Pedido**\n- **Situação:** encontrado\n- `AAAA1111` — "
+ENTREGA = "Entrega & Pedido recebido › Não chegou / atraso / rastreio"
+CLASSIFICACAO = (
+    f"\n\n**📋 Classificação**\n- **Motivo:** {ENTREGA} (confirmado)\n"
+    "- **Prioridade:** P3 — prioridade baixa, sem urgência\n"
+    "- **Time:** atribuído pela Athena\n\n**💬 Resposta sugerida**\n"
+)
 QUANDO = datetime.fromtimestamp(1_790_000_000, UTC)
 PEDIDO = grupo("AAAA1111", CLIENTE).model_copy(
     update={
@@ -149,17 +157,14 @@ def test_da_entrega_assinada_a_uma_nota_privada_com_a_trilha_na_rota(
     cenario.atender()
 
     [nota] = cenario.notas
-    assert nota.startswith("🧠 **Classificação Athena**\n\n**📋 Classificação**\n")
-    entrega = "Entrega & Pedido recebido › Não chegou / atraso / rastreio"
-    assert f"\n- **Motivo:** {entrega} (confirmado)\n" in nota
-    assert "\n- **Situação:** encontrado\n" in nota and nota.endswith(CITADO)
+    assert nota.startswith(TITULO) and ACHADO in nota
+    assert CLASSIFICACAO in nota and nota.endswith(CITADO)
     publicas = [m for m in cenario.chatwoot.mensagens[77] if m["message_type"] == 1]
     assert [m["private"] for m in publicas] == [True]
     assert cenario.escritas == ["custom_attributes", "labels", "assignments", "messages"]
     gravada = cenario.chatwoot.conversas[77]
     assert gravada["custom_attributes"]["ia_motivo"] == "entrega_pedido"
     assert (gravada["labels"], gravada["meta"]["team"]) == (["athena-ai", "email"], {"id": 3})
-    assert "\n- **Time:** atribuído pela Athena\n" in nota
     assert cenario.ia.perguntas == ["A4", "A5", "C1", "C2_entrega_pedido_recebido", "CEL"]
 
     resposta = pela_rota(cliente, monkeypatch)
@@ -171,7 +176,7 @@ def test_da_entrega_assinada_a_uma_nota_privada_com_a_trilha_na_rota(
     passos = {i["dados"].get("passo") for i in itens}
     esperados = "guarda classificacao pedido risco conhecimento oferta redacao checagem decisao"
     assert passos - {None} == {"entrada", *esperados.split()}
-    assert sum(i["dados"].get("custoUsd", 0) for i in itens) == pytest.approx(0.07)
+    assert sum(i["dados"].get("custoUsd", 0) for i in itens) == pytest.approx(0.09)
     medidos = [i for i in itens[:-1] if i["dados"].get("passo") != "entrada"]
     assert all(i["duracaoMs"] is not None and i["versaoCatalogo"] == "v3.4" for i in medidos)
     assert FALA not in resposta.text and CLIENTE not in resposta.text
@@ -236,7 +241,7 @@ def test_sem_lake_o_fluxo_segue_e_a_nota_diz_que_o_pedido_nao_foi_consultado(
     cenario.atender()
 
     [nota] = cenario.notas
-    assert "\n\n**📌 Atenção**\n- o pedido precisa ser confirmado\n" in nota
+    assert "\n\n**📌 Pendências**\n- o pedido precisa ser confirmado\n" in nota
     assert "\n- **Situação:** não consultado, a base de pedidos está fora\n" in nota
     assert nota.endswith(CITADO)
     assert motivos(banco) == ["pedido"]
@@ -340,7 +345,7 @@ def test_motivo_de_saude_vai_sempre_a_uma_pessoa_com_o_texto_sugerido(
 
     [nota] = cenario.notas
     assert "\n- este caso é sempre de uma pessoa\n" in nota and nota.endswith(CITADO)
-    assert (len(cenario.ia.redacoes), motivos(banco)) == (1, ["so_humano"])
+    assert (len(cenario.ia.redacoes), motivos(banco)) == (2, ["so_humano"])
 
 
 def test_escrita_desligada_nunca_escreve_no_chatwoot(cliente, banco, sem_vazamento):

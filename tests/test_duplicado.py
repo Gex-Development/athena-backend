@@ -4,6 +4,7 @@ from sqlalchemy import text
 
 from athena.agentes.duplicado import assinar, conversa_original
 from athena.eventos.medicao import Medicao, Passo, gravar_medicao
+from athena.ferramentas.chatwoot import avisos
 from tests import test_eventos
 from tests.fluxo_falso import entrada, mensagem
 from tests.portas_falsas import PortasFalsas
@@ -46,8 +47,8 @@ def test_conversa_duplicada_para_na_guarda_com_etiqueta_e_link_da_original():
     (aviso,) = falsas.pedidos["gravar"]
     assert (aviso.etiquetas, aviso.atributos, aviso.resolver) == (["duplicado"], {}, True)
     assert (aviso.conversa_id, aviso.mensagem_id) == (77, 900)
-    assert aviso.nota_privada.startswith("🧠 **Classificação Athena**\n\n**🔁 Conversa duplicada**")
-    assert f"\n- **Conversa original:** {LINK}\n\n**📌 Atenção**\n- " in aviso.nota_privada
+    assert aviso.nota_privada.startswith(f"{avisos.TITULO_DA_BARRADA}\n\n**🔁 Conversa duplicada**")
+    assert f"\n- **Conversa original:** {LINK}\n\n**📌 Pendências**\n- " in aviso.nota_privada
     assert falsas.pedidos["classificar"] == []
 
 

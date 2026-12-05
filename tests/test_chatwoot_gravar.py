@@ -605,7 +605,7 @@ def test_etiqueta_e_time_recusados_nao_derrubam_os_atributos_nem_a_nota(falso):
         "**📋 Classificação**",
         "- **Time:** não atribuído; falta um time válido para esta célula na configuração",
         "",
-        "**📌 Atenção**",
+        "**📌 Pendências**",
         "- etiquetas não confirmadas pelo Chatwoot: ia-sugeriu",
     ]
     assert notas(falso) == ["\n".join([NOTA, "", *avisos])]

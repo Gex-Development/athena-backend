@@ -74,7 +74,7 @@ def test_item_reivindicado_traz_os_ids_e_conta_a_tentativa(engine):
     assert (item.id, item.mensagem_id, item.conversa_id, item.caixa_id) == (numero, 100, 7, 62)
     assert item.tentativas == 1
     with engine.connect() as conexao:
-        prazo = text("SELECT posse_ate - alterado_em = interval '360 seconds' FROM athena.fila")
+        prazo = text("SELECT posse_ate - alterado_em = interval '380 seconds' FROM athena.fila")
         assert conexao.execute(prazo).scalar_one()
     assert reivindicar(engine, CAIXAS) is None
 

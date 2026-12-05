@@ -105,7 +105,7 @@ def test_prazos_de_classificar_e_de_buscar():
     etapas = []
     Etapas(PortasFalsas().portas).classificar_e_buscar(SimpleNamespace(montar=etapas.append))
 
-    assert [(e.passo.value, e.segundos) for e in etapas] == [("classificacao", 30), ("pedido", 40)]
+    assert [(e.passo.value, e.segundos) for e in etapas] == [("classificacao", 56), ("pedido", 40)]
 
 
 def test_pedido_que_falha_nao_apaga_a_classificacao():
@@ -223,9 +223,10 @@ def test_celula_lida_vence_o_motivo_e_sem_leitura_a_conversa_fica_sem_time(
     [gravacao] = falsas.pedidos["gravar"]
     lidos = {"ia_motivo": motivo, "ia_confianca": confianca, "ia_celula": celula}
     assert gravacao.atributos.items() >= lidos.items()
-    prioridade = "- **Prioridade:** P3 (sem ler: ameaça de disputa)"
-    lidas = [f"- **{linha}", f"- **Célula:** {avisos.nome_da_celula(celula)}", prioridade]
-    assert gravacao.nota_privada.splitlines()[3:6] == lidas
+    nivel = "P3 — prioridade baixa, sem urgência (sem ler: ameaça de disputa)"
+    prioridade = f"- **Prioridade:** {nivel}"
+    lidas = [avisos.CLASSIFICACAO, f"- **{linha}", prioridade]
+    assert gravacao.nota_privada.splitlines()[7:10] == lidas
     assert gravacao.celula == do_jev
     duvida = "- **Time:** não atribuído pela Athena; a célula precisa ser confirmada"
     assert (duvida in gravacao.nota_privada.splitlines()) is (do_jev is None)
@@ -247,7 +248,7 @@ def test_conversa_de_sms_ou_que_ja_tem_time_nao_recebe_time(campos, motivo, etiq
 
     [gravacao] = falsas.pedidos["gravar"]
     assert (gravacao.etiquetas, gravacao.celula) == (["athena-ai", etiqueta], None)
-    linha = gravacao.nota_privada.splitlines()[6]
+    linha = gravacao.nota_privada.splitlines()[10]
     assert linha.startswith("- **Time:** ") and linha.endswith(aviso)
 
 

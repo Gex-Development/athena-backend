@@ -10,20 +10,23 @@ from athena.ferramentas.contratos import Confianca
 from tests.test_modelos_fluxo import PEDIDO
 from tests.test_regras_fluxo import ACHADO, OFERTA, REPROVADA, ajustar, caso, classe
 
-SUGESTAO = """🧠 **Classificação Athena**
-
-**📋 Classificação**
-- **Motivo:** Arrependimento (motivo pessoal) (confirmado)
-- **Célula:** Retenção
-- **Prioridade:** P3 (sem ler: ameaça de disputa, irritação subindo)
+TITULO = "🧠 **Classificação inicial · Athena**"
+PRIORIDADE = "P3 — prioridade baixa, sem urgência (sem ler: ameaça de disputa, irritação subindo)"
+SUGESTAO = f"""{TITULO}
 
 **📦 Pedido**
 - **Situação:** encontrado
+- `AB12CD34` — BuyGoods, cobrado US$ 100.00, sem estorno, garantia até 28/11/2026
 - **Oferta:** 5%, US$ 4.50
+
+**📋 Classificação**
+- **Motivo:** Arrependimento (motivo pessoal) (confirmado)
+- **Prioridade:** {PRIORIDADE}
 
 **💬 Resposta sugerida**
 > Dear customer, we can help."""
 SEM_LEITURA = "- **Motivo:** o agente não classificou esta conversa"
+PENDENCIAS = "**📌 Pendências**"
 
 
 def nota(motivo=None, completa=True, **campos):
@@ -32,9 +35,9 @@ def nota(motivo=None, completa=True, **campos):
     return montar_nota(montado, decisao, completa)
 
 
-def test_nota_da_sugestao_traz_o_texto_e_nenhum_codigo_de_pedido():
+def test_nota_da_sugestao_traz_o_texto_e_o_codigo_do_pedido():
     assert nota() == SUGESTAO
-    assert PEDIDO.codigo not in nota()
+    assert f"\n- `{PEDIDO.codigo}` — " in nota()
 
 
 @pytest.mark.parametrize(
@@ -52,8 +55,8 @@ def test_nota_da_sugestao_traz_o_texto_e_nenhum_codigo_de_pedido():
 def test_caso_para_revisar_diz_a_razao_e_so_traz_texto_aprovado(campos, razao, com_texto):
     texto = nota(**campos)
 
-    assert texto.startswith("🧠 **Classificação Athena**\n\n")
-    assert f"\n\n**📌 Atenção**\n- {RAZAO[razao]}" in texto
+    assert texto.startswith(f"{TITULO}\n\n")
+    assert f"\n\n{PENDENCIAS}\n- {RAZAO[razao]}" in texto
     assert ("\n\n**💬 Resposta sugerida**\n> Dear customer" in texto) == com_texto
     assert ", precisa de uma pessoa" not in texto
     assert texto.count("\n- **Oferta:** 5%") == 1
@@ -70,7 +73,7 @@ def test_caso_para_revisar_diz_a_razao_e_so_traz_texto_aprovado(campos, razao, c
     ],
 )
 def test_motivo_so_sai_confirmado_quando_a_leitura_e_certa(lida, linha):
-    assert nota(classificacao=lida).splitlines()[3] == linha
+    assert nota(classificacao=lida).splitlines()[8] == linha
 
 
 def test_falta_sai_em_uma_linha_e_a_conferencia_so_com_o_aviso():
@@ -132,7 +135,7 @@ def test_duvida_que_nao_e_a_razao_da_atencao_fica_na_linha_do_dado():
 
     assert "\n- **Motivo provável:** Ruído / Não é cliente (a confirmar)\n" in texto
     assert "\n- **Oferta:** 5%, US$ 4.50, precisa de uma pessoa\n" in texto
-    assert texto.endswith(f"\n\n**📌 Atenção**\n- {RAZAO['checagem']}")
+    assert texto.endswith(f"\n\n{PENDENCIAS}\n- {RAZAO['checagem']}")
 
 
 def test_cada_situacao_do_pedido_tem_frase_e_sem_oferta_nao_ha_linha():
