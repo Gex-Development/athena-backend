@@ -139,16 +139,21 @@ class Etapas:
             return None
         conversa, link = original or (None, None)
         if not entrada.recentes:
-            if em_rajada and conversa:
-                with suppress(GravacaoRecusada):
-                    await self.portas.gravar(prioridade_da_original(conversa))
+            na_original = bool(em_rajada and conversa and await self.p0_na_original(conversa))
             with suppress(GravacaoRecusada):
-                await self.portas.gravar(aviso_da_barrada(entrada, link, em_rajada))
+                await self.portas.gravar(aviso_da_barrada(entrada, link, em_rajada, na_original))
         return SaidaGuarda(
             barrada=True,
             motivo="conversa_duplicada" if original else "rajada_contato",
             original=conversa,
         )
+
+    async def p0_na_original(self, conversa: int) -> bool:
+        try:
+            feita = await self.portas.gravar(prioridade_da_original(conversa))
+        except GravacaoRecusada:
+            return False
+        return "ia_prioridade" in {*feita.gravados, *feita.preservados_do_humano}
 
     async def classificacao(self, contexto: Contexto, medicao: Medicao) -> SaidaClassificacao:
         return await self.portas.classificar(para_o_sensor(contexto.entrada), medicao)

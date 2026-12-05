@@ -44,13 +44,15 @@ def link_da_conversa(settings: Settings, conversa_id: int) -> str:
     return f"{base}/app/accounts/{settings.chatwoot_conta}/conversations/{conversa_id}"
 
 
-def aviso_da_barrada(entrada: Entrada, link: str | None, em_rajada: bool) -> EntradaGravacao:
+def aviso_da_barrada(
+    entrada: Entrada, link: str | None, em_rajada: bool, na_original: bool = False
+) -> EntradaGravacao:
     blocos = [TITULO, DUPLICADA.format(link=link)] if link else [TITULO]
-    blocos += [RAJADA.format(onde=NA_ORIGINAL if link else "")] if em_rajada else []
+    blocos += [RAJADA.format(onde=NA_ORIGINAL if na_original else "")] if em_rajada else []
     return EntradaGravacao(
         conversa_id=entrada.mensagem.conversa_id,
         mensagem_id=entrada.mensagem_id,
-        atributos={"ia_prioridade": PRIORIDADE_DA_RAJADA} if em_rajada and not link else {},
+        atributos={"ia_prioridade": PRIORIDADE_DA_RAJADA} if em_rajada and not na_original else {},
         etiquetas=[ETIQUETA_DE_DUPLICADO] if link else [],
         nota_privada="\n\n".join([*blocos, SEM_RESPOSTA]),
         resolver=bool(link),

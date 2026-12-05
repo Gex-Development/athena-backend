@@ -1,7 +1,11 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from athena.agentes.duplicado import conversa_original
+from athena.agentes.modelos import GravacaoRecusada
 from athena.ferramentas.chatwoot.modelos import Conversa
+from athena.ferramentas.contratos import SaidaGravacao
 from tests.chatwoot_falso import conversa
 from tests.fluxo_falso import entrada, mensagem
 from tests.portas_falsas import PortasFalsas
@@ -43,13 +47,26 @@ def test_conversa_duplicada_para_na_guarda_com_etiqueta_e_link_da_original():
 
 
 def test_duplicada_de_contato_em_rajada_leva_o_p0_para_a_original():
-    falsas = PortasFalsas(original=(70, LINK), em_rajada=True)
+    gravou = [SaidaGravacao(gravados=["ia_prioridade"]), SaidaGravacao(gravados=["nota_privada"])]
+    falsas = PortasFalsas(original=(70, LINK), em_rajada=True, gravar=gravou)
     assert atravessar(falsas, entrada(original=70))[0] == "barrada"
 
     original, aviso = falsas.pedidos["gravar"]
     assert (original.conversa_id, original.atributos) == (70, {"ia_prioridade": "P0"})
     assert (aviso.conversa_id, aviso.atributos, aviso.etiquetas) == (77, {}, ["duplicado"])
     assert "P0 na conversa original" in aviso.nota_privada
+
+
+@pytest.mark.parametrize("original", [SaidaGravacao(gravados=[]), GravacaoRecusada()])
+def test_p0_fica_na_barrada_quando_a_original_nao_aceita_a_prioridade(original):
+    gravou = [original, SaidaGravacao(gravados=["nota_privada"])]
+    falsas = PortasFalsas(original=(70, LINK), em_rajada=True, gravar=gravou)
+    assert atravessar(falsas, entrada(original=70))[0] == "barrada"
+
+    _, aviso = falsas.pedidos["gravar"]
+    assert (aviso.conversa_id, aviso.atributos) == (77, {"ia_prioridade": "P0"})
+    assert "- **Prioridade:** P0, para uma pessoa" in aviso.nota_privada
+    assert "na conversa original" not in aviso.nota_privada
 
 
 def test_contato_em_rajada_aparece_como_p0_com_nota_para_uma_pessoa():
