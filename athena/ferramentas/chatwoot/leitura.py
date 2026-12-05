@@ -121,7 +121,9 @@ class ClienteLeitura:
         das_caixas = (c for c in vistos.values() if self.caixas & {caixa.id for caixa in c.caixas})
         return Pagina(tuple(das_caixas), acabou and len(vistos) == recebidos)
 
-    def conversas_do_contato(self, contato_id: int, prazo: Prazo) -> Pagina[Conversa]:
+    def conversas_do_contato(
+        self, contato_id: int, prazo: Prazo, todas_as_caixas: bool = False
+    ) -> Pagina[Conversa]:
         if not self.caixas:
             return Pagina((), True)
         if type(contato_id) is not int:
@@ -130,7 +132,9 @@ class ClienteLeitura:
         lidas = ler_lista(Conversa, dados)
         if any(lida.contato is None or lida.contato.id != contato_id for lida in lidas):
             raise FalhaChatwoot("resposta_invalida")
-        permitidas = {lida.numero: lida for lida in lidas if self.permitida(lida)}
+        da_conta = (lida for lida in lidas if lida.conta == self.conta)
+        vistas = (lida for lida in da_conta if todas_as_caixas or lida.caixa in self.caixas)
+        permitidas = {lida.numero: lida for lida in vistas}
         return Pagina(tuple(permitidas.values()), len(lidas) < CONVERSAS_POR_CONTATO)
 
     def nome_da_caixa(self, caixa_id: int, prazo: Prazo) -> str | None:

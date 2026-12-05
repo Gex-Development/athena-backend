@@ -2,7 +2,7 @@ import logging
 from collections.abc import Mapping, Sequence, Set
 
 from athena.agentes.duplicado import conversa_original
-from athena.agentes.modelos import Entrada, EntradaRecusada
+from athena.agentes.modelos import Entrada, EntradaRecusada, SemChecagem
 from athena.agentes.resumo import roteiro_de
 from athena.ferramentas.celula import reconhecer_48h
 from athena.ferramentas.chatwoot.avisos import TITULO
@@ -17,7 +17,8 @@ from athena.fila import Item
 logger = logging.getLogger("athena.carga")
 
 MAX_MENSAGENS = 100
-PRAZO = 18.0
+PRAZO = 13.0
+PRAZO_DO_CONTATO = 5.0
 DO_CLIENTE = 0
 AUTORES = {DO_CLIENTE: "cliente", 1: "agente"}
 CANAIS = {
@@ -91,6 +92,7 @@ def montar_entrada(
     caixas_sms: Set[int] = frozenset(),
     times: Mapping[int, Celula] | None = None,
     original: int | None = None,
+    sem_checagem: SemChecagem | None = None,
 ) -> Entrada:
     contato = conversa.contato
     if contato is None:
@@ -129,6 +131,7 @@ def montar_entrada(
         tem_agente=conversa.responsavel is not None,
         celula_gravada=celula_gravada(conversa),
         original=original,
+        duplicado_sem_checagem=sem_checagem,
         reclassificada=trocada,
         time_do_analista=(times or {}).get(conversa.time or 0) if trocada else None,
         novas=falas_de(novas_de(lidas.itens, item.mensagem_id)) if trocada else [],
@@ -136,20 +139,24 @@ def montar_entrada(
     )
 
 
-def original_do_contato(leitor: ClienteLeitura, conversa: Conversa, prazo: Prazo) -> int | None:
+def original_do_contato(
+    leitor: ClienteLeitura, conversa: Conversa
+) -> tuple[int | None, SemChecagem | None]:
     if conversa.contato is None:
-        return None
+        return None, None
     try:
-        pagina = leitor.conversas_do_contato(conversa.contato.id, prazo)
+        pagina = leitor.conversas_do_contato(conversa.contato.id, Prazo(PRAZO_DO_CONTATO), True)
     except FalhaChatwoot as falha:
         logger.warning(
             "Conversa %s sem checagem de duplicado (%s)", conversa.numero, type(falha).__name__
         )
-        return None
-    if not pagina.completa:
+        return None, "leitura_falhou"
+    original = conversa_original(conversa, pagina.itens)
+    if original is None and not pagina.completa:
         aviso = "Conversa %s com o contato acima do limite de conversas lidas"
         logger.warning(aviso, conversa.numero)
-    return conversa_original(conversa, pagina.itens)
+        return None, "lista_cortada"
+    return original, None
 
 
 def carregar_do_chatwoot(
@@ -164,5 +171,8 @@ def carregar_do_chatwoot(
     if conversa is None:
         raise EntradaRecusada
     lidas = leitor.mensagens(conversa, MAX_MENSAGENS, prazo)
-    original = original_do_contato(leitor, conversa, prazo) if item.time_pedido is None else None
-    return montar_entrada(item, conversa, lidas, etiquetas_48h, caixas_sms, times, original)
+    original, falta = None, None
+    if item.time_pedido is None:
+        original, falta = original_do_contato(leitor, conversa)
+    marcas = etiquetas_48h, caixas_sms, times
+    return montar_entrada(item, conversa, lidas, *marcas, original, falta)

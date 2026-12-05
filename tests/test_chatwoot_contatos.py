@@ -123,6 +123,8 @@ def test_conversas_do_contato_so_das_caixas_declaradas():
 
     assert ([c.numero for c in pagina.itens], pagina.completa) == ([1], True)
     assert leitor.pedidos[0].url.path == "/api/v1/accounts/1/contacts/5/conversations"
+    todas = leitor.conversas_do_contato(5, Prazo(), todas_as_caixas=True)
+    assert [c.numero for c in todas.itens] == [1, 2]
 
 
 @pytest.mark.parametrize(("total", "completa"), [(19, True), (20, False)])

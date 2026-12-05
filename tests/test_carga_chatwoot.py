@@ -1,6 +1,7 @@
 import logging
 from dataclasses import replace
 
+import httpx
 import pytest
 
 from athena.agentes import regras
@@ -194,3 +195,14 @@ def test_falas_de_uma_conversa_servem_ao_chat():
     lidas = [ler(Mensagem, m) for m in (mensagem(1), do_agente(2), do_agente(3, private=True))]
 
     assert [f.autor for f in falas_de(lidas)] == ["cliente", "agente"]
+
+
+@pytest.mark.parametrize(("outras", "falta"), [(httpx.Response(500), "leitura_falhou"), (None, None)])
+def test_checagem_do_duplicado_pulada_fica_na_entrada(outras, falta):
+    falso = chatwoot(mensagem(900))
+    if outras is not None:
+        falso.fixas["/contacts/5/conversations"] = outras
+    ajustes = BASE | {"chatwoot_caixas": "62", "chatwoot_caixas_atendimento": ""}
+    lida = carregar_do_chatwoot(ClienteLeitura(Settings(**ajustes), falso.http), ITEM)
+
+    assert (lida.original, lida.duplicado_sem_checagem) == (None, falta)
