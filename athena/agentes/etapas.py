@@ -153,7 +153,7 @@ class Etapas:
             feita = await self.portas.gravar(prioridade_da_original(conversa))
         except GravacaoRecusada:
             return False
-        return "ia_prioridade" in {*feita.gravados, *feita.preservados_do_humano}
+        return "ia_prioridade" in feita.gravados
 
     async def classificacao(self, contexto: Contexto, medicao: Medicao) -> SaidaClassificacao:
         return await self.portas.classificar(para_o_sensor(contexto.entrada), medicao)

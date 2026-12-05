@@ -57,7 +57,14 @@ def test_duplicada_de_contato_em_rajada_leva_o_p0_para_a_original():
     assert "P0 na conversa original" in aviso.nota_privada
 
 
-@pytest.mark.parametrize("original", [SaidaGravacao(gravados=[]), GravacaoRecusada()])
+@pytest.mark.parametrize(
+    "original",
+    [
+        SaidaGravacao(gravados=[]),
+        SaidaGravacao(gravados=[], preservados_do_humano=["ia_prioridade"]),
+        GravacaoRecusada(),
+    ],
+)
 def test_p0_fica_na_barrada_quando_a_original_nao_aceita_a_prioridade(original):
     gravou = [original, SaidaGravacao(gravados=["nota_privada"])]
     falsas = PortasFalsas(original=(70, LINK), em_rajada=True, gravar=gravou)
