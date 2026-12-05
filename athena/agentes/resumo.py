@@ -33,7 +33,7 @@ ESTADOS = (
 ENDERECO = re.compile(
     rf"(?:(?<![\w#])\d{{1,6}}[a-z]?\s+(?:{SOLTA}[\w.'-]{{1,20}}\s+){{1,4}}?(?:{SUFIXO})\b\.?"
     r"|\b(?:rua|r\.|avenida|av\.?|travessa|alameda|rodovia|estrada)\s+[^,\n]{1,60}?,?\s*"
-    r"(?:n(?:[º°o.]|[úu]mero)?\s*)?\d{1,6}\b)"
+    r"(?:(?:n[º°o]?|n\.\s*[º°]|n[úu]m(?:ero)?|nro)\.?\s*:?\s*)?\d{1,6}\b)"
     r"(?:\s*[,-]?\s*(?:(?:apt|apartment|suite|ste|unit|bldg|floor|apto|ap|apartamento|bloco"
     r"|casa|sala|conjunto|cj|lote|quadra|andar)\b\.?\s*(?:n[º°o.]?\s*)?#?|#)\s*[\w-]+)*"
     r"|\bp\.?\s*o\.?\s*box\s+\d+"
