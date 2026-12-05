@@ -34,7 +34,6 @@ from athena.identificacao.janela import normalizar_codigo
 from athena.sensor import estado
 
 IRRITACAO_ALTA = 4
-SEM_RAZAO = frozenset({"cancelamento_sem_motivo", "sem_demanda"})
 
 
 @dataclass(frozen=True)
@@ -54,10 +53,6 @@ def so_humano(classificacao: Classificacao) -> bool:
 
 def motivo_confirmado(lida: Classificacao) -> bool:
     return lida.confianca == Confianca.ALTA and lida.motivo in CELULA_POR_MOTIVO
-
-
-def sem_razao(lida: Classificacao) -> bool:
-    return not motivo_confirmado(lida) or lida.motivo in SEM_RAZAO
 
 
 def minutos_sem_resposta(falas: Iterable[Fala], agora: datetime) -> float:

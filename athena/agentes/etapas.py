@@ -46,6 +46,12 @@ from athena.ferramentas.contratos import (
 from athena.ferramentas.regras import guarda_flood
 from athena.identificacao.janela import NOVA_YORK
 
+DO_MOTIVO = frozenset({"ia_motivo", "ia_submotivo", "ia_confianca"})
+
+
+def sem_motivo[T](campos: dict[str, T]) -> dict[str, T]:
+    return {chave: valor for chave, valor in campos.items() if chave not in DO_MOTIVO}
+
 
 async def sem_resumo(_: Entrada, __: Medicao) -> str | None:
     return None
@@ -69,12 +75,12 @@ class Portas:
 
 
 def para_o_sensor(
-    entrada: Entrada, resumo: dict[str, JsonValue] | None = None, toda: bool = False
+    entrada: Entrada, resumo: dict[str, JsonValue] | None = None
 ) -> EntradaClassificacao:
     return EntradaClassificacao(
         conversa_id=entrada.mensagem.conversa_id,
         canal=entrada.canal,
-        falas=entrada.falas if toda else entrada.novas or entrada.falas,
+        falas=entrada.novas or entrada.falas,
         produto=entrada.produto,
         resumo_pedido=resumo,
     )
@@ -144,11 +150,7 @@ class Etapas:
         )
 
     async def classificacao(self, contexto: Contexto, medicao: Medicao) -> SaidaClassificacao:
-        entrada = contexto.entrada
-        lida = await self.portas.classificar(para_o_sensor(entrada), medicao)
-        if entrada.novas and regras.sem_razao(lida.classificacao):
-            lida = await self.portas.classificar(para_o_sensor(entrada, toda=True), medicao)
-        return lida
+        return await self.portas.classificar(para_o_sensor(contexto.entrada), medicao)
 
     async def pedido(self, contexto: Contexto, medicao: Medicao) -> SaidaPedido:
         return await self.portas.buscar_pedido(contexto.entrada, medicao)
@@ -213,11 +215,14 @@ class Etapas:
         decisao = regras.decidir(caso)
         recusada = Decisao(acao="devolvida_humano", motivo="nota_recusada")
         lidos = await self.portas.lidos(contexto.entrada.mensagem.conversa_id)
-        leitura = montar_leitura(caso)
+        mantido = {chave: lidos[chave] for chave in DO_MOTIVO if chave in lidos}
+        mantem = trocada and not caso.classificacao.motivo
+        leitura = sem_motivo(montar_leitura(caso)) if mantem else montar_leitura(caso)
         resumo = await self.portas.resumir(contexto.entrada, medicao) if trocada else None
-        mudou = listar_mudancas(lidos, leitura, toda_prioridade=trocada)
+        mudou = listar_mudancas(lidos, mantido | leitura, toda_prioridade=trocada)
         calada = mudou == [] and not trocada
         atributos = montar_atributos(caso)
+        atributos = sem_motivo(atributos) if mantem else atributos
         for saida, campos in ((decisao, atributos), (recusada, atributos), (recusada, {})):
             nota = montar_nota(caso, decisao, completa=saida is decisao, resumo=resumo)
             nota = anotar_mudancas(nota, mudou)
