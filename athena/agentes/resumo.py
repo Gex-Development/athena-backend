@@ -10,7 +10,7 @@ from athena.agentes.medidor import contar
 from athena.agentes.modelos import Entrada
 from athena.eventos.medicao import Medicao
 from athena.ferramentas.chatwoot.modelos import Mensagem
-from athena.ferramentas.mascara import mascarar
+from athena.ferramentas.mascara import mascarar, sem_nome
 from athena.ia.openrouter import ErroModelo
 from athena.ia.texto import completar
 from athena.redator.configuracao import RedatorIndisponivel, ler_configuracao_do_redator
@@ -59,10 +59,11 @@ INSTRUCAO = (
 )
 
 
-def quem_falou(mensagem: Mensagem, cliente: str | None) -> str:
-    do_cliente = mensagem.tipo == DO_CLIENTE
-    papel = "Cliente" if do_cliente else "Atendente"
-    nome = " ".join(((cliente if do_cliente else mensagem.nome_do_autor) or "").split())
+def quem_falou(mensagem: Mensagem) -> str:
+    if mensagem.tipo == DO_CLIENTE:
+        return "Cliente"
+    papel = "Atendente"
+    nome = " ".join((mensagem.nome_do_autor or "").split())
     contato = EMAIL.search(nome) or TELEFONE.search(nome)
     return f"{papel} ({nome})" if nome and not contato else papel
 
@@ -75,9 +76,9 @@ def sem_contato(texto: str) -> str:
 def roteiro_de(mensagens: Sequence[Mensagem], cliente: str | None) -> list[str]:
     linhas = []
     for mensagem in mensagens:
-        texto = sem_contato(limpar(mensagem.texto))
+        texto = sem_contato(sem_nome(limpar(mensagem.texto), cliente, "[cliente]"))
         if texto:
-            linhas.append(f"{quem_falou(mensagem, cliente)}: {texto[:MAX_DA_FALA]}")
+            linhas.append(f"{quem_falou(mensagem)}: {texto[:MAX_DA_FALA]}")
     return linhas[-MAX_DE_FALAS:]
 
 

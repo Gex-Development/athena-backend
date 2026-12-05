@@ -44,6 +44,7 @@ from athena.ferramentas.contratos import (
     SaidaConhecimento,
     SaidaGravacao,
 )
+from athena.ferramentas.mascara import sem_nome
 from athena.ferramentas.regras import guarda_flood
 from athena.identificacao.janela import NOVA_YORK
 
@@ -83,7 +84,10 @@ def para_o_sensor(
     return EntradaClassificacao(
         conversa_id=entrada.mensagem.conversa_id,
         canal=entrada.canal,
-        falas=entrada.novas or entrada.falas,
+        falas=[
+            fala.model_copy(update={"texto": sem_nome(fala.texto, entrada.nome)})
+            for fala in entrada.novas or entrada.falas
+        ],
         produto=entrada.produto,
         resumo_pedido=resumo,
     )

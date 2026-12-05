@@ -155,3 +155,11 @@ def _mascarar_cadeia(achado: re.Match[str]) -> str:
 def mascarar(texto: str) -> str:
     sem_cartao = CADEIA.sub(_mascarar_cadeia, unicodedata.normalize("NFC", texto))
     return CVV.sub(r"\1\2***", sem_cartao)
+
+
+def sem_nome(texto: str, nome: str | None, marca: str = "[NAME]") -> str:
+    partes = sorted({p for p in re.split(r"[^\w'-]+", nome or "") if len(p) >= 3}, key=len)
+    if not partes:
+        return texto
+    padrao = r"(?<!\w)(?:" + "|".join(map(re.escape, reversed(partes))) + r")(?!\w)"
+    return re.sub(padrao, marca, texto, flags=re.IGNORECASE)

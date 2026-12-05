@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from athena.ferramentas.mascara import mascarar
+from athena.ferramentas.mascara import mascarar, sem_nome
 
 VISA = "[cartão final 1111]"
 VISA_EM_GRUPOS = "4111 1111 1111 1111"
@@ -133,3 +133,10 @@ def test_texto_enorme_volta_igual_e_rapido(texto):
     inicio = time.perf_counter()
     assert mascarar(texto) == texto
     assert time.perf_counter() - inicio < 5
+
+
+def test_nome_do_cliente_sai_do_texto_e_palavra_parecida_fica():
+    texto = "Hi, I'm ana inventada. Anastasia told me Ana's order is late"
+    esperado = "Hi, I'm [NAME] [NAME]. Anastasia told me [NAME]'s order is late"
+    assert sem_nome(texto, "Ana Inventada") == esperado
+    assert sem_nome(texto, None) == texto
