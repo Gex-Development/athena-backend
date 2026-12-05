@@ -112,7 +112,7 @@ class Settings(BaseSettings):
     chatwoot_escrita: bool = False
     chatwoot_resolver_duplicado: bool = False
     chatwoot_times: str = ""
-    chatwoot_etiquetas_48h: str = "time-48h"
+    chatwoot_etiquetas_48h: str = "time-48h,time-48h-sodaslim,time-48h-sodatide,time-48h-gumitide"
     openrouter_api_key: Segredo = None
     integrations_key: Segredo = None
     planilhas_client_id: str | None = None
