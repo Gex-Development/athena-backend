@@ -69,12 +69,12 @@ class Portas:
 
 
 def para_o_sensor(
-    entrada: Entrada, resumo: dict[str, JsonValue] | None = None
+    entrada: Entrada, resumo: dict[str, JsonValue] | None = None, toda: bool = False
 ) -> EntradaClassificacao:
     return EntradaClassificacao(
         conversa_id=entrada.mensagem.conversa_id,
         canal=entrada.canal,
-        falas=entrada.novas or entrada.falas,
+        falas=entrada.falas if toda else entrada.novas or entrada.falas,
         produto=entrada.produto,
         resumo_pedido=resumo,
     )
@@ -144,7 +144,11 @@ class Etapas:
         )
 
     async def classificacao(self, contexto: Contexto, medicao: Medicao) -> SaidaClassificacao:
-        return await self.portas.classificar(para_o_sensor(contexto.entrada), medicao)
+        entrada = contexto.entrada
+        lida = await self.portas.classificar(para_o_sensor(entrada), medicao)
+        if entrada.novas and regras.sem_razao(lida.classificacao):
+            lida = await self.portas.classificar(para_o_sensor(entrada, toda=True), medicao)
+        return lida
 
     async def pedido(self, contexto: Contexto, medicao: Medicao) -> SaidaPedido:
         return await self.portas.buscar_pedido(contexto.entrada, medicao)

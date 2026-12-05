@@ -129,7 +129,7 @@ def montar_entrada(
         reclassificada=trocada,
         time_do_analista=(times or {}).get(conversa.time or 0) if trocada else None,
         novas=falas_de(novas_de(lidas.itens, item.mensagem_id)) if trocada else [],
-        roteiro=roteiro_de(publicas(lidas.itens), contato.nome) if trocada else [],
+        roteiro=roteiro_de(publicas(todas), contato.nome) if trocada else [],
     )
 
 

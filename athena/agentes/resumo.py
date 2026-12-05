@@ -13,6 +13,7 @@ from athena.ferramentas.mascara import mascarar
 from athena.ia.openrouter import ErroModelo
 from athena.ia.texto import completar
 from athena.redator.configuracao import RedatorIndisponivel, ler_configuracao_do_redator
+from athena.sensor.estado import EMAIL, TELEFONE, limpar
 
 logger = logging.getLogger("athena.fluxo")
 
@@ -40,17 +41,22 @@ def quem_falou(mensagem: Mensagem, cliente: str | None) -> str:
     return f"{papel} ({nome})" if nome and "@" not in nome else papel
 
 
+def sem_contato(texto: str) -> str:
+    sem_email = EMAIL.sub("[e-mail]", mascarar(texto))
+    return " ".join(TELEFONE.sub("[telefone]", sem_email).split())
+
+
 def roteiro_de(mensagens: Sequence[Mensagem], cliente: str | None) -> list[str]:
     linhas = []
     for mensagem in mensagens:
-        texto = " ".join(mascarar(mensagem.texto or "").split())
+        texto = sem_contato(limpar(mensagem.texto))
         if texto:
             linhas.append(f"{quem_falou(mensagem, cliente)}: {texto[:MAX_DA_FALA]}")
     return linhas[-MAX_DE_FALAS:]
 
 
 def limpar_resumo(texto: str) -> str | None:
-    corrido = " ".join(mascarar(texto).replace("*", "").replace(">", "").replace("#", "").split())
+    corrido = sem_contato(texto.replace("*", "").replace(">", "").replace("#", ""))
     if len(corrido) > MAX_DO_RESUMO:
         corrido = corrido[:MAX_DO_RESUMO].rsplit(". ", 1)[0].rstrip(".") + "."
     return corrido or None
