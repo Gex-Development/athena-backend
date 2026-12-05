@@ -88,7 +88,7 @@ JA_CLASSIFICADA = text("""
                         AND r.dados->>'atendidaPela' = CAST(:id AS text)))
           AND EXISTS (
               SELECT 1 FROM athena.fila f
-              WHERE f.id = CAST(c.dados->>'fila' AS bigint) AND f.nota_em IS NOT NULL))
+              WHERE f.id = CAST(c.dados->>'fila' AS bigint) AND f.estado = 'concluida'))
 """)
 MENSAGENS_AGRUPADAS = text("""
     SELECT f.mensagem_id FROM athena.eventos e

@@ -13,6 +13,7 @@ from athena.agentes.ligacoes import Ligacoes
 from athena.agentes.modelos import EntradaRecusada
 from athena.eventos.medicao import gravar_medicao
 from athena.eventos.registro import TipoEvento, listar
+from athena.ferramentas.contratos import SaidaGravacao
 from athena.fila import POSSE_SEGUNDOS, enfileirar, reclassificar, reivindicar
 from athena.ia.openrouter import ErroModelo, ErroZDR
 from athena.worker import Oficina, processar
@@ -279,12 +280,13 @@ def test_parada_no_meio_sobe_e_deixa_o_item_com_a_posse(engine, reacao):
 
 
 @precisa_banco
-def test_conversa_ja_classificada_so_roda_de_novo_com_pedido_de_reclassificacao(engine):
+@pytest.mark.parametrize("gravados", [["nota_privada"], []])
+def test_conversa_ja_classificada_so_roda_de_novo_com_pedido_de_reclassificacao(engine, gravados):
     async def nunca(_):
         raise AssertionError
 
     por(engine)
-    processar_um(engine)
+    processar_um(engine, PortasFalsas(gravar=SaidaGravacao(gravados=gravados)))
     por(engine, 901)
     falsas = PortasFalsas()
 
