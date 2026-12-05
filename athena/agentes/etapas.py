@@ -130,8 +130,9 @@ class Etapas:
         if self.portas.de_sistema(entrada.email):
             return SaidaGuarda(barrada=False)
         em_rajada = await self.portas.em_rajada(entrada.mensagem)
-        if not em_rajada and await self.portas.teto_estourou(entrada.mensagem.contato_id):
-            return SaidaGuarda(barrada=True, motivo="teto_custo")
+        estourou = not em_rajada and await self.portas.teto_estourou(entrada.mensagem.contato_id)
+        if estourou is not False:
+            return SaidaGuarda(barrada=estourou, motivo="teto_custo")
         if repetida := await self.repetida(entrada, em_rajada):
             return repetida
         return SaidaGuarda(barrada=False, duplicado_sem_checagem=entrada.duplicado_sem_checagem)

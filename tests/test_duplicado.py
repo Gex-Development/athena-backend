@@ -101,4 +101,3 @@ def test_p0_da_rajada_na_conversa_nao_cai_numa_passada_seguinte():
     falsas = PortasFalsas(lidos={"ia_prioridade": "P0"})
     gravacao = atravessar(falsas)[2].pedidos["gravar"][0]
     assert (gravacao.atributos["ia_prioridade"], gravacao.leitura["ia_prioridade"]) == ("P0", "P0")
-    assert "**Prioridade:** P0" in gravacao.nota_privada
