@@ -43,7 +43,7 @@ class Entrada(Modelo):
     tem_time: bool = False
     tem_agente: bool = False
     celula_gravada: Celula | None = None
-    assinatura: str | None = Field(default=None, repr=False)
+    original: int | None = None
     reclassificada: bool = False
     time_do_analista: Celula | None = None
     novas: list[Fala] = Field(default=[], repr=False)
@@ -73,7 +73,6 @@ MotivoDaGuarda = Literal[
 class SaidaGuarda(Modelo):
     barrada: bool
     motivo: MotivoDaGuarda | None = None
-    assinatura: str | None = Field(default=None, repr=False)
     original: int | None = None
 
 

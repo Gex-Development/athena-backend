@@ -1,54 +1,55 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import text
-
-from athena.agentes.duplicado import assinar, conversa_original
-from athena.eventos.medicao import Medicao, Passo, gravar_medicao
-from tests import test_eventos
+from athena.agentes.duplicado import conversa_original
+from athena.ferramentas.chatwoot.modelos import Conversa
+from tests.chatwoot_falso import conversa
 from tests.fluxo_falso import entrada, mensagem
 from tests.portas_falsas import PortasFalsas
 from tests.test_fluxo import atravessar
 
-engine, precisa_banco = test_eventos.engine, test_eventos.precisa_banco
 LINK = "https://chat.exemplo.com/app/accounts/1/conversations/70"
-ASSINATURA = assinar("Where is my order", "I want my order")
-ATRASAR = text(
-    "UPDATE athena.eventos SET em_utc = now() - make_interval(hours => :horas) "
-    "WHERE id = (SELECT max(id) FROM athena.eventos)"
-)
+AGORA = datetime(2026, 12, 4, 12, tzinfo=UTC)
 
 
-def ver(engine, conversa_id, assinatura=ASSINATURA, contato=12, horas=1):
-    medicao = Medicao(
-        passo=Passo.GUARDA, versao_catalogo="v1", conversa_id=conversa_id, contato_id=contato
-    )
-    medicao.dados = {"assinatura": assinatura}
-    gravar_medicao(engine, medicao)
-    with engine.begin() as conexao:
-        conexao.execute(ATRASAR, {"horas": horas})
+def do_contato(numero, horas, status="open"):
+    criada = int((AGORA - timedelta(hours=horas)).timestamp())
+    return Conversa.model_validate(conversa(numero, created_at=criada, status=status))
 
 
-def test_assinatura_junta_assunto_e_primeira_mensagem_sem_digito():
-    assert assinar(" where is  MY order ", "I want\nmy order") == ASSINATURA
-    assert assinar("Where is my order", "I want my refund") != ASSINATURA
-    assert assinar("Refund", "I want my order") != ASSINATURA
-    assert (assinar("Where is my order", " "), ASSINATURA.isalpha()) == (None, True)
+def test_original_e_outra_conversa_do_contato_aberta_ou_de_ate_24_horas_sem_olhar_o_texto():
+    nova = do_contato(80, 0)
+
+    assert conversa_original(nova, [nova]) is None
+    assert conversa_original(nova, [nova, do_contato(60, 72)]) == 60
+    assert conversa_original(nova, [nova, do_contato(60, 72, "resolved")]) is None
+    assert conversa_original(nova, [nova, do_contato(70, 3, "resolved")]) == 70
+    assert conversa_original(nova, [do_contato(70, 3), do_contato(60, 30), nova]) == 60
+    assert conversa_original(do_contato(70, 3), [nova, do_contato(70, 3)]) is None
 
 
 def test_conversa_duplicada_para_na_guarda_com_etiqueta_e_link_da_original():
     falsas = PortasFalsas(original=(70, LINK))
-    resultado, trilha, _ = atravessar(falsas, entrada(assinatura=ASSINATURA))
+    resultado, trilha, _ = atravessar(falsas, entrada(original=70))
 
     assert (resultado, trilha.resumo) == ("barrada", [("guarda", "barrada_flood")])
     dados = trilha[0].completo()
     assert (dados["motivo"], dados["original"]) == ("conversa_duplicada", 70)
-    assert dados["assinatura"] == ASSINATURA
     (aviso,) = falsas.pedidos["gravar"]
     assert (aviso.etiquetas, aviso.atributos, aviso.resolver) == (["duplicado"], {}, True)
     assert (aviso.conversa_id, aviso.mensagem_id) == (77, 900)
     assert aviso.nota_privada.startswith("🧠 **Classificação Athena**\n\n**🔁 Conversa duplicada**")
     assert f"\n- **Conversa original:** {LINK}\n\n**📌 Atenção**\n- " in aviso.nota_privada
     assert falsas.pedidos["classificar"] == []
+
+
+def test_duplicada_de_contato_em_rajada_leva_o_p0_para_a_original():
+    falsas = PortasFalsas(original=(70, LINK), em_rajada=True)
+    assert atravessar(falsas, entrada(original=70))[0] == "barrada"
+
+    original, aviso = falsas.pedidos["gravar"]
+    assert (original.conversa_id, original.atributos) == (70, {"ia_prioridade": "P0"})
+    assert (aviso.conversa_id, aviso.atributos, aviso.etiquetas) == (77, {}, ["duplicado"])
+    assert "P0 na conversa original" in aviso.nota_privada
 
 
 def test_contato_em_rajada_aparece_como_p0_com_nota_para_uma_pessoa():
@@ -60,35 +61,8 @@ def test_contato_em_rajada_aparece_como_p0_com_nota_para_uma_pessoa():
     assert (aviso.atributos, aviso.etiquetas) == ({"ia_prioridade": "P0"}, [])
     assert "\n\n**🚨 Contato em rajada**\n" in aviso.nota_privada
     assert aviso.resolver is False
-    assert falsas.pedidos["classificar"] == falsas.pedidos["original"] == []
+    assert falsas.pedidos["classificar"] == []
 
     seguinte = entrada(recentes=[mensagem("outra frase", minutos=30)])
     assert atravessar(falsas, seguinte)[0] == "barrada"
     assert len(falsas.pedidos["gravar"]) == 1
-
-
-def test_conversa_que_passa_deixa_a_assinatura_na_trilha():
-    _, trilha, falsas = atravessar(conversa=entrada(assinatura=ASSINATURA))
-
-    assert trilha[0].completo()["assinatura"] == ASSINATURA
-    assert len(falsas.pedidos["original"]) == 1
-
-
-@precisa_banco
-def test_acha_a_conversa_mais_antiga_do_contato_com_a_mesma_assinatura_em_24_horas(engine):
-    agora = datetime.now(UTC)
-    ver(engine, 60, horas=30)
-    ver(engine, 70)
-    ver(engine, 71)
-    ver(engine, 72, assinatura=assinar("Refund", "I want my order"))
-    ver(engine, 73, contato=99)
-    ver(engine, 90)
-
-    def original(conversa_id, assinatura=ASSINATURA):
-        atual = mensagem(conversa=conversa_id).model_copy(update={"recebida_em": agora})
-        return conversa_original(engine, entrada(mensagem=atual, assinatura=assinatura))
-
-    assert (original(77), original(71), original(70)) == (70, None, None)
-    assert original(77, assinar("Refund", "x")) is None
-    igual = assinar("Refund", "x")
-    assert (original(75, igual), original(77, igual)) == (77, None)

@@ -5,7 +5,6 @@ import pytest
 
 from athena.agentes import regras
 from athena.agentes.carga import MensagemNaoAchada, carregar_do_chatwoot, falas_de
-from athena.agentes.duplicado import assinar
 from athena.agentes.modelos import EntradaRecusada
 from athena.config.settings import Settings
 from athena.ferramentas.chatwoot.leitura import ClienteLeitura
@@ -51,7 +50,7 @@ def test_monta_a_entrada_congelada_na_mensagem_atendida():
     assert lida.mensagem.texto == lida.falas[-1].texto == "meu cartão é [cartão final 1111]"
     assert (lida.mensagem.conversa_id, lida.mensagem.contato_id) == (702, 5)
     assert [m.texto for m in lida.recentes] == ["primeira"]
-    assert lida.assinatura == assinar(None, "primeira")
+    assert lida.original is None
     assert (lida.nome, lida.email, lida.telefone) == ("Ana Inventada", CLIENTE, "+5511999998888")
     for segredo in ("Ana Inventada", CLIENTE, "primeira", "cartão"):
         assert segredo not in repr(lida)
