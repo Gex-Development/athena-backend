@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 from agno.workflow import Workflow
 
-from athena.agentes.etapas import Etapas
+from athena.agentes.etapas import Etapas, para_o_sensor
 from athena.agentes.modelos import GravacaoRecusada, PedidoDeTexto, Rascunho, SaidaOferta
 from athena.agentes.passo import Execucao
 from athena.eventos.medicao import Medicao, Passo
@@ -236,6 +236,15 @@ def test_so_move_com_motivo_na_faixa_alta_ou_celula_gravada_e_na_duvida_fica_no_
     assert gravacao.celula == time
     duvida = avisos.DUVIDA + avisos.NO_SAC in gravacao.nota_privada.splitlines()
     assert duvida is (motivo is None and time == "sac")
+
+
+def test_jev_recebe_a_fala_sem_nome_email_e_telefone():
+    texto = "Hi, I'm Ana Inventada, ana@x.com, +1 305 555 0199, order #123456789"
+    conversa = entrada(falas=[fala(texto)], nome="Ana Inventada")
+
+    [lida] = para_o_sensor(conversa).falas
+
+    assert lida.texto == "Hi, I'm [NAME], [e-mail], [telefone], order #123456789"
 
 
 def test_duvida_no_sms_leva_o_aviso_sem_prometer_o_sac():

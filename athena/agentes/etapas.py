@@ -47,6 +47,7 @@ from athena.ferramentas.contratos import (
 from athena.ferramentas.mascara import NOME_DO_CLIENTE, sem_nome
 from athena.ferramentas.regras import guarda_flood
 from athena.identificacao.janela import NOVA_YORK
+from athena.sensor.estado import EMAIL, TELEFONE
 
 logger = logging.getLogger("athena.agentes")
 
@@ -78,6 +79,14 @@ class Portas:
     resumir: Callable[[Entrada, Medicao], Awaitable[str | None]] = sem_resumo
 
 
+def sem_contato(texto: str, nome: str | None) -> str:
+    sem_email = EMAIL.sub("[e-mail]", sem_nome(texto, nome))
+    return TELEFONE.sub(
+        lambda achado: achado[0] if sem_email[: achado.start()].endswith("#") else "[telefone]",
+        sem_email,
+    )
+
+
 def para_o_sensor(
     entrada: Entrada, resumo: dict[str, JsonValue] | None = None
 ) -> EntradaClassificacao:
@@ -85,7 +94,7 @@ def para_o_sensor(
         conversa_id=entrada.mensagem.conversa_id,
         canal=entrada.canal,
         falas=[
-            fala.model_copy(update={"texto": sem_nome(fala.texto, entrada.nome)})
+            fala.model_copy(update={"texto": sem_contato(fala.texto, entrada.nome)})
             for fala in entrada.novas or entrada.falas
         ],
         produto=entrada.produto,
