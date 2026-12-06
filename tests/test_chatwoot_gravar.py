@@ -33,6 +33,7 @@ TUDO = ["ia_motivo", "ia_risco", "etiqueta:ia-sugeriu", "celula", "nota_privada"
 def falso(monkeypatch):
     ultimas, notas = {}, {}
     monkeypatch.setattr(estado, "trava_da_conversa", lambda *_: nullcontext())
+    monkeypatch.setattr(estado, "marcar_troca", lambda *_: None)
     monkeypatch.setattr(estado, "ler_ultima", lambda _, c: ultimas.get(c, UltimaGravacao()))
     monkeypatch.setattr(estado, "salvar", lambda _, c, nova: ultimas.update({c: nova}))
     monkeypatch.setattr(estado, "ler_notas", lambda *_: dict(notas))
@@ -171,10 +172,12 @@ def test_reclassificada_so_anota_de_novo_com_outro_texto(falso, monkeypatch, reg
     assert notas(falso) == [NOTA, OUTRA]
 
 
+@pytest.mark.parametrize("rele", [True, False])
 @pytest.mark.parametrize(("aplicou", "times"), [(False, [3]), (True, [4])])
-def test_time_que_nao_entrou_nao_fica_como_gravado(falso, aplicou, times):
+def test_time_que_nao_entrou_nao_fica_como_gravado(falso, aplicou, times, rele):
     gravar(falso)
-    perder_resposta(falso, "assignments", aplicou, celula="retencao")
+    perder_resposta(falso, "assignments", aplicou, rele, celula="retencao")
+    gravar(falso, atributos={"ia_risco": 0.4})
     assert estado.ler_ultima(None, 702).times == times
 
 

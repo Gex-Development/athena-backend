@@ -8,6 +8,7 @@ from pydantic import AfterValidator, ConfigDict, ValidationError, WrapValidator
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from athena.eventos.registro import TipoEvento, registrar
 from athena.ferramentas.chatwoot.modelos import Id
 from athena.ferramentas.chatwoot.travas import Alvo
 from athena.ferramentas.contratos import EntradaGravacao, Modelo, so_finitos
@@ -180,6 +181,15 @@ def celula_do_humano(alvo: Alvo, ultima: UltimaGravacao) -> bool:
     return CELULA in ultima.do_humano or alvo.time not in (ultima.times or [None])
 
 
+def _chegou(time: int | None, times: list[int | None]) -> bool:
+    return time in times[-1:] or time is not None and time in times
+
+
+def marcar_troca(conexao: Connection, conversa: int, time: int) -> None:
+    dados = {"passo": "entrada", "acao": "tentou_time", "time": time}
+    registrar(conexao, conversa, TipoEvento.PASSO, dados=dados)
+
+
 def com_o_que_chegou(alvo: Alvo, ultima: UltimaGravacao) -> UltimaGravacao:
     chegaram = {*ultima.tentadas} & {*alvo.etiquetas}
     mudancas = {
@@ -191,7 +201,7 @@ def com_o_que_chegou(alvo: Alvo, ultima: UltimaGravacao) -> UltimaGravacao:
         },
         "etiquetas": sorted({*ultima.etiquetas} | chegaram),
         "tentadas": sorted({*ultima.tentadas} - chegaram),
-        "times": [alvo.time] if alvo.time in ultima.times[-1:] else ultima.times,
+        "times": [alvo.time] if _chegou(alvo.time, ultima.times) else ultima.times,
     }
     return ultima.model_copy(update=mudancas)
 

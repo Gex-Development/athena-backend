@@ -45,8 +45,12 @@ MESMO_TIME = text("""
         OR (EXISTS (SELECT 1 FROM athena.chatwoot_gravacoes g
                     WHERE g.conversa_id = :conversa
                       AND (g.times = jsonb_build_array(CAST(:time AS bigint))
-                           OR g.times->-1 = to_jsonb(CAST(:time AS bigint))
-                              AND g.alterado_em > now() - make_interval(secs => :em_curso)))
+                           OR g.times->-1 = to_jsonb(CAST(:time AS bigint)) AND EXISTS (
+                               SELECT 1 FROM athena.eventos t
+                               WHERE t.conversa_id = :conversa AND t.tipo = 'passo'
+                                 AND t.dados->>'acao' = 'tentou_time'
+                                 AND t.dados->>'time' = CAST(:time AS text)
+                                 AND t.em_utc > now() - make_interval(secs => :em_curso))))
             AND NOT EXISTS (SELECT 1 FROM ultimo WHERE pedido = :anterior))
 """)
 TRAVAR_ITEM = text("SELECT id FROM athena.fila WHERE id = :id AND posse = :posse FOR UPDATE")

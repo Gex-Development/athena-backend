@@ -309,6 +309,8 @@ def test_troca_de_time_reabre_a_ultima_mensagem_da_conversa_classificada(cliente
     "preparo",
     [
         "DELETE FROM athena.eventos",
+        "WITH t AS (INSERT INTO athena.eventos (conversa_id, tipo, dados) "
+        "VALUES (77, 'passo', jsonb_build_object('acao', 'tentou_time', 'time', 2))) "
         "INSERT INTO athena.chatwoot_gravacoes (conversa_id, times) VALUES (77, '[1, 2]')",
         "INSERT INTO athena.chatwoot_gravacoes (conversa_id, times, alterado_em) "
         "VALUES (77, '[2]', now() - interval '1 day')",
@@ -331,8 +333,10 @@ def test_troca_para_o_time_nao_confirmado_reabre_depois_do_prazo(cliente, engine
     with engine.begin() as conexao:
         conexao.execute(
             text(
-                "INSERT INTO athena.chatwoot_gravacoes (conversa_id, times, alterado_em) "
-                "VALUES (77, '[1, 2]', now() - interval '1 day')"
+                "WITH t AS (INSERT INTO athena.eventos (conversa_id, tipo, dados, em_utc) "
+                "VALUES (77, 'passo', jsonb_build_object('acao', 'tentou_time', 'time', 2), "
+                "now() - interval '1 day')) "
+                "INSERT INTO athena.chatwoot_gravacoes (conversa_id, times) VALUES (77, '[1, 2]')"
             )
         )
 

@@ -111,6 +111,7 @@ class Gravacao:
             return
         if alvo.time != time:
             ultima = self._salvar(ultima, times=[alvo.time, time])
+            estado.marcar_troca(self.conexao, alvo.conversa, time)
             salvar = partial(self._salvar, ultima, times=[time])
             self._escrever(
                 lambda: self.cliente.definir_time(alvo, time, self.prazo, salvar),
