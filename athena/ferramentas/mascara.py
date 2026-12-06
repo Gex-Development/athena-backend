@@ -198,4 +198,8 @@ def sem_nome(texto: str, nome: str | None, marca: str = "[NAME]") -> str:
     ]
     for padrao, troca in trocas:
         texto = re.sub(padrao, troca, texto, flags=re.IGNORECASE)
+    if len({parte.casefold() for parte in fortes}) == 1:
+        so = fortes[0]
+        sozinho = _qualquer([so.capitalize(), so.upper(), *([] if so.islower() else [so])])
+        texto = re.sub(rf"(?<!\w){sozinho}(?!\w)", marca, texto)
     return texto
