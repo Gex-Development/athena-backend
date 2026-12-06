@@ -28,6 +28,12 @@ ENDERECO = re.compile(
     r"|\b\d{5}-\d{3}\b",
     re.IGNORECASE,
 )
+APRESENTACAO = re.compile(
+    r"((?i:\b(?:my name is|my name's|meu nome [ée]|me chamo|mi nombre es|me llamo"
+    r"|(?:full )?name[ \t]*:|nome(?: completo)?[ \t]*:))[ \t]*)"
+    r"(?:\[[^\]\n]{1,30}\]|[^\W\d_][\w'’-]*)"
+    r"(?:[ \t]+(?:(?:d[aeo]s?|e|van|von|der|del|la|di)[ \t]+)?(?-i:[A-ZÀ-ÖØ-Þ])[\w'’-]*){0,3}"
+)
 CADEIA = re.compile(r"\+?\d+(?:[\W_]+\d+)*")
 GRUPO = re.compile(r"\d+")
 LIGACAO = r"code|number|n[úu]mero|do[\W_]{1,5}cart[ãa]o|is|es|é|eh"
@@ -231,7 +237,8 @@ def sem_nome(texto: str, nome: str | None, marca: str = "[NAME]") -> str:
 
 
 def sem_contato(texto: str, nome: str | None = None, marca: str = "[NAME]") -> str:
-    sem_dados = ENDERECO.sub("[endereço]", mascarar(sem_nome(texto, nome, marca)))
+    apresentado = APRESENTACAO.sub(lambda achado: achado[1] + marca, sem_nome(texto, nome, marca))
+    sem_dados = ENDERECO.sub("[endereço]", mascarar(apresentado))
     sem_email = EMAIL.sub("[e-mail]", sem_dados)
     return TELEFONE.sub(
         lambda achado: achado[0] if sem_email[: achado.start()].endswith("#") else "[telefone]",
