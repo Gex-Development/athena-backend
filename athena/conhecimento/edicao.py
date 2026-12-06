@@ -1,10 +1,10 @@
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from agno.knowledge.knowledge import Knowledge
-from sqlalchemy import Connection, Engine, text
+from sqlalchemy import Connection, Engine, Row, text
 
-from athena.conhecimento.carga import TRAVAR, Pares, dominios, gravar_secao
+from athena.conhecimento.carga import TRAVAR, Pares, SecaoNaoGravada, dominios, gravar_secao
 from athena.conhecimento.padroes import (
     TITULO,
     Secao,
@@ -16,13 +16,25 @@ from athena.conhecimento.regras import regras_etiquetadas, secoes_atuais
 
 MAX_TITULO = 200
 MAX_CARACTERES = 20_000
+LINHA = text("SELECT regra, apagada, do_arquivo FROM athena.regras WHERE titulo = :titulo")
 GRAVAR = text(
     "INSERT INTO athena.regras (titulo, regra, alterado_por) "
     "VALUES (:titulo, :regra, :por) "
     "ON CONFLICT (titulo) DO UPDATE "
     "SET regra = EXCLUDED.regra, alterado_por = EXCLUDED.alterado_por"
 )
+APAGAR = text(
+    "INSERT INTO athena.regras (titulo, regra, alterado_por, apagada, do_arquivo) "
+    "VALUES (:titulo, :regra, :por, true, :do_arquivo) "
+    "ON CONFLICT (titulo) DO UPDATE "
+    "SET regra = EXCLUDED.regra, alterado_por = EXCLUDED.alterado_por, apagada = true, "
+    "do_arquivo = EXCLUDED.do_arquivo"
+)
+RESTAURAR = text(
+    "UPDATE athena.regras SET apagada = false, alterado_por = :por WHERE titulo = :titulo"
+)
 TITULOS = text("SELECT titulo FROM athena.regras")
+DO_ARQUIVO = text("DELETE FROM athena.regras WHERE titulo = ANY(:titulos)")
 REGISTRAR = text(
     "INSERT INTO athena.regras_historico "
     "(titulo, antes, depois, alterado_por, acao) "
@@ -33,6 +45,14 @@ type Acao = Literal["editar", "apagar", "restaurar"]
 
 
 class RegraInvalida(ValueError):
+    pass
+
+
+class RegraNaoEncontrada(LookupError):
+    pass
+
+
+class RegraApagada(ValueError):
     pass
 
 
@@ -72,9 +92,22 @@ def conferir(titulo: str, texto: str, por: str) -> tuple[str, str, str]:
     return nome, corpo, autor
 
 
+def quem_e(titulo: str, por: str) -> tuple[str, str]:
+    nome, autor = limpar_titulo(titulo), por.strip()
+    if not nome or not autor or "\x00" in nome + autor:
+        raise RegraInvalida("a mudança precisa do título e de quem fez")
+    return nome, autor
+
+
 def recarregar(base: Knowledge, secao: Secao, pares: Pares) -> None:
     if base.get_content()[1]:
         gravar_secao(base, secao, dict(pares)[secao], dominios(pares))
+
+
+def tirar_da_base(base: Knowledge, titulo: str) -> None:
+    for conteudo in base.get_content()[0]:
+        if conteudo.name == titulo and not base.remove_content_by_id(conteudo.id):
+            raise SecaoNaoGravada("a seção apagada não saiu da base")
 
 
 def recusar_parecido(conexao: Connection, nome: str) -> None:
@@ -83,6 +116,10 @@ def recusar_parecido(conexao: Connection, nome: str) -> None:
     for existente in (*(secao.titulo for secao in secoes_do_arquivo()), *salvos):
         if existente != nome and normalizar(existente) == chave:
             raise TituloParecido(existente)
+
+
+def ler_linha(conexao: Connection, nome: str) -> Row[Any] | None:
+    return conexao.execute(LINHA, {"titulo": nome}).one_or_none()
 
 
 def salvar_regra(
@@ -96,6 +133,9 @@ def salvar_regra(
     with engine.begin() as conexao:
         conexao.execute(TRAVAR)
         recusar_parecido(conexao, nome)
+        linha = ler_linha(conexao, nome)
+        if linha is not None and linha.apagada:
+            raise RegraApagada("a regra está apagada: restaure antes de editar")
         antes = {s.titulo: s.texto for s in secoes_atuais(conexao)}.get(nome)
         if antes == corpo:
             return False
@@ -104,4 +144,54 @@ def salvar_regra(
         Registro(conexao, autor)(nome, antes, corpo, "editar")
         if base is not None:
             recarregar(base, Secao(nome, corpo), regras_etiquetadas(conexao))
+    return True
+
+
+def apagar_regra(
+    engine: Engine,
+    titulo: str,
+    por: str,
+    base: Knowledge | None = None,
+) -> bool:
+    nome, autor = quem_e(titulo, por)
+    with engine.begin() as conexao:
+        conexao.execute(TRAVAR)
+        linha = ler_linha(conexao, nome)
+        if linha is not None and linha.apagada:
+            return False
+        texto = {s.titulo: s.texto for s in secoes_atuais(conexao)}.get(nome)
+        if texto is None:
+            raise RegraNaoEncontrada(nome)
+        original = {s.titulo: s.texto for s in secoes_do_arquivo()}.get(nome)
+        dados = {"titulo": nome, "regra": texto, "por": autor}
+        conexao.execute(APAGAR, dados | {"do_arquivo": texto == original})
+        Registro(conexao, autor)(nome, texto, None, "apagar")
+        if base is not None:
+            tirar_da_base(base, nome)
+    return True
+
+
+def restaurar_regra(
+    engine: Engine,
+    titulo: str,
+    por: str,
+    base: Knowledge | None = None,
+) -> bool:
+    nome, autor = quem_e(titulo, por)
+    with engine.begin() as conexao:
+        conexao.execute(TRAVAR)
+        linha = ler_linha(conexao, nome)
+        if linha is None or not linha.apagada:
+            if nome in {secao.titulo for secao in secoes_atuais(conexao)}:
+                return False
+            raise RegraNaoEncontrada(nome)
+        original = {s.titulo: s.texto for s in secoes_do_arquivo()}.get(nome)
+        volta = original if linha.do_arquivo and original is not None else linha.regra
+        if volta == original:
+            conexao.execute(DO_ARQUIVO, {"titulos": [nome]})
+        else:
+            conexao.execute(RESTAURAR, {"titulo": nome, "por": autor})
+        Registro(conexao, autor)(nome, None, volta, "restaurar")
+        if base is not None:
+            recarregar(base, Secao(nome, volta), regras_etiquetadas(conexao))
     return True
