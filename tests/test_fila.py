@@ -228,6 +228,33 @@ def test_troca_de_time_pedida_durante_a_execucao_reabre_ao_concluir(engine):
     assert estados(engine) == ["pendente"]
 
 
+def pedir_troca(engine, item):
+    pedido = {"passo": "entrada", "acao": "reclassificar", "fila": item.id, "time": 2}
+    with engine.begin() as conexao:
+        registrar(conexao, 7, TipoEvento.PASSO, dados=pedido)
+
+
+@pytest.mark.parametrize(("definitiva", "fica"), [(False, "pendente"), (True, "morta")])
+def test_devolver_com_troca_pedida_reabre_so_se_nao_for_definitiva(engine, definitiva, fica):
+    por(engine, 100)
+    item = reivindicar(engine, CAIXAS)
+    pedir_troca(engine, item)
+
+    assert fila.devolver(engine, item, "passo", "erro", definitiva=definitiva) == fica
+    assert estados(engine) == [fica]
+
+
+def test_vencida_com_troca_pedida_volta_pendente_e_nao_morre(engine):
+    por(engine, 100)
+    pedir_troca(engine, reivindicar(engine, CAIXAS))
+    vencer = "UPDATE athena.fila SET tentativas = 4, posse_ate = now() - interval '1 second'"
+    with engine.begin() as conexao:
+        conexao.execute(text(vencer))
+
+    assert fila.recuperar_vencidas(engine, "passo", "erro") == []
+    assert estados(engine) == ["pendente"]
+
+
 def test_posse_de_outro_nao_conclui(engine):
     por(engine, 100)
     item = reivindicar(engine, CAIXAS)

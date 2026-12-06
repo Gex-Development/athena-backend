@@ -55,13 +55,14 @@ PEDIDA_DURANTE = text("""
           AND e.em_utc >= f.posse_ate - make_interval(secs => :segundos))
 """)
 PEDIDAS_VENCIDAS = text("""
-    SELECT f.id FROM athena.fila f
-    WHERE f.estado = 'executando' AND f.posse_ate < now()
-      AND EXISTS (
+    SELECT f.id, EXISTS (
           SELECT 1 FROM athena.eventos e
           WHERE e.conversa_id = f.conversa_id AND e.tipo = 'passo'
             AND e.dados->>'acao' = 'reclassificar' AND e.dados->>'fila' = CAST(f.id AS text)
-            AND e.em_utc >= f.posse_ate - make_interval(secs => :segundos))
+            AND e.em_utc >= f.posse_ate - make_interval(secs => :segundos)) AS pedida
+    FROM athena.fila f
+    WHERE f.estado = 'executando' AND f.posse_ate < now()
+    FOR UPDATE OF f
 """)
 REABRIR = text("""
     WITH reaberta AS (
@@ -308,7 +309,7 @@ def devolver(
         conexao.execute(TRAVAR_ITEM, parametros)
         pedida = conexao.execute(PEDIDA_DURANTE, parametros).scalar_one()
         linha = conexao.execute(DEVOLVER, parametros).one_or_none()
-        if linha and pedida and linha.estado != "pendente":
+        if linha and pedida and not definitiva and linha.estado != "pendente":
             conexao.execute(REABRIR, {"id": item.id})
             return "pendente"
     return linha.estado if linha else None
@@ -317,7 +318,8 @@ def devolver(
 def recuperar_vencidas(engine: Engine, passo: str, erro: str) -> list[Item]:
     parametros = parametros_da_falha(passo, erro, MAX_TENTATIVAS)
     with engine.begin() as conexao:
-        pedidas = set(conexao.execute(PEDIDAS_VENCIDAS, {"segundos": POSSE_SEGUNDOS}).scalars())
+        vencidas = conexao.execute(PEDIDAS_VENCIDAS, {"segundos": POSSE_SEGUNDOS})
+        pedidas = {vencida.id for vencida in vencidas if vencida.pedida}
         linhas = [dict(linha) for linha in conexao.execute(RECUPERAR, parametros).mappings()]
         for pedida in pedidas:
             conexao.execute(REABRIR, {"id": pedida})
