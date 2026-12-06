@@ -190,7 +190,7 @@ def principal() -> int:
         return 1
     except SQLAlchemyError as falha:
         onde = "a carga parou na base vetorial" if lidas else "as regras não foram lidas do banco"
-        print(f"FALHOU  {onde} ({type(falha).__name__})")
+        print(f"FALHOU  {onde} ({explicar(falha)})")
         return 1
 
 

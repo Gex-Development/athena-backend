@@ -4,7 +4,6 @@ from contextlib import nullcontext
 from sqlalchemy import Connection, Engine, text
 
 from athena.conhecimento.padroes import (
-    ARQUIVO,
     ETIQUETAS,
     Etiqueta,
     Secao,
@@ -44,20 +43,6 @@ def secoes_atuais(banco: Banco) -> tuple[Secao, ...]:
 
 def titulos_atuais(banco: Banco) -> list[str]:
     return [secao.titulo for secao in secoes_atuais(banco)]
-
-
-def texto_atual(banco: Banco) -> str:
-    arquivo = ARQUIVO.read_text(encoding="utf-8")
-    salvas = ler_regras(banco)
-    if not salvas:
-        return arquivo
-    do_arquivo = secoes_do_arquivo()
-    juntas = juntar(do_arquivo, salvas)
-    if juntas == tuple(do_arquivo):
-        return arquivo
-    comeco = arquivo.find(do_arquivo[0].texto) if do_arquivo else -1
-    abertura = arquivo[:comeco].strip() if comeco >= 0 else ""
-    return "\n\n".join(filter(None, (abertura, *(secao.texto for secao in juntas))))
 
 
 def regras_etiquetadas(banco: Banco) -> tuple[tuple[Secao, Etiqueta], ...]:

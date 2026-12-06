@@ -9,6 +9,7 @@ from athena.conhecimento import regras
 class EngineFalsa:
     def __init__(self):
         self.valores = {}
+        self.regras = []
 
     def connect(self):
         return nullcontext(self)
@@ -17,7 +18,9 @@ class EngineFalsa:
 
     def execute(self, consulta, parametros=None):
         if consulta is regras.LER:
-            return []
+            return self.regras
+        if parametros is None:
+            return None
         chave = parametros["chave"]
         if consulta is painel.GRAVAR:
             self.valores[chave] = json.loads(parametros["valor"])
