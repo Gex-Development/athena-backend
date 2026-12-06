@@ -212,6 +212,7 @@ SEM_LEITURA = "Motivo:** o agente não classificou esta conversa"
         ("alta", "arrependimento", "sac", "bko", "bko", "bko", CONFIRMADO),
         ("a_confirmar", None, "bko", None, "bko", "sac", PROVAVEL),
         ("a_confirmar", None, None, "bko", "bko", "bko", PROVAVEL),
+        ("a_confirmar", None, "bko", "retencao", "bko", "bko", PROVAVEL),
         ("indefinido", None, None, None, "sac", "sac", SEM_LEITURA),
         ("indefinido", None, None, "sac", "sac", "sac", SEM_LEITURA),
     ],

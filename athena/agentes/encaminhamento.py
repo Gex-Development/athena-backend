@@ -15,8 +15,7 @@ ETIQUETAS_DO_CANAL = {Canal.SMS: ["sms"], Canal.EMAIL: ["email"]}
 
 
 def em_duvida(entrada: Entrada, caso: Caso) -> bool:
-    gravada = entrada.celula_gravada
-    mantida = gravada not in (None, Celula.SAC) and caso.avaliacao.risco.celula == gravada
+    mantida = entrada.celula_gravada not in (None, Celula.SAC)
     return caso.classificacao.motivo is None and not mantida
 
 
