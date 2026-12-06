@@ -126,3 +126,17 @@ def test_percentual_da_oferta_sai_sem_expoente(percentual, escrito):
     oferta = OFERTA.model_copy(update={"percentual": Decimal(percentual)})
 
     assert dados_para_o_modelo(briefing(oferta=oferta))["oferta"]["percentual"] == escrito
+
+
+def test_nome_do_cliente_chega_ao_modelo_como_marcador():
+    caso = briefing(
+        cliente="Ana Souza",
+        mensagens_do_cliente="meu nome é ana souza",
+        respostas_da_equipe="Hi Ana, sorry",
+    )
+
+    dados = dados_para_o_modelo(caso)
+
+    marcados = [dados[c] for c in ("cliente", "mensagens_do_cliente", "respostas_da_equipe")]
+    marca = "[nome do cliente]"
+    assert marcados == [marca, f"meu nome é {marca}", f"Hi {marca}, sorry"]
