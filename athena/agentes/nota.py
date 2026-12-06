@@ -1,13 +1,17 @@
+import logging
 from collections.abc import Mapping
+from datetime import datetime
 from functools import cache
 
 from athena.agentes.modelos import Decisao
 from athena.agentes.regras import Caso, motivo_confirmado, oferta_de_uma_pessoa, pedido_incerto
 from athena.ferramentas.chatwoot import avisos
 from athena.ferramentas.chatwoot.avisos import anotar
+from athena.ferramentas.chatwoot.travas import MAX_ATRIBUTO
 from athena.ferramentas.contratos import Classificacao, Risco
 from athena.sensor import catalogo
 
+logger = logging.getLogger("athena.agentes")
 PEDIDO = {
     "encontrado": "encontrado",
     "ambiguo": "mais de um cliente possível",
@@ -93,8 +97,25 @@ def montar_nota(
     return anotar(nota, *citado, secao=avisos.RESPOSTA)
 
 
+def codigos_dos_pedidos(caso: Caso) -> str | None:
+    pedido = caso.pedido
+    if pedido.situacao in ("ambiguo", "indisponivel") or pedido.nao_consultados:
+        return None
+    certos = [achado for achado in pedido.pedidos if achado.permite_automatico]
+    certos.sort(key=lambda p: (p.comprado_em is not None, p.comprado_em or datetime.min))
+    codigos = list(dict.fromkeys(achado.codigo for achado in reversed(certos)))
+    total = len(codigos)
+    while len(", ".join(codigos)) > MAX_ATRIBUTO:
+        codigos.pop()
+    if len(codigos) < total:
+        logger.warning("ia_pedidos sem os %d pedidos mais antigos", total - len(codigos))
+    return ", ".join(codigos) or None
+
+
 def montar_atributos(caso: Caso) -> dict[str, str | int | float | bool | None]:
     lida, risco = caso.classificacao, caso.avaliacao.risco
+    codigos = codigos_dos_pedidos(caso)
+    pedidos = {} if codigos is None else {"ia_pedidos": codigos}
     return {
         "ia_motivo": lida.motivo,
         "ia_submotivo": lida.submotivo,
@@ -103,7 +124,7 @@ def montar_atributos(caso: Caso) -> dict[str, str | int | float | bool | None]:
         "ia_prioridade": risco.prioridade.value,
         "ia_risco": risco.score,
         "ia_irritacao": caso.avaliacao.irritacao,
-    }
+    } | pedidos
 
 
 def montar_leitura(caso: Caso) -> dict[str, str | int | float | bool | None]:
