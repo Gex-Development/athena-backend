@@ -2,7 +2,32 @@ import re
 import unicodedata
 from dataclasses import dataclass, replace
 
+from athena.sensor.estado import EMAIL, TELEFONE
+
 NOME_DO_CLIENTE = "[nome do cliente]"
+SUFIXO = (
+    r"street|st|avenue|ave|road|rd|boulevard|blvd|drive|dr|lane|ln|court|ct|highway|hwy|parkway"
+    r"|pkwy|terrace|circle|cir|way|place|pl|trail|trl|loop|square|sq"
+)
+SOLTA = (
+    r"(?!(?:my|the|a|an|to|and|or|but|of|for|from|with|by|at|on|in|no|not|it|its|their|your|i|we"
+    r"|you|is|are|was|were|be|has|have|had|will|so|as|if|just|more|last|next|every|each|per)\s)"
+)
+ESTADOS = (
+    "AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ"
+    "|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY"
+)
+ENDERECO = re.compile(
+    rf"(?:(?<![\w#])\d{{1,6}}[a-z]?\s+(?:{SOLTA}[\w.'-]{{1,20}}\s+){{1,4}}?(?:{SUFIXO})\b\.?"
+    r"|\b(?:rua|r\.|avenida|av\.?|travessa|alameda|rodovia|estrada)\s+[^,\n]{1,60}?,?\s*"
+    r"(?:(?:n[º°o]?|n\.\s*[º°]|n[úu]m(?:ero)?|nro)\.?\s*:?\s*)?\d{1,6}\b)"
+    r"(?:\s*[,-]?\s*(?:(?:apt|apartment|suite|ste|unit|bldg|floor|apto|ap|apartamento|bloco"
+    r"|casa|sala|conjunto|cj|lote|quadra|andar)\b\.?\s*(?:n[º°o.]?\s*)?#?|#)\s*[\w-]+)*"
+    r"|\bp\.?\s*o\.?\s*box\s+\d+"
+    rf"|(?<!order )(?<!pedido )\b(?:{ESTADOS}),?\s+\d{{5}}(?:-\d{{4}})?\b"
+    r"|\b\d{5}-\d{3}\b",
+    re.IGNORECASE,
+)
 CADEIA = re.compile(r"\+?\d+(?:[\W_]+\d+)*")
 GRUPO = re.compile(r"\d+")
 LIGACAO = r"code|number|n[úu]mero|do[\W_]{1,5}cart[ãa]o|is|es|é|eh"
@@ -203,3 +228,12 @@ def sem_nome(texto: str, nome: str | None, marca: str = "[NAME]") -> str:
         sozinho = _qualquer([so.capitalize(), so.upper(), *([] if so.islower() else [so])])
         texto = re.sub(rf"(?<!\w){sozinho}(?!\w)", marca, texto)
     return texto
+
+
+def sem_contato(texto: str, nome: str | None = None, marca: str = "[NAME]") -> str:
+    sem_dados = ENDERECO.sub("[endereço]", mascarar(sem_nome(texto, nome, marca)))
+    sem_email = EMAIL.sub("[e-mail]", sem_dados)
+    return TELEFONE.sub(
+        lambda achado: achado[0] if sem_email[: achado.start()].endswith("#") else "[telefone]",
+        sem_email,
+    )

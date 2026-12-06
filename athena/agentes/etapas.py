@@ -44,10 +44,9 @@ from athena.ferramentas.contratos import (
     SaidaConhecimento,
     SaidaGravacao,
 )
-from athena.ferramentas.mascara import NOME_DO_CLIENTE, sem_nome
+from athena.ferramentas.mascara import NOME_DO_CLIENTE, sem_contato, sem_nome
 from athena.ferramentas.regras import guarda_flood
 from athena.identificacao.janela import NOVA_YORK
-from athena.sensor.estado import EMAIL, TELEFONE
 
 logger = logging.getLogger("athena.agentes")
 
@@ -77,14 +76,6 @@ class Portas:
     original: Callable[[Entrada], Awaitable[tuple[int, str] | None]]
     de_sistema: Callable[[str | None], bool] = lambda _: False
     resumir: Callable[[Entrada, Medicao], Awaitable[str | None]] = sem_resumo
-
-
-def sem_contato(texto: str, nome: str | None) -> str:
-    sem_email = EMAIL.sub("[e-mail]", sem_nome(texto, nome))
-    return TELEFONE.sub(
-        lambda achado: achado[0] if sem_email[: achado.start()].endswith("#") else "[telefone]",
-        sem_email,
-    )
 
 
 def para_o_sensor(
