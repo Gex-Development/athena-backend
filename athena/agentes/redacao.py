@@ -11,9 +11,10 @@ from sqlalchemy import Engine
 from athena.agentes.medidor import contar
 from athena.agentes.modelos import PedidoDeTexto, Rascunho
 from athena.agentes.regras import codigos_citados, codigos_de, oferta_de_uma_pessoa, pedido_incerto
-from athena.conhecimento.padroes import ARQUIVO
+from athena.conhecimento.padroes import secoes_dos_padroes
 from athena.eventos.medicao import Medicao
-from athena.ferramentas.contratos import PedidoEncontrado, TrechoConhecimento
+from athena.ferramentas.conhecimento import achar
+from athena.ferramentas.contratos import Canal, PedidoEncontrado, TrechoConhecimento
 from athena.ferramentas.regras import limpar
 from athena.fila import MAX_TENTATIVAS
 from athena.ia.openrouter import ErroModelo, ErroTempo
@@ -33,6 +34,22 @@ from athena.sensor.catalogo import Catalogo
 logger = logging.getLogger("athena.fluxo")
 
 ASSINATURA = "[nome do analista]"
+ESSENCIAIS = (
+    "Padrão de rascunho para o cliente",
+    "Regras de ouro",
+    "Base da oferta de reembolso",
+    "Ordem no primeiro contato",
+    "Garantia de Satisfação e devolução",
+    "Falhas críticas",
+    "Estrutura Padronizada das Mensagens",
+    "Padrões Principais de Mensagens",
+    "A. Saudação Humanizada",
+    "B. Empatia e Validação",
+    "C. Valorização do Produto",
+    "D. Transparência Estratégica",
+    "E. A Oferta",
+    "F. Call to Action",
+)
 PRIMEIRO_NOME = r"[A-ZÀ-ÖØ-Ý][a-zß-öø-ÿ]*(?:['’-][A-ZÀ-ÖØ-Ýa-zß-öø-ÿ][a-zß-öø-ÿ]+)*"
 APRESENTACAO = re.compile(
     r"\b(?i:my name is|meu nome [ée]|me chamo|mi nombre es|me llamo)[ \t:,]+"
@@ -184,9 +201,11 @@ def no_prazo[T](usar: Callable[[], T], segundos: float) -> T:
         fio.shutdown(wait=False)
 
 
-def padroes_com(trechos: list[TrechoConhecimento]) -> str:
-    padroes = ARQUIVO.read_text(encoding="utf-8")
-    return "\n\n".join([padroes, *(t.texto for t in trechos if t.texto not in padroes)])
+def padroes_com(trechos: list[TrechoConhecimento], canal: Canal) -> str:
+    secoes = secoes_dos_padroes()
+    pedidos = [*ESSENCIAIS, *(["SMS"] if canal == Canal.SMS else [])]
+    essenciais = [secao.texto for pedido in pedidos if (secao := achar(pedido, secoes))]
+    return "\n\n".join(dict.fromkeys([*essenciais, *(t.texto for t in trechos)]))
 
 
 def sem_dado(falta: str) -> Rascunho:
@@ -240,7 +259,7 @@ class Redator:
             logger.warning("Redator fora: %s", falha)
             return sem_dado(str(falha))
         briefing = self.com_ficha(briefing)
-        padroes = padroes_com(pedido.trechos)
+        padroes = padroes_com(pedido.trechos, briefing.canal)
         try:
             redacao = redigir(briefing, escrever, padroes)
         except ErroModelo as falha:

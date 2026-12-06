@@ -245,7 +245,16 @@ def test_calendario_calcula_o_prazo_e_recusa_data_errada():
 def test_conhecimento_vem_dos_padroes():
     trechos = usar("buscar_conhecimento", pergunta="garantia")["trechos"]
 
-    assert trechos and all(t["fonte"] == "padroes-gex.md" for t in trechos)
+    assert 0 < len(trechos) <= 3 and all(t["fonte"] == "padroes-gex.md" for t in trechos)
+
+
+def test_conhecimento_abre_secao_pelo_titulo_e_sem_nada_lista_os_titulos():
+    aberta = usar("buscar_conhecimento", secoes=["chargeback"])
+    vazia = usar("buscar_conhecimento", pergunta="xilofone quântico")
+
+    assert aberta["trechos"][0]["titulo"] == "Chargeback (prioridade máxima)"
+    assert aberta["disponiveis"] == []
+    assert vazia["trechos"] == [] and "SMS" in vazia["disponiveis"]
 
 
 @pytest.mark.parametrize(

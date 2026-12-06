@@ -37,10 +37,10 @@ def linhas(texto):
     return re.split(r"\s*\n\s*", texto.strip())
 
 
-def test_frete_vem_dos_padroes():
+def test_padroes_sem_valor_de_frete_e_frete_lido_de_outro_texto():
     padroes = Path(athena.conhecimento.__file__).with_name("padroes-gex.md")
 
-    assert valores_do_frete(padroes.read_text(encoding="utf-8")) == dolares("18", "30")
+    assert valores_do_frete(padroes.read_text(encoding="utf-8")) == frozenset()
     assert valores_do_frete("Shipping is US$ 22 or US$ 5k\nThe kit is US$ 90") == dolares("22")
     assert valores_do_frete("Shipping is US$ 22-35") == dolares("22", "35")
 

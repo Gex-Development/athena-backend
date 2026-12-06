@@ -273,6 +273,7 @@ class Risco(BaseModel):
 class EntradaConhecimento(Modelo):
     pergunta: str
     motivo: str | None = None
+    anterior: str = ""
 
 
 class TrechoConhecimento(Modelo):
@@ -283,6 +284,9 @@ class TrechoConhecimento(Modelo):
 
 class SaidaConhecimento(Modelo):
     trechos: list[TrechoConhecimento]
+    disponiveis: list[str] = Field(default_factory=list)
+    nao_abertas: list[str] = Field(default_factory=list)
+    cortadas: list[str] = Field(default_factory=list)
 
 
 class EntradaOferta(Modelo):

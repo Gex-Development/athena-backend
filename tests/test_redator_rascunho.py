@@ -70,7 +70,7 @@ def test_rascunho_certo_passa_nos_tres_idiomas_do_cliente():
         ("I can refund US$ 500 to you.", {"checagem"}),
         ("I can refund $18 to you.", {"checagem"}),
         ("I can refund 500 bucks.", {"checagem"}),
-        ("You get US$ 49.00 for each one.", {"checagem"}),
+        ("You get US$ 30.00 for each one.", {"checagem"}),
         ("The upsell is yours.", {"checagem"}),
         ("I can refund your whole purchase, US$ 348.00.", {"checagem", "oferta"}),
         ("We have 99 bottles for you.", {"numero"}),
@@ -79,7 +79,7 @@ def test_rascunho_certo_passa_nos_tres_idiomas_do_cliente():
         ("Pay at www.golpe.exemplo.com for it.", {"identificador"}),
         ("You paid US$ 348,00.", {"formato"}),
         ("Our guarantee covers 60 days from the purchase.", set()),
-        ("The 20% restocking fee applies, plus US$ 18 to US$ 30 of return shipping.", set()),
+        ("The 20% restocking fee applies, and you pay the return shipping.", set()),
         ("Your bank may take 5 to 10 business days to show it.", set()),
         ("Your refund has the 20% administrative fee deducted.", set()),
         ("I did not find the US$ 500 charge you mentioned.", set()),
@@ -91,7 +91,8 @@ def test_cada_furo_tem_o_seu_codigo_e_regra_dos_padroes_passa(frase, codigos):
 
 
 def test_o_que_quem_assina_informou_vale_como_fonte():
-    frase, macro = "I can refund 15%, US$ 52.20, to you.", "Ofereça 15%, US$ 52.20"
+    frase = "I can refund 15%, US$ 52.20, to you."
+    macro = "Ofereça 15%, US$ 52.20. Crédito anterior: US$ 17.40"
 
     assert com_frase(frase) == {"numero", "oferta", "checagem"}
     assert com_frase(frase, oferta=None, macro_do_analista=macro) == {"oferta", "checagem"}

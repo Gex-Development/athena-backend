@@ -22,6 +22,8 @@
   {motivos: todos, canais: todos, plataformas: todos}
 'Falhas críticas que zeram a monitoria (NCG): nunca induza o analista a elas':
   {motivos: todos, canais: todos, plataformas: todos}
+'ClickBank':
+  {motivos: todos, canais: todos, plataformas: [clickbank]}
 'Células':
   {motivos: todos, canais: todos, plataformas: todos}
 'Diretrizes de atendimento (documentos oficiais, texto integral)':

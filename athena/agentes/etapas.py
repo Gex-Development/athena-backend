@@ -93,6 +93,12 @@ def para_o_sensor(
     )
 
 
+def fala_anterior(entrada: Entrada) -> str:
+    atual = entrada.mensagem.texto
+    do_cliente = [f.texto for f in entrada.falas if f.autor == "cliente" and f.texto != atual]
+    return do_cliente[-1] if do_cliente else ""
+
+
 def ler_classificacao(contexto: Contexto) -> Classificacao:
     return contexto.ler(Passo.CLASSIFICACAO, SaidaClassificacao).classificacao
 
@@ -193,6 +199,7 @@ class Etapas:
         pedido = EntradaConhecimento(
             pergunta=contexto.entrada.mensagem.texto,
             motivo=classificacao.motivo or classificacao.provavel,
+            anterior=fala_anterior(contexto.entrada),
         )
         return await self.portas.conhecimento(pedido)
 

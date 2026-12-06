@@ -24,6 +24,7 @@ from athena.agentes.modelos import Avaliacao, Irritacao, SaidaOferta
 from athena.agentes.pedido import Fontes
 from athena.config.painel import campo_com_erro
 from athena.config.settings import Settings
+from athena.conhecimento.padroes import secoes_dos_padroes
 from athena.eventos.medicao import Medicao, Passo, gravar_medicao
 from athena.ferramentas import conteudo
 from athena.ferramentas.banco import ferramentas_do_banco
@@ -33,7 +34,7 @@ from athena.ferramentas.chatwoot.leitura import ClienteLeitura
 from athena.ferramentas.chatwoot.registro import ferramentas_chatwoot
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.classificar import classificar_conversa
-from athena.ferramentas.conhecimento import buscar_conhecimento
+from athena.ferramentas.conhecimento import buscar_conhecimento, com_abertas
 from athena.ferramentas.contratos import (
     Canal,
     Classificacao,
@@ -110,8 +111,16 @@ class DaBusca(Argumentos):
 
 
 class DaPergunta(Argumentos):
-    pergunta: str = Field(min_length=1, description="O que procurar nos Padrões GEX.")
+    pergunta: str = Field(default="", description="O que procurar nos Padrões GEX.")
+    secoes: list[str] = Field(
+        default_factory=list,
+        max_length=6,
+        description="Títulos (ou parte deles) das seções dos Padrões GEX a abrir.",
+    )
     motivo: Motivo | None = Field(default=None, description="Motivo do contato.")
+    anterior: str = Field(
+        default="", description="A pergunta anterior do analista, quando esta depende dela."
+    )
 
 
 class DoRisco(Argumentos):
@@ -294,8 +303,10 @@ class Caixa:
         )
 
     def conhecimento(self, entrada: DaPergunta) -> BaseModel:
-        pedido = EntradaConhecimento(pergunta=entrada.pergunta, motivo=entrada.motivo)
-        return buscar_conhecimento(pedido)
+        pedido = EntradaConhecimento(
+            pergunta=entrada.pergunta, motivo=entrada.motivo, anterior=entrada.anterior
+        )
+        return com_abertas(buscar_conhecimento(pedido), entrada.secoes, secoes_dos_padroes())
 
     def com_ia(self) -> list[Ferramenta]:
         if self.leitor is None or not self.sensor.chave:
@@ -341,7 +352,10 @@ class Caixa:
             ),
             ferramenta(
                 "buscar_conhecimento",
-                "Trechos dos Padrões GEX sobre um assunto.",
+                "Até 3 trechos dos Padrões GEX sobre um assunto ou pelos títulos das seções. "
+                "Sem nada achado, ou com título que não abriu (nao_abertas), devolve os "
+                "títulos disponíveis. Seção achada que não coube volta em cortadas: abra "
+                "em outra chamada.",
                 DaPergunta,
                 self.conhecimento,
             ),
