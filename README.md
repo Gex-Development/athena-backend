@@ -69,6 +69,8 @@ Cada seção dos Padrões é um item. O arquivo `athena/conhecimento/padroes-gex
 
 - **Quem lê:** a busca por palavras do fluxo e do chat, o texto que o redator recebe com as conferências dele, e o comando de carga. Cada leitura consulta o banco, então a regra salva vale na mensagem seguinte, sem reiniciar nada. Se o banco falhar, a leitura falha; ela não volta ao arquivo em silêncio.
 - **Texto do redator:** o redator recebe as seções essenciais e as que a busca escolhe, tiradas das regras atuais (veja "No redator do fluxo"), com o item salvo no lugar da seção do arquivo.
+- **Salvar:** `salvar_regra(engine, titulo, texto, por, base)` em `athena/conhecimento/edicao.py` grava o item e uma linha em `athena.regras_historico` (título, texto de antes, texto de depois, quem salvou e quando) na mesma transação. Texto igual ao atual não grava nada e devolve `False`. Título, texto ou autor vazio, texto que é só a linha de título, título acima de 200 caracteres e texto acima de 20.000 são recusados com `RegraInvalida`. Texto sem linha de título ganha uma com o título do item.
+- **Base vetorial:** com `base`, a seção é gravada de novo na base antes de a transação fechar. Se a base recusar, nada é salvo e a versão anterior continua na busca. Base ainda sem carga fica vazia: a primeira carga é sempre o comando.
 - **Etiqueta:** segue `etiquetas.yaml` pelo título. Item com título fora do arquivo de etiquetas vale para todos os motivos, canais e plataformas.
 - **Tabelas:** `athena.regras` e `athena.regras_historico` vêm da migration `0013`.
 
@@ -78,6 +80,9 @@ Só admins. O contrato está em `openapi/caminhos/conhecimento.yaml` e o código
 
 - **`GET /v1/agente/regras`:** lista as regras com o texto, quem salvou e quando. Seção que nunca foi salva pelo painel vem com os dois campos nulos.
 - **`GET /v1/agente/regras/item?titulo=`:** devolve a regra como está agora, com quem salvou e quando; com `apagada` verdadeiro, o agente não a lê.
+- **`PUT /v1/agente/regras/item`:** salva o texto com o e-mail da sessão. Título que só difere de um existente por maiúscula ou acento é recusado, para não criar uma regra duplicada.
+- **Trilha:** cada edição com chamada de IA, e cada falha 502 ou 503, grava um evento de `conhecimento` sem conversa, com `acao` `editar`, a duração e o custo. Com o banco fora (503 `indisponivel`), o evento não tem onde ser gravado.
+- **Base vetorial:** ao salvar, a rota só monta a base se `ai.conhecimento_vetores` já existir, e a seção só é gravada de novo se a base já tiver carga. A rota não cria a tabela. O embedding usa `ATHENA_OPENROUTER_API_KEY`, com prazo de 8 segundos, e o custo vira um evento `passo` de `conhecimento`, sem conversa.
 
 ### Carga
 

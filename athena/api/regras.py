@@ -1,26 +1,44 @@
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Annotated, Any
 
+import httpx
+from agno.knowledge.knowledge import Knowledge
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
-from sqlalchemy import Engine, Row, text
+from pydantic import BaseModel, Field
+from sqlalchemy import Engine, Row, inspect, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from athena.api.auth import erro, exigir_admin
+from athena.api.auth import Usuario, erro, exigir_admin
 from athena.config.banco import get_engine
-from athena.conhecimento.padroes import secoes_do_arquivo
+from athena.config.settings import Settings, get_settings
+from athena.conhecimento.base import ESQUEMA, TABELA_DE_VETORES, EmbedderOpenRouter, montar_base
+from athena.conhecimento.carga import SecaoNaoGravada
+from athena.conhecimento.edicao import (
+    MAX_CARACTERES,
+    MAX_TITULO,
+    RegraInvalida,
+    TituloParecido,
+    salvar_regra,
+)
+from athena.conhecimento.padroes import EtiquetasInvalidas, limpar_titulo, secoes_do_arquivo
+from athena.eventos.medicao import Medicao, Passo, gravar_medicao
+from athena.ia.openrouter import ErroBloqueante, ErroChave, ErroModelo
+from athena.sensor.catalogo import VERSAO_CATALOGO, CatalogoInvalido
 
-MAX_TITULO = 200
 SEM_TABELA = frozenset({"42P01", "42703"})
+NAO_FEITO = {
+    "editar": "a regra não foi salva",
+}
 SALVAS = text(
     "SELECT titulo, regra, alterado_por, alterado_em, apagada FROM athena.regras ORDER BY titulo"
 )
 
 logger = logging.getLogger("athena.conhecimento")
 router = APIRouter(prefix="/v1/agente/regras", dependencies=[Depends(exigir_admin)])
+Admin = Annotated[Usuario, Depends(exigir_admin)]
 Banco = Annotated[Engine, Depends(get_engine)]
 Titulo = Annotated[str, Query(min_length=1, max_length=MAX_TITULO)]
 
@@ -35,6 +53,20 @@ class Regra(BaseModel):
 
 class ListaDeRegras(BaseModel):
     itens: list[Regra]
+
+
+class PedidoDeRegra(BaseModel):
+    titulo: str = Field(min_length=1, max_length=MAX_TITULO)
+    texto: str = Field(min_length=1, max_length=MAX_CARACTERES)
+
+
+class RegraSalva(BaseModel):
+    titulo: str
+    alterada: bool
+
+
+def http_do_embedding() -> httpx.Client | None:
+    return None
 
 
 def regra_de(titulo: str, texto: str, linha: Row[Any] | None) -> Regra:
@@ -53,6 +85,24 @@ def ler_itens(engine: Engine) -> list[Regra]:
     return [regra_de(titulo, do_arquivo.get(titulo, ""), salvas.get(titulo)) for titulo in titulos]
 
 
+def base_carregada(
+    engine: Engine,
+    settings: Settings,
+    cliente: httpx.Client | None,
+    medicao: Medicao,
+    falhas: list[ErroModelo],
+) -> Knowledge | None:
+    if not inspect(engine).has_table(TABELA_DE_VETORES, schema=ESQUEMA):
+        return None
+    embedder = EmbedderOpenRouter(
+        chave=settings.openrouter_api_key,
+        cliente=cliente,
+        ao_gastar=medicao.somar_ia,
+        ao_falhar=falhas.append,
+    )
+    return montar_base(engine, embedder)
+
+
 def sem_tabela(falha: SQLAlchemyError) -> bool:
     return getattr(getattr(falha, "orig", None), "sqlstate", None) in SEM_TABELA
 
@@ -62,6 +112,19 @@ def do_banco(falha: SQLAlchemyError, nao_feito: str) -> HTTPException:
         mensagem = f"Faltam as tabelas das regras no banco (migração), e {nao_feito}."
         return erro(503, f"{mensagem} Avise o responsável.", "sem_migracao")
     return erro(503, f"O banco não respondeu, e {nao_feito}. Tente de novo.", "indisponivel")
+
+
+def da_base(chave: str | None, falhas: list[ErroModelo], acao: str) -> HTTPException:
+    nao_feito = NAO_FEITO[acao]
+    if not (chave or "").strip():
+        mensagem = f"Falta a chave do OpenRouter para a base de conhecimento, e {nao_feito}."
+        return erro(503, f"{mensagem} Avise o responsável.", "base_indisponivel")
+    if any(isinstance(falha, (ErroBloqueante, ErroChave)) for falha in falhas):
+        mensagem = "A base de conhecimento está sem saldo, sem ZDR ou sem chave válida"
+        mensagem = f"{mensagem}, e {nao_feito}. Avise o responsável."
+        return erro(503, mensagem, "base_indisponivel")
+    mensagem = f"A base de conhecimento recusou a mudança, e {nao_feito}. Tente de novo."
+    return erro(502, mensagem, "base_recusou")
 
 
 @contextmanager
@@ -87,3 +150,64 @@ def ler(engine: Banco, titulo: Titulo) -> Regra:
     if item is None:
         raise erro(404, "Regra não encontrada.", "not_found")
     return item
+
+
+def mudar(
+    engine: Engine,
+    settings: Settings,
+    cliente: httpx.Client | None,
+    fazer: Callable[[Knowledge | None], bool],
+    acao: str,
+) -> bool:
+    medicao = Medicao(passo=Passo.CONHECIMENTO, versao_catalogo=VERSAO_CATALOGO, conversa_id=None)
+    servidor, nao_feito = False, NAO_FEITO[acao]
+    falhas: list[ErroModelo] = []
+    try:
+        with medicao:
+            return fazer(base_carregada(engine, settings, cliente, medicao, falhas))
+    except RegraInvalida as falha:
+        raise erro(422, f"Dados inválidos: {falha}.", "invalid_request") from None
+    except TituloParecido as falha:
+        mensagem = f'Já existe a regra "{falha.existente}". Use o título como está na lista.'
+        raise erro(409, mensagem, "titulo_parecido") from None
+    except SecaoNaoGravada as falha:
+        servidor = True
+        logger.warning("A base de conhecimento recusou a regra: %s", falha)
+        raise da_base(settings.openrouter_api_key, falhas, acao) from None
+    except EtiquetasInvalidas:
+        servidor = True
+        logger.error("As etiquetas das seções estão inválidas")
+        mensagem = f"As etiquetas das seções estão inválidas, e {nao_feito}."
+        mensagem = f"{mensagem} Avise o responsável."
+        raise erro(503, mensagem, "etiquetas_invalidas") from None
+    except CatalogoInvalido:
+        servidor = True
+        logger.error("O catálogo de motivos está inválido")
+        mensagem = f"O catálogo de motivos está inválido, e {nao_feito}. Avise o responsável."
+        raise erro(503, mensagem, "catalogo_invalido") from None
+    except SQLAlchemyError as falha:
+        servidor = True
+        logger.error("A mudança na regra falhou no banco (%s)", type(falha).__name__)
+        raise do_banco(falha, nao_feito) from None
+    finally:
+        if medicao.chamadas_ia or servidor:
+            dados = {"acao": acao, "embeddings": medicao.chamadas_ia}
+            medicao.dados = medicao.dados | dados
+            gravar_medicao(engine, medicao)
+
+
+@router.put("/item")
+def salvar(
+    admin: Admin,
+    engine: Banco,
+    settings: Annotated[Settings, Depends(get_settings)],
+    cliente: Annotated[httpx.Client | None, Depends(http_do_embedding)],
+    pedido: PedidoDeRegra,
+) -> RegraSalva:
+    nome = limpar_titulo(pedido.titulo)
+
+    def fazer(base: Knowledge | None) -> bool:
+        return salvar_regra(engine, pedido.titulo, pedido.texto, admin.email, base)
+
+    alterada = mudar(engine, settings, cliente, fazer, "editar")
+    return RegraSalva(titulo=nome, alterada=alterada)

@@ -20,6 +20,10 @@ class ErroModelo(Exception):
     pass
 
 
+class ErroChave(ErroModelo):
+    pass
+
+
 class ErroFormato(ErroModelo):
     pass
 
@@ -108,7 +112,7 @@ def enviar(
     prazo: float | None = None,
 ) -> dict[str, Any]:
     if not chave:
-        raise ErroModelo("falta a chave do OpenRouter")
+        raise ErroChave("falta a chave do OpenRouter")
     seguro = {**corpo, "provider": {**corpo.get("provider", {}), **PROVEDOR_ZDR}}
     legivel = json.loads(json.dumps(seguro, ensure_ascii=False).encode("utf-8", "replace"))
     autorizacao = {"Authorization": f"Bearer {chave}"}
@@ -122,6 +126,8 @@ def enviar(
     finally:
         if cliente is None:
             http.close()
+    if resposta.status_code == 401:
+        raise ErroChave("HTTP 401")
     if resposta.status_code >= 400:
         raise falha_do(resposta.status_code, resposta.text[:2000].lower())
     try:

@@ -51,6 +51,7 @@ class EmbedderOpenRouter(Embedder):
     chave: str | None = field(default=None, repr=False)
     cliente: httpx.Client | None = field(default=None, repr=False)
     ao_gastar: AoGastar | None = field(default=None, repr=False)
+    ao_falhar: Callable[[ErroModelo], None] | None = field(default=None, repr=False)
     tentativas: int = TENTATIVAS
     limite: float = LIMITE_SEGUNDOS
 
@@ -85,6 +86,8 @@ class EmbedderOpenRouter(Embedder):
         try:
             return self.embutir(text)
         except ErroModelo as falha:
+            if self.ao_falhar:
+                self.ao_falhar(falha)
             raise EmbeddingError(str(falha), model_id=MODELO, provider=PROVEDOR) from falha
 
     def get_embedding(self, text: str) -> list[float]:
