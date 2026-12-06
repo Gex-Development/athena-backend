@@ -3,7 +3,7 @@ import unicodedata
 
 import pytest
 
-from athena.ferramentas.mascara import mascarar, sem_nome
+from athena.ferramentas.mascara import mascarar, sem_contato, sem_nome
 
 VISA = "[cartão final 1111]"
 VISA_EM_GRUPOS = "4111 1111 1111 1111"
@@ -162,3 +162,16 @@ def test_nome_do_cliente_sai_do_texto_e_palavra_parecida_fica():
 )
 def test_nome_minusculo_ou_curto_sai_e_parte_sem_contexto_fica(texto, nome, esperado):
     assert sem_nome(texto, nome) == esperado
+
+
+@pytest.mark.parametrize(
+    ("texto", "nome", "esperado"),
+    [
+        ("my name is Ana Maria de Souza and I want", None, "my name is [NAME] and I want"),
+        ("Meu nome é Ana Souza, quero cancelar", "Ana", "Meu nome é [NAME], quero cancelar"),
+        ("Nome: maria Silva", None, "Nome: [NAME]"),
+        ("the name of the product", None, "the name of the product"),
+    ],
+)
+def test_nome_inteiro_depois_da_apresentacao_sai_mesmo_sem_contato(texto, nome, esperado):
+    assert sem_contato(texto, nome) == esperado
