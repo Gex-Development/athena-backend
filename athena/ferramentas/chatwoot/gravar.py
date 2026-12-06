@@ -170,11 +170,14 @@ class Gravacao:
     def nota(self, texto: str, mensagem: int) -> None:
         alvo, _ = self._abrir()
         anterior = estado.ler_notas(self.conexao, alvo.conversa).get(mensagem)
-        ja_saiu = anterior and (anterior.id or self._achar(alvo, mensagem, anterior.sha256))
+        sha256 = resumo_da_nota(texto)
+        if self.entrada.reclassificada and (anterior is None or anterior.sha256 != sha256):
+            ja_saiu, anterior = self._achar(alvo, mensagem, sha256), None
+        else:
+            ja_saiu = anterior and (anterior.id or self._achar(alvo, mensagem, anterior.sha256))
         if not ja_saiu:
             if anterior:
                 alvo, _ = self._abrir()
-            sha256 = resumo_da_nota(texto)
             self._guardar(mensagem, sha256)
             nota_id = self._escrever(
                 lambda: self.cliente.nota_privada(

@@ -322,6 +322,7 @@ class EntradaGravacao(Modelo):
     rastreios_do_caso: list[str] = []
     leitura: dict[str, str | int | float | bool | None] = {}
     resolver: bool = False
+    reclassificada: bool = False
 
 
 class SaidaGravacao(Modelo):

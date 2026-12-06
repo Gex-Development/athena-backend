@@ -245,6 +245,7 @@ class Etapas:
             gravacao = EntradaGravacao(
                 conversa_id=contexto.entrada.mensagem.conversa_id,
                 mensagem_id=contexto.entrada.mensagem_id,
+                reclassificada=trocada,
                 atributos=campos,
                 nota_privada=None if calada else nota,
                 leitura=leitura,

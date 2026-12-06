@@ -161,6 +161,15 @@ def test_uma_nota_por_mensagem_mesmo_com_outro_texto(falso, aplicou):
     assert notas(falso) == [NOTA] * 3
 
 
+@pytest.mark.parametrize("registro", [True, False])
+def test_reclassificada_so_anota_de_novo_com_outro_texto(falso, monkeypatch, registro):
+    anotar(falso, 7, NOTA)
+    if not registro:
+        monkeypatch.setattr(estado, "ler_notas", lambda *_: {})
+    for nota in (NOTA, OUTRA, OUTRA):
+        gravar(falso, mensagem_id=7, nota_privada=nota, reclassificada=True)
+    assert notas(falso) == [NOTA, OUTRA]
+
 
 @pytest.mark.parametrize(("aplicou", "times"), [(False, [3]), (True, [4])])
 def test_time_que_nao_entrou_nao_fica_como_gravado(falso, aplicou, times):

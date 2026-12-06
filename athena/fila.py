@@ -65,16 +65,11 @@ PEDIDAS_VENCIDAS = text("""
     FOR UPDATE OF f
 """)
 REABRIR = text("""
-    WITH reaberta AS (
-        UPDATE athena.fila
-        SET estado = 'pendente', tentativas = 0, disponivel_em = now(), posse = NULL,
-            posse_ate = NULL, gravando_em = NULL, nota_em = NULL, falha_passo = NULL,
-            falha_erro = NULL
-        WHERE id = :id AND estado IN ('concluida', 'morta')
-        RETURNING conversa_id, mensagem_id
-    )
-    DELETE FROM athena.chatwoot_notas n USING reaberta r
-    WHERE n.conversa_id = r.conversa_id AND n.mensagem_id = r.mensagem_id
+    UPDATE athena.fila
+    SET estado = 'pendente', tentativas = 0, disponivel_em = now(), posse = NULL,
+        posse_ate = NULL, gravando_em = NULL, nota_em = NULL, falha_passo = NULL,
+        falha_erro = NULL
+    WHERE id = :id AND estado IN ('concluida', 'morta')
 """)
 JA_CLASSIFICADA = text("""
     SELECT EXISTS (

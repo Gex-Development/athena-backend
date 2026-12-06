@@ -301,7 +301,7 @@ def test_troca_de_time_reabre_a_ultima_mensagem_da_conversa_classificada(cliente
     with engine.connect() as conexao:
         limpa = text("SELECT tentativas, nota_em FROM athena.fila")
         assert conexao.execute(limpa).one() == (0, None)
-        assert conexao.execute(text("SELECT count(*) FROM athena.chatwoot_notas")).scalar() == 0
+        assert conexao.execute(text("SELECT count(*) FROM athena.chatwoot_notas")).scalar() == 1
 
 
 @precisa_banco
