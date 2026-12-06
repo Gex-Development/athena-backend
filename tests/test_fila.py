@@ -2,6 +2,7 @@ import dataclasses
 import os
 import threading
 import time
+from functools import partial
 from uuid import uuid4
 
 import pytest
@@ -252,6 +253,34 @@ def test_vencida_com_troca_pedida_volta_pendente_e_nao_morre(engine):
         conexao.execute(text(vencer))
 
     assert fila.recuperar_vencidas(engine, "passo", "erro") == []
+    assert estados(engine) == ["pendente"]
+
+
+def test_troca_pedida_enquanto_a_vencida_e_recuperada_nao_se_perde(engine):
+    por(engine, 100)
+    item = reivindicar(engine, CAIXAS)
+    vencer = "UPDATE athena.fila SET tentativas = 4, posse_ate = now() - interval '1 second'"
+    with engine.begin() as conexao:
+        conexao.execute(text(vencer))
+    achados = []
+    with engine.connect() as webhook, engine.connect() as olheira:
+        webhook.execute(text("SELECT id FROM athena.fila FOR UPDATE"))
+        pedido = {"passo": "entrada", "acao": "reclassificar", "fila": item.id, "time": 2}
+        registrar(webhook, 7, TipoEvento.PASSO, dados=pedido)
+        recuperar = partial(fila.recuperar_vencidas, engine, "passo", "erro")
+        rival = threading.Thread(target=lambda: achados.append(recuperar()))
+        rival.start()
+        esperando = 0
+        for _ in range(100):
+            esperando = olheira.execute(ESPERANDO).scalar_one()
+            olheira.rollback()
+            if esperando:
+                break
+            time.sleep(0.05)
+        webhook.commit()
+        rival.join(timeout=20)
+
+    assert (esperando, achados) == (1, [[]])
     assert estados(engine) == ["pendente"]
 
 
