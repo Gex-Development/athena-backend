@@ -12,6 +12,7 @@ from athena.eventos.registro import TipoEvento, registrar
 
 POSSE_SEGUNDOS = 360
 MAX_TENTATIVAS = 4
+TROCA_EM_CURSO_SEGUNDOS = 120
 ESPERAS = (30, 120, 600)
 NOME_DE_FALHA = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,79}")
 ENFILEIRAR = text("""
@@ -43,7 +44,9 @@ MESMO_TIME = text("""
     SELECT EXISTS (SELECT 1 FROM ultimo WHERE pedido = :time)
         OR (EXISTS (SELECT 1 FROM athena.chatwoot_gravacoes g
                     WHERE g.conversa_id = :conversa
-                      AND g.times @> to_jsonb(CAST(:time AS bigint)))
+                      AND (g.times = jsonb_build_array(CAST(:time AS bigint))
+                           OR g.times->-1 = to_jsonb(CAST(:time AS bigint))
+                              AND g.alterado_em > now() - make_interval(secs => :em_curso)))
             AND NOT EXISTS (SELECT 1 FROM ultimo WHERE pedido = :anterior))
 """)
 TRAVAR_ITEM = text("SELECT id FROM athena.fila WHERE id = :id AND posse = :posse FOR UPDATE")
@@ -215,6 +218,7 @@ def reclassificar(
     conexao: Connection, *, conversa_id: int, caixa_id: int, time: int, anterior: int | None = None
 ) -> int | None:
     parametros = {"conversa": conversa_id, "caixa": caixa_id, "time": time, "anterior": anterior}
+    parametros["em_curso"] = TROCA_EM_CURSO_SEGUNDOS
     ultima = conexao.execute(ULTIMA_DO_CLIENTE, parametros).one_or_none()
     if ultima is None or conexao.execute(MESMO_TIME, parametros).scalar_one():
         return None
