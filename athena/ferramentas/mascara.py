@@ -204,6 +204,19 @@ PARTICULAS = frozenset(
 
 
 DE_LUGAR = re.compile(r"\b(?i:from|in|at|near|em|no|na|desde|en|cerca de)[ \t]+$")
+INICIO = re.compile(r"(?:\A|[.!?\n])[\s\"'“(]*\Z")
+PALAVRAS_COMUNS = frozenset(
+    re.findall(
+        r"\w+",
+        "will may might can could shall should would must june april august march january"
+        " mark bill rose grace hope faith joy rich art pat sue iris summer dawn ray frank earl"
+        " guy jack chase hunter page price wood young king brown green white black gray grey"
+        " long love best good sky star rain river lake hill dean miles ward hall"
+        " maio março abril junho julho agosto rosa luz paz flor cruz dias costa santos campos"
+        " prado rocha pinto leite ramos reis rios matos neves vale mota branco preto lima"
+        " oliveira pereira carvalho nogueira serra fonte mar sol cielo flores rey",
+    )
+)
 
 
 def _qualquer(itens: list[str]) -> str:
@@ -232,19 +245,21 @@ def sem_nome(texto: str, nome: str | None, marca: str = "[NAME]") -> str:
     ]
     for padrao, troca in trocas:
         texto = re.sub(padrao, troca, texto, flags=re.IGNORECASE)
-    formas = [f for p in fortes for f in (p.capitalize(), p.upper(), p) if not f.islower()]
 
     def solta(achado: re.Match[str]) -> str:
-        antes = texto[max(0, achado.start() - 20) : achado.start()]
-        return achado[0] if DE_LUGAR.search(antes) else marca
+        antes, parte = texto[max(0, achado.start() - 20) : achado.start()], achado[0]
+        comum = parte.casefold() in PALAVRAS_COMUNS
+        if DE_LUGAR.search(antes) or (comum and (parte.islower() or INICIO.search(antes))):
+            return parte
+        return marca
 
-    return re.sub(rf"(?<!\w){_qualquer(formas)}(?!\w)", solta, texto)
+    return re.sub(rf"(?<!\w){_qualquer(fortes)}(?!\w)", solta, texto, flags=re.IGNORECASE)
 
 
 def sem_contato(texto: str, nome: str | None = None, marca: str = "[NAME]") -> str:
-    apresentado = APRESENTACAO.sub(lambda achado: achado[1] + marca, sem_nome(texto, nome, marca))
-    sem_dados = ENDERECO.sub("[endereço]", mascarar(apresentado))
-    sem_email = EMAIL.sub("[e-mail]", sem_dados)
+    sem_email = sem_nome(EMAIL.sub("[e-mail]", texto), nome, marca)
+    apresentado = APRESENTACAO.sub(lambda achado: achado[1] + marca, sem_email)
+    sem_email = ENDERECO.sub("[endereço]", mascarar(apresentado))
     return TELEFONE.sub(
         lambda achado: achado[0] if sem_email[: achado.start()].endswith("#") else "[telefone]",
         sem_email,
