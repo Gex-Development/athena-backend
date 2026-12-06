@@ -161,6 +161,14 @@ def test_uma_nota_por_mensagem_mesmo_com_outro_texto(falso, aplicou):
     assert notas(falso) == [NOTA] * 3
 
 
+
+@pytest.mark.parametrize(("aplicou", "times"), [(False, [3]), (True, [4])])
+def test_time_que_nao_entrou_nao_fica_como_gravado(falso, aplicou, times):
+    gravar(falso)
+    perder_resposta(falso, "assignments", aplicou, celula="retencao")
+    assert estado.ler_ultima(None, 702).times == times
+
+
 @pytest.mark.parametrize(("aplicou", "ficam"), [(True, [COM_TIME]), (False, [OUTRA])])
 def test_texto_novo_depois_da_resposta_perdida_nao_repete_a_nota(falso, aplicou, ficam):
     perder_resposta(falso, "messages", aplicou, rele=False)

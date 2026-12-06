@@ -112,10 +112,17 @@ class Gravacao:
         if alvo.time != time:
             ultima = self._salvar(ultima, times=[alvo.time, time])
             salvar = partial(self._salvar, ultima, times=[time])
-            self._escrever(lambda: self.cliente.definir_time(alvo, time, self.prazo, salvar))
+            self._escrever(
+                lambda: self.cliente.definir_time(alvo, time, self.prazo, salvar),
+                partial(self._sem_troca, alvo.time),
+            )
         else:
             self._salvar(ultima, times=[time])
         self.gravados.append(estado.CELULA)
+
+    def _sem_troca(self, antes: int | None, lido: Alvo) -> None:
+        if lido.time == antes:
+            self._salvar(estado.ler_ultima(self.conexao, lido.conversa), times=[antes])
 
     def tentar(self, passo: Callable[[], None], nome: str) -> avisos.Desfecho | None:
         try:
