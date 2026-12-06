@@ -131,7 +131,7 @@ def test_percentual_da_oferta_sai_sem_expoente(percentual, escrito):
 def test_nome_do_cliente_chega_ao_modelo_como_marcador():
     caso = briefing(
         cliente="Ana Souza",
-        mensagens_do_cliente="meu nome é ana souza",
+        mensagens_do_cliente="meu nome é ana souza, ana@x.com, +1 305 555 0199",
         respostas_da_equipe="Hi Ana, sorry",
     )
 
@@ -139,4 +139,4 @@ def test_nome_do_cliente_chega_ao_modelo_como_marcador():
 
     marcados = [dados[c] for c in ("cliente", "mensagens_do_cliente", "respostas_da_equipe")]
     marca = "[nome do cliente]"
-    assert marcados == [marca, f"meu nome é {marca}", f"Hi {marca}, sorry"]
+    assert marcados == [marca, f"meu nome é {marca}, [e-mail], [telefone]", f"Hi {marca}, sorry"]
