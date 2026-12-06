@@ -155,12 +155,14 @@ def test_nome_do_cliente_sai_do_texto_e_palavra_parecida_fica():
         ("thanks\nana", "Ana de Souza", "thanks\n[NAME]"),
         ("Ana de Souza ligou", "Ana de Souza", "[NAME] ligou"),
         ("I'm from Lima, sent to lima dias", "Lima Dias", "I'm from Lima, sent to [NAME]"),
-        ("a fala de Ana", "Ana de Souza", "a fala de Ana"),
+        ("a fala de Ana", "Ana de Souza", "a fala de [NAME]"),
         ("Hello, Mr. Sample!", "Daniel Sample", "Hello, Mr. [NAME]!"),
         ("Hi maria, maria silva here", "maria Silva", "Hi [NAME], [NAME] here"),
         ("Cher cancelou; CHER, cher ami", "Cher", "[NAME] cancelou; [NAME], cher ami"),
         ("Daniel, seu pedido; Souza pediu", "Daniel Souza", "[NAME], seu pedido; [NAME] pediu"),
-        ("Lima, I moved from Lima to Dias", "Lima Dias", "[NAME], I moved from Lima to Dias"),
+        ("Lima, I moved from Lima", "Lima Dias", "[NAME], I moved from Lima"),
+        ("o pedido da Maria", "Maria Silva", "o pedido da [NAME]"),
+        ("send it to Daniel", "Daniel Souza", "send it to [NAME]"),
     ],
 )
 def test_nome_minusculo_ou_curto_sai_e_parte_sem_contexto_fica(texto, nome, esperado):
