@@ -44,14 +44,13 @@ from athena.ferramentas.contratos import (
     SaidaConhecimento,
     SaidaGravacao,
 )
-from athena.ferramentas.mascara import sem_nome
+from athena.ferramentas.mascara import NOME_DO_CLIENTE, sem_nome
 from athena.ferramentas.regras import guarda_flood
 from athena.identificacao.janela import NOVA_YORK
 
 logger = logging.getLogger("athena.agentes")
 
 DO_MOTIVO = frozenset({"ia_motivo", "ia_submotivo", "ia_confianca"})
-NOME_DO_CLIENTE = "[nome do cliente]"
 
 
 def sem_motivo[T](campos: dict[str, T]) -> dict[str, T]:

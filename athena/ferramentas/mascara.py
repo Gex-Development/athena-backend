@@ -2,6 +2,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, replace
 
+NOME_DO_CLIENTE = "[nome do cliente]"
 CADEIA = re.compile(r"\+?\d+(?:[\W_]+\d+)*")
 GRUPO = re.compile(r"\d+")
 LIGACAO = r"code|number|n[úu]mero|do[\W_]{1,5}cart[ãa]o|is|es|é|eh"
@@ -157,16 +158,39 @@ def mascarar(texto: str) -> str:
     return CVV.sub(r"\1\2***", sem_cartao)
 
 
+DEIXAS_DE_NOME = (
+    r"my name is|my name's|name is|i am|i'm|i’m|im|this is|it's|it is|signed|regards|thanks"
+    r"|thank you|sincerely|cheers|best|hi|hello|hey|dear|meu nome é|meu nome e|me chamo|eu sou"
+    r"|sou a|sou o|aqui é|olá|ola|oi|prezada|prezado|caro|cara|att|atenciosamente|obrigada"
+    r"|obrigado|mi nombre es|me llamo|soy|hola|estimada|estimado|saludos|gracias|mr|mrs|ms|miss"
+    r"|sr|sra|srta|dr|dra"
+)
+
+
+def _qualquer(itens: list[str]) -> str:
+    return "(?:" + "|".join(map(re.escape, sorted(set(itens), key=len, reverse=True))) + ")"
+
+
 def sem_nome(texto: str, nome: str | None, marca: str = "[NAME]") -> str:
     if not nome or "@" in nome or any(letra.isdigit() for letra in nome):
         return texto
-    nome = unicodedata.normalize("NFC", nome)
-    partes = {p for p in re.split(r"[^\w']+", nome) if len(p) >= 3 and p[0].isalpha()}
-    formas: set[str] = set()
-    for parte in partes:
-        formas |= {parte.capitalize(), parte.upper()} | (set() if parte.islower() else {parte})
-    if not formas:
+    nome, texto = unicodedata.normalize("NFC", nome), unicodedata.normalize("NFC", texto)
+    partes = [p for p in re.split(r"[^\w']+", nome) if p and p[0].isalpha()]
+    fortes = [p for p in partes if not p.islower()] or partes
+    if not fortes:
         return texto
-    ordem = sorted(formas, key=len, reverse=True)
-    padrao = r"(?<!\w)(?:" + "|".join(map(re.escape, ordem)) + r")(?!\w)"
-    return re.sub(padrao, marca, texto)
+    fracas = [p for p in partes if p not in fortes]
+    parte, meio = _qualquer(fortes), r"(?:[ \t]*-[ \t]*|[ \t]+)"
+    entre = rf"(?:{meio}{_qualquer(fracas)})*" if fracas else ""
+    trocas = [
+        (rf"(?<!\w){parte}(?:{entre}{meio}{parte})+(?!\w)", lambda _: marca),
+        (
+            rf"(\b(?:{DEIXAS_DE_NOME})(?:[ \t]*[.,:\-][ \t]*|[ \t]+)){parte}(?!\w)",
+            lambda achado: achado[1] + marca,
+        ),
+        (rf"(?<!\w){parte}(?='s\b)", lambda _: marca),
+        (rf"(?m)^([ \t\-–—]*){parte}(?=[ \t.,!]*$)", lambda achado: achado[1] + marca),
+    ]
+    for padrao, troca in trocas:
+        texto = re.sub(padrao, troca, texto, flags=re.IGNORECASE)
+    return texto
