@@ -5,14 +5,17 @@ import pytest
 
 from athena.conhecimento.padroes import Secao, dividir, secoes_dos_padroes
 from athena.ferramentas.conhecimento import (
+    MAX_CARACTERES,
+    MAX_NO_CHAT,
     MAX_TRECHOS,
     buscar_conhecimento,
+    com_abertas,
     escolher,
     ordenar,
     procurados,
     termos,
 )
-from athena.ferramentas.contratos import EntradaConhecimento
+from athena.ferramentas.contratos import EntradaConhecimento, SaidaConhecimento
 
 
 def titulos(pergunta="", motivo=None):
@@ -23,14 +26,20 @@ def titulos(pergunta="", motivo=None):
 @pytest.mark.parametrize(
     ("pergunta", "motivo", "primeiro"),
     [
-        ("Qual a taxa de reposição de estoque?", None, "Garantia de Satisfação e devolução"),
         ("limite de caracteres do SMS", None, "SMS"),
         ("ameaças de chargebacks", None, "Chargeback (prioridade máxima)"),
         ("relatou reação", "saude", "Saúde (cuidado obrigatório)"),
+        ("", "arrependimento", "Outras reclamações"),
     ],
 )
-def test_acha_a_secao_certa_entre_as_cinco_primeiras(pergunta, motivo, primeiro):
-    assert primeiro in titulos(pergunta, motivo)[:MAX_TRECHOS]
+def test_acha_a_secao_certa_em_primeiro_por_pergunta_ou_motivo(pergunta, motivo, primeiro):
+    assert titulos(pergunta, motivo)[0] == primeiro
+
+
+def test_taxa_de_reposicao_traz_a_garantia_entre_as_cinco():
+    achados = titulos("Qual a taxa de reposição de estoque?")
+
+    assert "Garantia de Satisfação e devolução" in achados[:MAX_TRECHOS]
 
 
 @pytest.mark.parametrize(
@@ -57,7 +66,7 @@ def test_escolha_pede_nota_minima_corta_abaixo_de_40_por_cento_e_respeita_o_teto
 
 
 def test_mensagem_anterior_pesa_metade_e_os_parentes_entram_mais_leves():
-    pesos = procurados(EntradaConhecimento(pergunta="garantia"), anterior="rastreio")
+    pesos = procurados(EntradaConhecimento(pergunta="garantia", anterior="rastreio"))
 
     garantia, rastreio, devolucao, envio = termos("garantia rastreio devolução envio")
     assert (pesos[garantia], pesos[rastreio]) == (1.0, 0.5)
@@ -114,3 +123,17 @@ def test_devolve_ate_cinco_secoes_inteiras_por_palavras_sem_rede_e_sem_a_pergunt
     assert all(publicados[t.titulo] == t.texto for t in saida.trechos)
     assert {t.fonte for t in saida.trechos} == {"padroes-gex.md"}
     assert "frase-inventada" not in caplog.text + repr(saida)
+
+
+def test_chat_fica_no_teto_de_trechos_e_avisa_o_pedido_curto_que_nao_abriu():
+    secoes = secoes_dos_padroes()
+    grandes = [s.titulo for s in sorted(secoes, key=lambda s: -len(s.texto))[:6]]
+    busca = buscar_conhecimento(EntradaConhecimento(pergunta="reembolso"))
+
+    cheia = com_abertas(busca, grandes, secoes)
+    curta = com_abertas(SaidaConhecimento(trechos=[]), ["e", "cha"], secoes)
+
+    assert len(cheia.trechos) == MAX_NO_CHAT
+    assert sum(len(t.texto) for t in cheia.trechos) <= MAX_CARACTERES
+    assert [t.titulo for t in curta.trechos] == ["Chargeback (prioridade máxima)"]
+    assert curta.nao_abertas == ["e"] and "SMS" in curta.disponiveis

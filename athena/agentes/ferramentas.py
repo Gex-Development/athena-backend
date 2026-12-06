@@ -34,7 +34,7 @@ from athena.ferramentas.chatwoot.leitura import ClienteLeitura
 from athena.ferramentas.chatwoot.registro import ferramentas_chatwoot
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.classificar import classificar_conversa
-from athena.ferramentas.conhecimento import abrir, buscar_conhecimento, com_abertas
+from athena.ferramentas.conhecimento import buscar_conhecimento, com_abertas
 from athena.ferramentas.contratos import (
     Canal,
     Classificacao,
@@ -71,7 +71,6 @@ SEM_CONVERSA = "Não achei essa conversa nas caixas liberadas."
 SEM_MENSAGEM = "Essa conversa não tem mensagem pública."
 SEM_PEDIDO = "Não achei um pedido só com esse código. Confira o código e a plataforma."
 DE_VARIOS = "Esse código não é de um pedido só. Informe o código do pedido que o cliente cita."
-MAX_NO_CHAT = 3
 
 
 def motivo_do_catalogo(motivo: str) -> str:
@@ -119,6 +118,9 @@ class DaPergunta(Argumentos):
         description="Títulos (ou parte deles) das seções dos Padrões GEX a abrir.",
     )
     motivo: Motivo | None = Field(default=None, description="Motivo do contato.")
+    anterior: str = Field(
+        default="", description="A pergunta anterior do analista, quando esta depende dela."
+    )
 
 
 class DoRisco(Argumentos):
@@ -301,11 +303,10 @@ class Caixa:
         )
 
     def conhecimento(self, entrada: DaPergunta) -> BaseModel:
-        pedido = EntradaConhecimento(pergunta=entrada.pergunta, motivo=entrada.motivo)
-        saida = buscar_conhecimento(pedido)
-        secoes = secoes_dos_padroes()
-        livre = saida.model_copy(update={"trechos": saida.trechos[:MAX_NO_CHAT]})
-        return com_abertas(livre, abrir(entrada.secoes, secoes), secoes)
+        pedido = EntradaConhecimento(
+            pergunta=entrada.pergunta, motivo=entrada.motivo, anterior=entrada.anterior
+        )
+        return com_abertas(buscar_conhecimento(pedido), entrada.secoes, secoes_dos_padroes())
 
     def com_ia(self) -> list[Ferramenta]:
         if self.leitor is None or not self.sensor.chave:
@@ -351,8 +352,9 @@ class Caixa:
             ),
             ferramenta(
                 "buscar_conhecimento",
-                "Trechos dos Padrões GEX sobre um assunto ou pelos títulos das seções. Sem "
-                "nada achado, devolve os títulos disponíveis.",
+                "Até 3 trechos dos Padrões GEX sobre um assunto ou pelos títulos das seções. "
+                "Sem nada achado, ou com título que não abriu (nao_abertas), devolve os "
+                "títulos disponíveis.",
                 DaPergunta,
                 self.conhecimento,
             ),

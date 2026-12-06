@@ -1,13 +1,15 @@
 import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from functools import cache
+from itertools import takewhile
 from math import log
 
 from athena.conhecimento.padroes import ARQUIVO, Secao, normalizar, secoes_dos_padroes
 from athena.ferramentas.contratos import EntradaConhecimento, SaidaConhecimento, TrechoConhecimento
 
 MAX_TRECHOS = 5
+MAX_NO_CHAT = 3
 MAX_ABERTAS = 6
 MAX_CARACTERES = 9000
 PESO_DO_TITULO = 3
@@ -20,6 +22,7 @@ K1 = 1.2
 B = 0.75
 PALAVRA = re.compile(r"[a-z0-9]+")
 MIN_LETRAS = 3
+MIN_PEDIDO = 3
 RAIZ = 5
 PESO_DO_RASCUNHO = 0.6
 LISTA_DE_COMUNS = """que com para por uma uns umas dos das nos nas num numa pelo pela pelos pelas
@@ -74,9 +77,9 @@ def pesar(texto: str, peso: float, pesos: dict[str, float]) -> None:
             guardar(pesos, parente, peso * PESO_DO_PARENTE)
 
 
-def procurados(entrada: EntradaConhecimento, anterior: str = "") -> dict[str, float]:
+def procurados(entrada: EntradaConhecimento) -> dict[str, float]:
     pesos: dict[str, float] = {}
-    pesar(anterior, PESO_DA_ANTERIOR, pesos)
+    pesar(entrada.anterior, PESO_DA_ANTERIOR, pesos)
     pesar(f"{entrada.pergunta} {entrada.motivo or ''}", 1.0, pesos)
     if PEDIDO_DE_TEXTO.search(normalizar(entrada.pergunta)):
         for termo in DO_RASCUNHO:
@@ -112,26 +115,29 @@ def ordenar(secoes: Sequence[Secao], pesos: Mapping[str, float]) -> list[tuple[f
     return sorted((par for par in notas if par[0] > 0), key=lambda par: -par[0])
 
 
+def no_teto[T: (Secao, TrechoConhecimento)](itens: Iterable[T], maximo: int) -> list[T]:
+    escolhidos: list[T] = []
+    usados = 0
+    for item in itens:
+        if len(escolhidos) >= maximo:
+            break
+        if escolhidos and usados + len(item.texto) > MAX_CARACTERES:
+            continue
+        escolhidos.append(item)
+        usados += len(item.texto)
+    return escolhidos
+
+
 def escolher(ordenadas: Sequence[tuple[float, Secao]]) -> list[Secao]:
     if not ordenadas or ordenadas[0][0] < NOTA_MINIMA:
         return []
     piso = ordenadas[0][0] * FRACAO_DA_MELHOR
-    escolhidas: list[Secao] = []
-    usados = 0
-    for nota, secao in ordenadas:
-        if len(escolhidas) >= MAX_TRECHOS or nota < piso:
-            break
-        if escolhidas and usados + len(secao.texto) > MAX_CARACTERES:
-            continue
-        escolhidas.append(secao)
-        usados += len(secao.texto)
-    return escolhidas
+    fortes = takewhile(lambda par: par[0] >= piso, ordenadas)
+    return no_teto((secao for _, secao in fortes), MAX_TRECHOS)
 
 
-def por_palavras(
-    entrada: EntradaConhecimento, secoes: Sequence[Secao], anterior: str = ""
-) -> list[Secao]:
-    return escolher(ordenar(secoes, procurados(entrada, anterior)))
+def por_palavras(entrada: EntradaConhecimento, secoes: Sequence[Secao]) -> list[Secao]:
+    return escolher(ordenar(secoes, procurados(entrada)))
 
 
 def trecho(secao: Secao) -> TrechoConhecimento:
@@ -139,32 +145,37 @@ def trecho(secao: Secao) -> TrechoConhecimento:
 
 
 def achar(pedido: str, secoes: Sequence[Secao]) -> Secao | None:
-    chave = normalizar(pedido).strip()
+    chave = " ".join(normalizar(pedido).split())
+    if len(chave) < MIN_PEDIDO:
+        return None
+    comeca = re.compile(rf"(?<![a-z0-9]){re.escape(chave)}")
     titulos = [(normalizar(secao.titulo), secao) for secao in secoes]
-    testes = (str.__eq__, lambda titulo, c: c in titulo, lambda titulo, c: titulo in c)
+    testes = (str.__eq__, lambda titulo, _: comeca.search(titulo), lambda titulo, c: titulo in c)
     achadas = (secao for teste in testes for titulo, secao in titulos if teste(titulo, chave))
-    return next(achadas, None) if chave else None
+    return next(achadas, None)
 
 
-def abrir(pedidos: Sequence[str], secoes: Sequence[Secao]) -> list[Secao]:
-    achadas = (achar(pedido, secoes) for pedido in pedidos[:MAX_ABERTAS])
-    return list(dict.fromkeys(secao for secao in achadas if secao is not None))
+def abrir(pedidos: Sequence[str], secoes: Sequence[Secao]) -> tuple[list[Secao], list[str]]:
+    achadas = [(pedido, achar(pedido, secoes)) for pedido in pedidos[:MAX_ABERTAS]]
+    abertas = list(dict.fromkeys(secao for _, secao in achadas if secao is not None))
+    return abertas, [pedido for pedido, secao in achadas if secao is None]
 
 
 def com_abertas(
-    saida: SaidaConhecimento, abertas: Sequence[Secao], secoes: Sequence[Secao]
+    saida: SaidaConhecimento, pedidos: Sequence[str], secoes: Sequence[Secao]
 ) -> SaidaConhecimento:
+    abertas, fechados = abrir(pedidos, secoes)
     titulos = {secao.titulo for secao in abertas}
-    trechos = [*map(trecho, abertas), *(t for t in saida.trechos if t.titulo not in titulos)]
-    disponiveis = [] if trechos else [secao.titulo for secao in secoes]
-    return saida.model_copy(update={"trechos": trechos, "disponiveis": disponiveis})
+    juntos = [*map(trecho, abertas), *(t for t in saida.trechos if t.titulo not in titulos)]
+    trechos = no_teto(juntos, MAX_NO_CHAT)
+    disponiveis = [] if trechos and not fechados else [secao.titulo for secao in secoes]
+    mudanca = {"trechos": trechos, "disponiveis": disponiveis, "nao_abertas": fechados}
+    return saida.model_copy(update=mudanca)
 
 
 def buscar_conhecimento(
-    entrada: EntradaConhecimento,
-    secoes: tuple[Secao, ...] | None = None,
-    anterior: str = "",
+    entrada: EntradaConhecimento, secoes: tuple[Secao, ...] | None = None
 ) -> SaidaConhecimento:
     atuais = secoes_dos_padroes() if secoes is None else secoes
-    escolhidas = por_palavras(entrada, atuais, anterior)
+    escolhidas = por_palavras(entrada, atuais)
     return SaidaConhecimento(trechos=[trecho(secao) for secao in escolhidas[:MAX_TRECHOS]])

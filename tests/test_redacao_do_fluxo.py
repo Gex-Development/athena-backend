@@ -22,8 +22,8 @@ from athena.agentes.redacao import (
     idioma_de,
     montar_briefing,
     nome_escrito,
+    padroes_com,
 )
-from athena.conhecimento.padroes import ARQUIVO
 from athena.eventos.medicao import Medicao, Passo
 from athena.ferramentas.contratos import Canal, Oferta, Rastreio, TrechoConhecimento
 from athena.ferramentas.registro import ErroEntrada
@@ -289,7 +289,7 @@ def test_texto_aprovado_leva_os_valores_ja_conferidos_e_a_medicao():
     saida, modelo, medicao = redigir(CERTA, trechos=[trecho])
 
     assert (saida.texto, saida.sem_texto) == (INGLES, None)
-    padroes = ARQUIVO.read_text(encoding="utf-8")
+    padroes = padroes_com([trecho], Canal.EMAIL)
     assert saida.valores_conhecidos == valores_do_caso(briefing(), padroes).conhecidos
     assert (medicao.chamadas_ia, medicao.custo_usd, medicao.modelo) == (1, 0.01, "autor/usado")
     [corpo] = modelo.corpos

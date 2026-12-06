@@ -40,7 +40,7 @@ Fonte: Treinamento GEX + Qualidade GEX (manual consolidado atualizado em 29/09/2
 - **Valor sem taxas.** O percentual é calculado sobre o valor do produto daquele pedido, sem taxas, impostos e frete. O total cobrado com taxas pode aparecer para descrever o que o cliente pagou, nunca como base do percentual. Sem o valor sem taxas nos dados, use o valor do pedido e avise o analista, fora do texto ao cliente, que ele pode incluir taxas.
 - **Percentual abaixo de 10% na primeira oferta**, começando em 5%. Exceção: cliente irritado, atritado ou ameaçando chargeback, que segue as faixas de "Chargeback" e de "Retenção: sequência obrigatória" (15% a 20%).
 - **Escalada só depois de recusa**, de 5 em 5 pontos, sempre sobre a mesma base.
-- Na mensagem: o pedido citado pelo código, o valor do produto sem taxas usado como base, o percentual e o valor exato em US$ dessa base. Exemplo: "5% do valor do produto de US$ 348,00, ou seja, US$ 17,40".
+- Na mensagem: o pedido citado pelo código, o valor do produto sem taxas usado como base, o percentual e o valor exato em US$ dessa base. Exemplo: "X% do valor do produto sem taxas do pedido, ou seja, o valor correspondente".
 - **Sem oferta definida pelo analista, não pergunte a ele o percentual nem o pedido**: com o caso claro, aplique estas regras (o pedido citado pelo cliente ou, sem indicação, o upsell/upgrade, e 5%) e entregue a resposta pronta. O analista ajusta depois, se quiser.
 
 ## Ordem no primeiro contato (regra do dono, 2026-11-26; prevalece sobre as Diretrizes)
