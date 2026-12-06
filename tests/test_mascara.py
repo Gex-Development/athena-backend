@@ -138,9 +138,25 @@ def test_texto_enorme_volta_igual_e_rapido(texto):
 
 def test_nome_do_cliente_sai_do_texto_e_palavra_parecida_fica():
     texto = "Hi, I'm ANA Inventada. Anastasia told me Ana's order will be late"
-    esperado = "Hi, I'm [NAME] [NAME]. Anastasia told me [NAME]'s order will be late"
+    esperado = "Hi, I'm [NAME]. Anastasia told me [NAME]'s order will be late"
     assert sem_nome(texto, "Ana Inventada") == esperado
     decomposto = unicodedata.normalize("NFD", "Mary-Jane José")
-    assert sem_nome("Mary e José", decomposto) == "[NAME] e [NAME]"
+    assert sem_nome("Dear mary-jane josé, Mary e José", decomposto) == "Dear [NAME], Mary e José"
     assert sem_nome(texto, None) == sem_nome(texto, "will") == texto
     assert sem_nome("ok com 559", "a@b.com") == sem_nome("ok com 559", "+1 559 363") == "ok com 559"
+
+
+@pytest.mark.parametrize(
+    ("texto", "nome", "esperado"),
+    [
+        ("meu nome é ana souza", "Ana Souza", "meu nome é [NAME]"),
+        ("hi, ed here. ED LI", "Ed Li", "hi, [NAME] here. [NAME]"),
+        ("thanks\nana", "Ana de Souza", "thanks\n[NAME]"),
+        ("Ana de Souza ligou", "Ana de Souza", "[NAME] ligou"),
+        ("I'm from Lima, sent to lima dias", "Lima Dias", "I'm from Lima, sent to [NAME]"),
+        ("a fala de Ana", "Ana de Souza", "a fala de Ana"),
+        ("Hello, Mr. Sample!", "Daniel Sample", "Hello, Mr. [NAME]!"),
+    ],
+)
+def test_nome_minusculo_ou_curto_sai_e_parte_sem_contexto_fica(texto, nome, esperado):
+    assert sem_nome(texto, nome) == esperado
