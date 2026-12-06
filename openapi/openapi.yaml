@@ -73,6 +73,7 @@ paths:
   /agente/cortes: { $ref: "caminhos/controle.yaml#/cortes" }
   /agente/regras: { $ref: "caminhos/conhecimento.yaml#/regras" }
   /agente/regras/item: { $ref: "caminhos/conhecimento.yaml#/regra" }
+  /agente/regras/restaurar: { $ref: "caminhos/conhecimento.yaml#/restaurar" }
   /integracoes/planilhas: { $ref: "caminhos/integracoes.yaml#/planilhas" }
   /integracoes/planilhas/iniciar: { $ref: "caminhos/integracoes.yaml#/planilhasIniciar" }
   /integracoes/planilhas/callback: { $ref: "caminhos/integracoes.yaml#/planilhasCallback" }

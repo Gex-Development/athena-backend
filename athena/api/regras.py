@@ -19,8 +19,12 @@ from athena.conhecimento.carga import SecaoNaoGravada
 from athena.conhecimento.edicao import (
     MAX_CARACTERES,
     MAX_TITULO,
+    RegraApagada,
     RegraInvalida,
+    RegraNaoEncontrada,
     TituloParecido,
+    apagar_regra,
+    restaurar_regra,
     salvar_regra,
 )
 from athena.conhecimento.padroes import EtiquetasInvalidas, limpar_titulo, secoes_do_arquivo
@@ -31,6 +35,8 @@ from athena.sensor.catalogo import VERSAO_CATALOGO, CatalogoInvalido
 SEM_TABELA = frozenset({"42P01", "42703"})
 NAO_FEITO = {
     "editar": "a regra não foi salva",
+    "apagar": "a regra não foi apagada",
+    "restaurar": "a regra não foi restaurada",
 }
 SALVAS = text(
     "SELECT titulo, regra, alterado_por, alterado_em, apagada FROM athena.regras ORDER BY titulo"
@@ -58,6 +64,10 @@ class ListaDeRegras(BaseModel):
 class PedidoDeRegra(BaseModel):
     titulo: str = Field(min_length=1, max_length=MAX_TITULO)
     texto: str = Field(min_length=1, max_length=MAX_CARACTERES)
+
+
+class PedidoDeTitulo(BaseModel):
+    titulo: str = Field(min_length=1, max_length=MAX_TITULO)
 
 
 class RegraSalva(BaseModel):
@@ -167,9 +177,14 @@ def mudar(
             return fazer(base_carregada(engine, settings, cliente, medicao, falhas))
     except RegraInvalida as falha:
         raise erro(422, f"Dados inválidos: {falha}.", "invalid_request") from None
+    except RegraNaoEncontrada:
+        raise erro(404, "Regra não encontrada.", "not_found") from None
     except TituloParecido as falha:
         mensagem = f'Já existe a regra "{falha.existente}". Use o título como está na lista.'
         raise erro(409, mensagem, "titulo_parecido") from None
+    except RegraApagada:
+        mensagem = "A regra está apagada. Restaure a regra antes de editar."
+        raise erro(409, mensagem, "regra_apagada") from None
     except SecaoNaoGravada as falha:
         servidor = True
         logger.warning("A base de conhecimento recusou a regra: %s", falha)
@@ -211,3 +226,33 @@ def salvar(
 
     alterada = mudar(engine, settings, cliente, fazer, "editar")
     return RegraSalva(titulo=nome, alterada=alterada)
+
+
+@router.delete("/item")
+def apagar(
+    admin: Admin,
+    engine: Banco,
+    settings: Annotated[Settings, Depends(get_settings)],
+    cliente: Annotated[httpx.Client | None, Depends(http_do_embedding)],
+    titulo: Titulo,
+) -> RegraSalva:
+    def fazer(base: Knowledge | None) -> bool:
+        return apagar_regra(engine, titulo, admin.email, base)
+
+    alterada = mudar(engine, settings, cliente, fazer, "apagar")
+    return RegraSalva(titulo=limpar_titulo(titulo), alterada=alterada)
+
+
+@router.post("/restaurar")
+def restaurar(
+    admin: Admin,
+    engine: Banco,
+    settings: Annotated[Settings, Depends(get_settings)],
+    cliente: Annotated[httpx.Client | None, Depends(http_do_embedding)],
+    pedido: PedidoDeTitulo,
+) -> RegraSalva:
+    def fazer(base: Knowledge | None) -> bool:
+        return restaurar_regra(engine, pedido.titulo, admin.email, base)
+
+    alterada = mudar(engine, settings, cliente, fazer, "restaurar")
+    return RegraSalva(titulo=limpar_titulo(pedido.titulo), alterada=alterada)

@@ -16,7 +16,7 @@ from tests.test_rota_planilhas import entrar
 
 banco, base, engine = test_regras.banco, test_regras.base, test_regras.engine
 ROTA = "/v1/agente/regras"
-ITEM = f"{ROTA}/item"
+ITEM, RESTAURAR = f"{ROTA}/item", f"{ROTA}/restaurar"
 CHEFE, ANALISTA = "chefe@gexcorp.com.br", "analista@gexcorp.com.br"
 
 
@@ -121,3 +121,29 @@ def test_quem_nao_e_admin_nao_edita_e_pedido_recusado_nao_grava(cliente, banco):
     assert "além da linha de título" in so_titulo.json()["error"]
     assert test_regras.ler_historico(banco) == []
     assert secoes_atuais(banco) is secoes_dos_padroes()
+
+
+@test_eventos.precisa_banco
+def test_admin_apaga_e_restaura_a_regra_com_historico(cliente, banco, base):
+    secao = secoes_dos_padroes()[0]
+    titulo = {"titulo": secao.titulo}
+    assert carga.carregar_base(base[0], padroes_etiquetados()) == []
+    entrar(cliente, CHEFE)
+
+    apagada = cliente.delete(ITEM, params=titulo)
+    lida = cliente.get(ITEM, params=titulo).json()
+    editada = cliente.put(ITEM, json=titulo | {"texto": "Texto novo."})
+    restaurada = cliente.post(RESTAURAR, json=titulo)
+    inexistente = cliente.post(RESTAURAR, json={"titulo": "Regra que não existe"})
+
+    assert apagada.json() == titulo | {"alterada": True}
+    assert (lida["apagada"], lida["texto"], lida["alteradoPor"]) == (True, secao.texto, CHEFE)
+    assert (editada.status_code, editada.json()["code"]) == (409, "regra_apagada")
+    assert restaurada.json() == titulo | {"alterada": True}
+    assert (inexistente.status_code, inexistente.json()["code"]) == (404, "not_found")
+    assert cliente.get(ITEM, params=titulo).json()["apagada"] is False
+    itens = test_regras.ler_historico(banco)
+    assert [(item.acao, item.alterado_por) for item in itens] == [
+        ("restaurar", CHEFE),
+        ("apagar", CHEFE),
+    ]

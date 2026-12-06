@@ -8,7 +8,13 @@ from sqlalchemy import text
 from athena.agentes.redacao import Redator
 from athena.conhecimento import carga
 from athena.conhecimento.base import montar_base
-from athena.conhecimento.edicao import RegraInvalida, salvar_regra
+from athena.conhecimento.edicao import (
+    RegraApagada,
+    RegraInvalida,
+    apagar_regra,
+    restaurar_regra,
+    salvar_regra,
+)
 from athena.conhecimento.padroes import Secao, padroes_etiquetados, secoes_dos_padroes
 from athena.conhecimento.regras import juntar, regras_etiquetadas, secoes_atuais
 from athena.eventos.medicao import Medicao, Passo
@@ -34,7 +40,7 @@ GRAVAR = text(
     "VALUES (:titulo, :regra, 'ana@gex.test', :apagada)"
 )
 HISTORICO = text(
-    "SELECT titulo, antes, depois, alterado_por, alterado_em FROM athena.regras_historico "
+    "SELECT titulo, antes, depois, alterado_por, alterado_em, acao FROM athena.regras_historico "
     "WHERE CAST(:titulo AS text) IS NULL OR titulo = :titulo ORDER BY id DESC"
 )
 
@@ -184,3 +190,45 @@ def test_regra_que_a_base_recusa_ou_sem_autor_nao_e_salva(banco, base):
     assert ler_historico(banco) == []
     assert secoes_atuais(banco) is secoes_dos_padroes()
     assert na_base(montada)[secao.titulo] == secao.texto
+
+
+@test_eventos.precisa_banco
+def test_regra_apagada_sai_do_agente_e_restaurada_volta_com_o_historico(banco, base):
+    montada = base[0]
+    pares = padroes_etiquetados()
+    secao = pares[0][0]
+    assert carga.carregar_base(montada, pares) == []
+
+    assert apagar_regra(banco, secao.titulo, ANA, montada)
+    assert not apagar_regra(banco, secao.titulo, ANA, montada)
+    with pytest.raises(RegraApagada):
+        salvar_regra(banco, secao.titulo, "Texto novo.", ANA, montada)
+
+    assert secao.titulo not in {atual.titulo for atual in secoes_atuais(banco)}
+    assert secao.texto not in {atual.texto for atual in secoes_atuais(banco)}
+    assert secao.titulo not in na_base(montada)
+
+    assert restaurar_regra(banco, secao.titulo, BIA, montada)
+    assert not restaurar_regra(banco, secao.titulo, BIA, montada)
+    assert secoes_atuais(banco)[0] == secao
+    assert na_base(montada)[secao.titulo] == secao.texto
+
+    vistas = [(a.acao, a.antes, a.depois, a.alterado_por) for a in ler_historico(banco)]
+    assert vistas == [("restaurar", None, secao.texto, BIA), ("apagar", secao.texto, None, ANA)]
+
+
+@test_eventos.precisa_banco
+def test_restaurar_secao_sem_edicao_volta_a_ler_o_arquivo_de_agora(banco, monkeypatch):
+    secao, *resto = secoes_dos_padroes()
+    assert apagar_regra(banco, secao.titulo, ANA)
+    corrigida = Secao(secao.titulo, f"{secao.texto}\n\nCorreção do deploy.")
+    for modulo in ("edicao", "regras"):
+        lugar = f"athena.conhecimento.{modulo}.secoes_do_arquivo"
+        monkeypatch.setattr(lugar, lambda *_: (corrigida, *resto))
+
+    assert restaurar_regra(banco, secao.titulo, BIA)
+
+    assert secoes_atuais(banco)[0] == corrigida
+    with banco.connect() as conexao:
+        assert conexao.execute(text("SELECT count(*) FROM athena.regras")).scalar() == 0
+    assert ler_historico(banco)[0].depois == corrigida.texto

@@ -51,7 +51,8 @@ regra:
       Título que não existe cria uma regra nova, que vale para todos os motivos. Texto sem linha de
       título ganha `### <título>`; o limite de 20.000 caracteres conta essa linha. Quando a base
       vetorial já tem carga, a seção é gravada nela antes de salvar. Nada é salvo nos erros: 409
-      `titulo_parecido` (o título só difere de um existente por maiúscula ou acento), 502
+      `titulo_parecido` (o título só difere de um existente por maiúscula ou acento), 409
+      `regra_apagada` (a regra está apagada e precisa ser restaurada antes), 502
       `base_recusou` (a base vetorial não aceitou a seção) e
       503 (`base_indisponivel` sem chave, chave recusada, sem saldo ou sem ZDR; `sem_migracao`;
       `catalogo_invalido`; `etiquetas_invalidas`; `indisponivel` com o banco fora).
@@ -79,6 +80,79 @@ regra:
       "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "409": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "422": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "502": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "503": { $ref: "../componentes.yaml#/components/responses/Erro" }
+  delete:
+    tags: [Conhecimento]
+    summary: Apaga uma regra sem perder o texto
+    x-estabilidade: firme
+    x-implementada: true
+    x-papel: admin
+    description: |
+      Tira a regra da base do agente (busca e redator) a partir da mensagem seguinte e grava no
+      histórico o texto apagado, o e-mail da sessão e a data. A regra continua na lista com
+      `apagada` verdadeiro e volta pela rota de restaurar. Regra já apagada volta com `alterada`
+      falso. Nada é apagado nos erros 502 `base_recusou` e
+      503 (`base_indisponivel` sem chave, chave recusada, sem saldo ou sem ZDR; `sem_migracao`;
+      `catalogo_invalido`; `etiquetas_invalidas`; `indisponivel` com o banco fora).
+    parameters:
+      - { name: titulo, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+    responses:
+      "200":
+        description: O título, sem marcação, e se houve mudança
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [titulo, alterada]
+              properties:
+                titulo: { type: string }
+                alterada: { type: boolean }
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "404": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "422": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "502": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "503": { $ref: "../componentes.yaml#/components/responses/Erro" }
+
+restaurar:
+  post:
+    tags: [Conhecimento]
+    summary: Restaura uma regra apagada
+    x-estabilidade: firme
+    x-implementada: true
+    x-papel: admin
+    description: |
+      Devolve a regra à base do agente e grava no histórico o texto restaurado, o e-mail da
+      sessão e a data. Seção do arquivo apagada sem edição volta com o texto atual do arquivo;
+      regra editada volta com o último texto salvo. Regra que não está apagada volta com
+      `alterada` falso. Nada muda nos erros 502 `base_recusou` e
+      503 (`base_indisponivel` sem chave, chave recusada, sem saldo ou sem ZDR; `sem_migracao`;
+      `catalogo_invalido`; `etiquetas_invalidas`; `indisponivel` com o banco fora).
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [titulo]
+            properties:
+              titulo: { type: string, minLength: 1, maxLength: 200 }
+    responses:
+      "200":
+        description: O título, sem marcação, e se houve mudança
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [titulo, alterada]
+              properties:
+                titulo: { type: string }
+                alterada: { type: boolean }
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "404": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "422": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "502": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "503": { $ref: "../componentes.yaml#/components/responses/Erro" }
