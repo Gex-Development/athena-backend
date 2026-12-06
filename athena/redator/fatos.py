@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any
 
+from athena.ferramentas.mascara import NOME_DO_CLIENTE, sem_nome
 from athena.redator.briefing import Briefing, PedidoDoBriefing
 from athena.redator.pedidos import pedido_da_oferta, pedido_indicado
 
@@ -40,6 +41,10 @@ def dados_para_o_modelo(briefing: Briefing) -> dict[str, Any]:
         exclude_none=True,
         exclude={"personalizacao", "oferta", "pedidos", "ficha_do_produto", "pedido_a_cancelar"},
     )
+    dados["cliente"] = NOME_DO_CLIENTE
+    for campo in ("mensagens_do_cliente", "respostas_da_equipe"):
+        if campo in dados:
+            dados[campo] = sem_nome(dados[campo], briefing.cliente, NOME_DO_CLIENTE)
     if briefing.pedidos:
         dados["pedidos"] = [dados_do_pedido(pedido) for pedido in briefing.pedidos]
     if indicado := pedido_indicado(briefing):

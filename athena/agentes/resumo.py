@@ -129,7 +129,7 @@ class Resumidor:
         except (RedatorIndisponivel, ErroModelo) as falha:
             logger.warning("Resumo da conversa não gerado (%s)", type(falha).__name__)
             return None
-        return limpar_resumo(lida.conteudo)
+        return limpar_resumo(sem_nome(lida.conteudo, entrada.nome, "[cliente]"))
 
     def sem_tempo(self, _: Entrada, __: Medicao) -> None:
         logger.warning("Resumo da conversa não gerado (prazo)")
