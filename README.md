@@ -80,6 +80,18 @@ O comando grava cada seção dos Padrões como um documento da base, com as etiq
 
 O fluxo ainda não consulta a base: `buscar_conhecimento` segue na busca por palavras.
 
+### Busca por palavras
+
+`por_palavras` em `athena/ferramentas/conhecimento.py` é a busca do passo de conhecimento do fluxo, que recebe até 5 seções, e da ferramenta `buscar_conhecimento` do chat, que recebe até 3, como a `padroes_ler` da V1. Ela faz o mesmo que `selectSections` do `knowledge.js` da V1 (BM25 com k1 1,2 e b 0,75, título valendo 3 vezes):
+
+- **Palavras:** sem acento e sem maiúscula, com 3 letras ou mais, reduzidas às 5 primeiras letras (reembolso, reembolsar e reembolsos viram `reemb`); números ficam inteiros. Antes, as palavras em inglês do cliente viram a palavra em português (customer vira cliente, order vira pedido, refund vira reembolso). As palavras comuns e as do dia a dia do suporte (pedido, valor, cliente, dados, produto, status, analista) não contam, e palavra presente em mais de 45% das seções também não.
+- **Sinônimos por raiz, com direção:** a raiz da esquerda procura também as da direita, com peso 0,6 (por exemplo, `reemb` procura `estor` e `devol`; `taxa` procura `repos` e `devol`; `frasc` procura `unida` e `lacra`; `email` procura `rascu` e `assin`). A lista é a mesma da V1.
+- **Pedido de texto:** pergunta que pede resposta, rascunho, e-mail, SMS, macro ou mensagem também procura `rascu`, `estru`, `padra`, `mensa`, `assin` e `ouro`, com peso 0,6, para trazer as seções de estrutura da mensagem.
+- **Mensagem anterior:** `buscar_conhecimento(..., anterior=)` aceita a mensagem anterior, com peso 0,5, para pergunta curta que depende do contexto. Hoje nenhum chamador passa esse parâmetro.
+- **Corte:** sem seção com nota 3 ou mais, nada volta (pergunta de dado, não de regra). Entram só as seções com pelo menos 40% da nota da melhor, até 5, e até 9.000 caracteres somados.
+- **Espelho da V1 (05/12):** nas 50 perguntas do gabarito e em 8 perguntas comuns de suporte, a V2 devolve as mesmas seções, na mesma ordem, que a V1 sobre o mesmo `padroes-gex.md` (58 de 58).
+- **Abrir pelo título:** a ferramenta também recebe `secoes`, até 6 títulos ou partes de título (sem acento e sem diferença de maiúscula: título igual, depois título que contém o pedido, depois pedido que contém o título). As seções abertas vêm primeiro, sem repetir as achadas pela pergunta. Sem nenhum trecho, a saída traz em `disponiveis` todos os títulos atuais.
+
 ## Leva semanal das leituras incertas
 
 ```bash

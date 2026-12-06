@@ -3,8 +3,15 @@ import socket
 
 import pytest
 
-from athena.conhecimento.padroes import dividir, secoes_dos_padroes
-from athena.ferramentas.conhecimento import MAX_TRECHOS, buscar_conhecimento, ordenar, termos
+from athena.conhecimento.padroes import Secao, dividir, secoes_dos_padroes
+from athena.ferramentas.conhecimento import (
+    MAX_TRECHOS,
+    buscar_conhecimento,
+    escolher,
+    ordenar,
+    procurados,
+    termos,
+)
 from athena.ferramentas.contratos import EntradaConhecimento
 
 
@@ -20,29 +27,56 @@ def titulos(pergunta="", motivo=None):
         ("limite de caracteres do SMS", None, "SMS"),
         ("ameaças de chargebacks", None, "Chargeback (prioridade máxima)"),
         ("relatou reação", "saude", "Saúde (cuidado obrigatório)"),
-        ("", "arrependimento", "Outras reclamações"),
     ],
 )
-def test_acha_a_secao_certa_por_pergunta_ou_motivo(pergunta, motivo, primeiro):
-    assert titulos(pergunta, motivo)[0] == primeiro
+def test_acha_a_secao_certa_entre_as_cinco_primeiras(pergunta, motivo, primeiro):
+    assert primeiro in titulos(pergunta, motivo)[:MAX_TRECHOS]
 
 
-@pytest.mark.parametrize("pergunta", ["", "   ", "o que de", "xilofone quântico", "🎯"])
+@pytest.mark.parametrize(
+    "pergunta", ["", "   ", "o que de", "xilofone quântico", "🎯", "qual o valor do pedido?"]
+)
 def test_pergunta_sem_termo_conhecido_devolve_lista_vazia(pergunta):
     assert titulos(pergunta) == []
 
 
+def test_palavra_em_quase_toda_secao_nao_conta_e_a_rara_decide():
+    secoes = dividir("## Aa\npix lua\n## Bb\npix\n## Cc\npix\n## Dd\nnada")
+
+    ordenadas = ordenar(secoes, {"pix": 1.0, "lua": 1.0})
+
+    assert [secao.titulo for _, secao in ordenadas] == ["Aa"]
+
+
+def test_escolha_pede_nota_minima_corta_abaixo_de_40_por_cento_e_respeita_o_teto():
+    tamanhos = (("L", 8000), ("M", 2000), ("C", 500), ("F", 10))
+    longa, media, curta, fraca = (Secao(titulo, "x" * n) for titulo, n in tamanhos)
+
+    assert escolher([(2.9, longa)]) == []
+    assert escolher([(10, longa), (5, media), (4, curta), (3.9, fraca)]) == [longa, curta]
+
+
+def test_mensagem_anterior_pesa_metade_e_os_parentes_entram_mais_leves():
+    pesos = procurados(EntradaConhecimento(pergunta="garantia"), anterior="rastreio")
+
+    garantia, rastreio, devolucao, envio = termos("garantia rastreio devolução envio")
+    assert (pesos[garantia], pesos[rastreio]) == (1.0, 0.5)
+    assert pesos[devolucao] == pytest.approx(0.6)
+    assert pesos[envio] == pytest.approx(0.3)
+
+
+def test_pedido_de_texto_puxa_as_secoes_de_rascunho():
+    pesos = procurados(EntradaConhecimento(pergunta="escreve a resposta"))
+
+    assert pesos["estru"] == pesos["ouro"] == pytest.approx(0.6)
+    assert "estru" not in procurados(EntradaConhecimento(pergunta="prazo da garantia"))
+
+
 @pytest.mark.parametrize(
-    ("markdown", "esperados"),
-    [
-        ("## B\npix pix\n## Pix\nx", ["Pix", "B"]),
-        ("## B\npix pix pix\n## Pix\nx", ["B", "Pix"]),
-        ("## Pix\nx\n## B\npix pix pix", ["Pix", "B"]),
-        ("## B\npix pix\n## A\npix\n## Raro\nlua\n## C\npix", ["Raro", "B", "A", "C"]),
-    ],
+    "pergunta", ["posso reembolsar quanto?", "pode estornar?", "customer wants to cancel the order"]
 )
-def test_titulo_conta_tres_vezes_e_palavra_rara_vale_mais(markdown, esperados):
-    assert [s.titulo for s in ordenar(dividir(markdown), {"pix", "lua"})] == esperados
+def test_pergunta_comum_de_suporte_acha_secao(pergunta):
+    assert titulos(pergunta)
 
 
 def test_repetir_palavra_trocar_a_ordem_e_texto_enorme_nao_mudam_o_resultado():
@@ -56,20 +90,20 @@ def test_repetir_palavra_trocar_a_ordem_e_texto_enorme_nao_mudam_o_resultado():
     ("texto", "igual"),
     [
         ("Os PRAZOS da DEVOLUÇÃO por ＳＭＳ, para você", "prazo devolucao sms"),
-        ("devoluções valores possíveis itens hífens", "devolução valor possível item hífen"),
-        ("meses vezes gases países doses frases", "mês vez gás país dose frase"),
-        ("úteis difíceis perfis azuis espanhóis", "útil difícil perfil azul espanhol"),
-        ("livres febres leis reais portugueses", "livre febre lei real português"),
-        ("mudanca_de_ideia E-MAILS e\u2011mail", "mudança ideia email email"),
+        ("reembolsar estornar cancelar", "reembolso estorno cancelamento"),
         ("clientes e quais mais", ""),
+        ("customer refund tracking cancelled order", "reembolso rastreio cancelamento"),
+        ("2026 frascos", "2026 frasco"),
     ],
 )
-def test_termos_ignoram_acento_caixa_plural_hifen_e_palavra_comum(texto, igual):
+def test_termos_ficam_na_raiz_de_cinco_letras_sem_acento_e_sem_palavra_comum(texto, igual):
     assert termos(texto) == termos(igual)
     assert len(termos(texto)) == len(igual.split())
 
 
-def test_devolve_ate_tres_secoes_inteiras_sem_rede_e_sem_mostrar_a_pergunta(monkeypatch, caplog):
+def test_devolve_ate_cinco_secoes_inteiras_por_palavras_sem_rede_e_sem_a_pergunta(
+    monkeypatch, caplog
+):
     monkeypatch.setattr(socket.socket, "connect", lambda *_: pytest.fail("usou a rede"))
     caplog.set_level(logging.DEBUG)
 

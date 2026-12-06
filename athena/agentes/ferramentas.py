@@ -24,6 +24,7 @@ from athena.agentes.modelos import Avaliacao, Irritacao, SaidaOferta
 from athena.agentes.pedido import Fontes
 from athena.config.painel import campo_com_erro
 from athena.config.settings import Settings
+from athena.conhecimento.padroes import secoes_dos_padroes
 from athena.eventos.medicao import Medicao, Passo, gravar_medicao
 from athena.ferramentas import conteudo
 from athena.ferramentas.banco import ferramentas_do_banco
@@ -33,7 +34,7 @@ from athena.ferramentas.chatwoot.leitura import ClienteLeitura
 from athena.ferramentas.chatwoot.registro import ferramentas_chatwoot
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot, Prazo
 from athena.ferramentas.classificar import classificar_conversa
-from athena.ferramentas.conhecimento import buscar_conhecimento
+from athena.ferramentas.conhecimento import abrir, buscar_conhecimento, com_abertas
 from athena.ferramentas.contratos import (
     Canal,
     Classificacao,
@@ -70,6 +71,7 @@ SEM_CONVERSA = "Não achei essa conversa nas caixas liberadas."
 SEM_MENSAGEM = "Essa conversa não tem mensagem pública."
 SEM_PEDIDO = "Não achei um pedido só com esse código. Confira o código e a plataforma."
 DE_VARIOS = "Esse código não é de um pedido só. Informe o código do pedido que o cliente cita."
+MAX_NO_CHAT = 3
 
 
 def motivo_do_catalogo(motivo: str) -> str:
@@ -110,7 +112,12 @@ class DaBusca(Argumentos):
 
 
 class DaPergunta(Argumentos):
-    pergunta: str = Field(min_length=1, description="O que procurar nos Padrões GEX.")
+    pergunta: str = Field(default="", description="O que procurar nos Padrões GEX.")
+    secoes: list[str] = Field(
+        default_factory=list,
+        max_length=6,
+        description="Títulos (ou parte deles) das seções dos Padrões GEX a abrir.",
+    )
     motivo: Motivo | None = Field(default=None, description="Motivo do contato.")
 
 
@@ -295,7 +302,10 @@ class Caixa:
 
     def conhecimento(self, entrada: DaPergunta) -> BaseModel:
         pedido = EntradaConhecimento(pergunta=entrada.pergunta, motivo=entrada.motivo)
-        return buscar_conhecimento(pedido)
+        saida = buscar_conhecimento(pedido)
+        secoes = secoes_dos_padroes()
+        livre = saida.model_copy(update={"trechos": saida.trechos[:MAX_NO_CHAT]})
+        return com_abertas(livre, abrir(entrada.secoes, secoes), secoes)
 
     def com_ia(self) -> list[Ferramenta]:
         if self.leitor is None or not self.sensor.chave:
@@ -341,7 +351,8 @@ class Caixa:
             ),
             ferramenta(
                 "buscar_conhecimento",
-                "Trechos dos Padrões GEX sobre um assunto.",
+                "Trechos dos Padrões GEX sobre um assunto ou pelos títulos das seções. Sem "
+                "nada achado, devolve os títulos disponíveis.",
                 DaPergunta,
                 self.conhecimento,
             ),

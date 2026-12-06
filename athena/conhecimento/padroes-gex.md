@@ -1,6 +1,6 @@
 # Padrões de atendimento da GEX (núcleo da base de conhecimento)
 
-Fonte: Treinamento GEX + Qualidade GEX (manual consolidado atualizado em 29/09/2026). Em conflito entre materiais, vale a regra mais recente. Use estes padrões em **toda** resposta e em **todo** rascunho para cliente. Os clientes da GEX compram produtos (suplementos) vendidos e entregues nos EUA, por plataformas como BuyGoods, Cartpanda, PagAmerican, Digistore e ClickBank; nunca misture o processo de uma plataforma com o de outra.
+Fonte: Treinamento GEX + Qualidade GEX (manual consolidado atualizado em 29/09/2026). Em conflito entre materiais, vale a regra mais recente. Use estes padrões em **toda** resposta e em **todo** rascunho para cliente. Os clientes da GEX compram produtos (suplementos) vendidos e entregues nos EUA, por mais de uma plataforma de venda; nunca misture o processo de uma plataforma com o de outra.
 
 ## Padrão de rascunho para o cliente
 
@@ -60,7 +60,7 @@ Verificar conversas anteriores → filtro "Meus Casos" → pesquisar o pedido no
 - **Garantia de Satisfação:** período de teste de **30 dias** de uso contínuo (é a "garantia de 30 dias" citada nas Diretrizes: o cliente pode testar, ou levar o rótulo ao médico, com segurança) dentro da janela de **60 dias** a partir da compra para iniciar uma devolução. Só depois do teste, sem resultados, o cliente aciona suporte ou reembolso.
 - Só frascos **lacrados** são elegíveis a reembolso. O reembolso não inclui frete nem taxas alfandegárias. Frete de devolução por conta do cliente (aprox. US$ 18–30).
 - **Taxa de reposição de estoque de 20%** sobre o valor total do pedido, em **todos** os casos (inclusive sem uso). Explique como custo operacional (logística reversa, inspeção, reprocessamento, administrativo), nunca como multa ou punição.
-- **Sempre pergunte quantas unidades foram usadas antes de calcular ou informar qualquer valor.** Unidades abertas são descontadas pelo valor unitário. Exemplo: kit de 6 por US$ 294 → US$ 49 por unidade; usou 1 → desconta US$ 49 e aplica os 20%. Faça a conta passo a passo e confira duas vezes.
+- **Sempre pergunte quantas unidades foram usadas antes de calcular ou informar qualquer valor.** Unidades abertas são descontadas pelo valor unitário. Exemplo: kit de 6 unidades → valor pago no pedido ÷ 6 por unidade; usou 1 → desconta o valor de 1 unidade e aplica os 20%. Faça a conta passo a passo e confira duas vezes.
 - Saldo pago em até **30 dias úteis** após o pacote chegar ao armazém e as deduções serem aplicadas. Deixe isso destacado.
 - **Prazos do reembolso, em sequência (são etapas diferentes, não se contradizem):** 1) a GEX emite o reembolso em até 30 dias úteis depois que o pacote chega ao armazém e as deduções são aplicadas; 2) depois de emitido, o banco ou a operadora do cartão leva de 5 a 10 dias úteis para mostrar o crédito na fatura (é o prazo que a FAQ dos produtos informa). Ao cliente, informe as duas etapas nessa ordem.
 - Cliente quer devolver antes dos 30 dias: pode haver exceção, priorizando reembolso parcial; sugira presentear, doar ou guardar para uso futuro (validade longa). Nunca obrigue o consumo.
@@ -81,7 +81,6 @@ Verificar conversas anteriores → filtro "Meus Casos" → pesquisar o pedido no
 3. **Argumentação, bônus digital (ebooks), Área VIP e Plano 3D** na sequência: explicar fórmula, ingredientes e ciência; o Plano 3D costuma ser vendido por especialistas e está sendo concedido gratuitamente. Uso recomendado contínuo de 3 a 6 meses (ou 9 a 13 semanas).
 4. Brinde (ex.: 1 unidade de produto complementar) só como exceção pontual.
 - Se o cliente recusar: reformule a argumentação com outras palavras, mantendo ou aumentando o incentivo conforme o histórico.
-- Valor unitário de referência para comparar: US$ 89 por unidade.
 
 ### Outras reclamações
 - Encontrou mais barato: riscos de falsificação, venda exclusiva no site oficial; reembolso parcial se necessário.
@@ -112,6 +111,10 @@ Relato de reação, alergia, restrição médica ou medicação: registrar, orie
 7. Furar a ordem da fila ou fracionar mensagens.
 8. Processar reembolso com valor ou elegibilidade incorretos.
 Diante de dúvida crítica (saúde, reembolso, estoque, garantia, dados): não improvise; oriente o analista a conferir a política e acionar a liderança.
+
+## ClickBank
+
+Em pedido da ClickBank, não cite taxa nenhuma ao cliente, nem a taxa administrativa de 20%. Apresente a oferta só pelo valor que ele recebe.
 
 ## Células
 SAC (pedido, rastreio, modo de uso, composição; encaminha cancelamento para Retenção e cálculo de reembolso/devolução para BackOffice) · Retenção (evitar devolução com a sequência acima) · BackOffice (taxa de 20%, cálculo, garantia, devolução) · SMS (canal de apoio) · Célula 48h · LogiCall. Só indique transferência quando o setor de destino for o responsável.
@@ -179,7 +182,7 @@ Toda resposta gerada para o cliente segue uma estrutura de 5 blocos fundamentais
 * **Situação:** Cliente pede cancelamento, mas o pedido já foi postado/etiquetado.
 * **Padrão de Mensagem:**
   1. Agradecer e validar a frustração do cliente.
-  2. Informar que o produto **já está a caminho** (com número de rastreio USPS/DHL se disponível).
+  2. Informar que o produto **já está a caminho** (com o número de rastreio, se disponível).
   3. Explicar o transtorno de precisar ir aos correios fazer devolução.
   4. Apresentar o reembolso parcial (% + valor em $) + bônus VIP (quando aplicável).
   5. CTA de confirmação simples (*"Responda apenas com 'SIM' ou 'ACEITO'"*).
@@ -244,7 +247,7 @@ A IA constrói as respostas seguindo um funil persuasivo de 6 etapas, projetado 
 
 ### D. Transparência Estratégica (A "Dor" da Devolução Física)
 *   **Padrão:** Apresentar a matemática desvantajosa da logística reversa.
-    *   *Taxa administrativa de 20%* (calculada em valor exato, ex: `US$ 58,80`).
+    *   *Taxa administrativa de 20%* (calculada em valor exato, em US$).
     *   *Custos de frete* do próprio bolso do cliente (US$ 18 a US$ 30).
     *   *Aviso em MAIÚSCULAS:* O estorno do saldo restante SÓ OCORRE EM ATÉ 30 DIAS úteis após a inspeção no armazém.
 *   **Objetivo:** Fazer o cliente perceber racionalmente que devolver o produto físico resultará em perda de dinheiro, burocracia e perda de tempo.

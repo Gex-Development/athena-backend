@@ -70,7 +70,7 @@ def test_rascunho_certo_passa_nos_tres_idiomas_do_cliente():
         ("I can refund US$ 500 to you.", {"checagem"}),
         ("I can refund $18 to you.", {"checagem"}),
         ("I can refund 500 bucks.", {"checagem"}),
-        ("You get US$ 49.00 for each one.", {"checagem"}),
+        ("You get US$ 30.00 for each one.", {"checagem"}),
         ("The upsell is yours.", {"checagem"}),
         ("I can refund your whole purchase, US$ 348.00.", {"checagem", "oferta"}),
         ("We have 99 bottles for you.", {"numero"}),

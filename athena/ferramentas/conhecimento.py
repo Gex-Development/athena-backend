@@ -1,59 +1,170 @@
 import re
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from functools import cache
 from math import log
 
 from athena.conhecimento.padroes import ARQUIVO, Secao, normalizar, secoes_dos_padroes
 from athena.ferramentas.contratos import EntradaConhecimento, SaidaConhecimento, TrechoConhecimento
 
-MAX_TRECHOS = 3
+MAX_TRECHOS = 5
+MAX_ABERTAS = 6
+MAX_CARACTERES = 9000
 PESO_DO_TITULO = 3
-SATURACAO = 1.5
+PESO_DO_PARENTE = 0.6
+PESO_DA_ANTERIOR = 0.5
+NOTA_MINIMA = 3
+FRACAO_DA_MELHOR = 0.4
+FRACAO_COMUM = 0.45
+K1 = 1.2
+B = 0.75
 PALAVRA = re.compile(r"[a-z0-9]+")
-EMAIL = re.compile(r"\be[^\w\s]mail")
 MIN_LETRAS = 3
-REDUCOES = ((r"oes$", "ao"), (r"(?:ns|m)$", "n"), (r"(?<=\w{3})[es]+$", ""), (r"[ei]?[il]$", "i"))
-LISTA_DE_COMUNS = """uma com para por que como qual quais quando onde dos das nos nas aos pelo
-pela pelos pelas seu sua seus suas ele ela eles elas isso esse essa esses essas este esta estes
-estas mas mais nao sim sem ser foi tem ter pode posso deve vai ate sobre voce voces cliente
-clientes the and for you your with"""
+RAIZ = 5
+PESO_DO_RASCUNHO = 0.6
+LISTA_DE_COMUNS = """que com para por uma uns umas dos das nos nas num numa pelo pela pelos pelas
+como mais menos sem sob ele ela eles elas voce voces seu sua seus suas meu minha nosso nossa isso
+isto esse essa este esta aquele aquela ser sao foi era sera tem ter tinha vai vou pode podem deve
+sobre entre quando onde qual quais quem tambem muito the and for with you your this that from are
+was not but all can has have will just wants want pedido pedidos valor valores cliente clientes
+dados produto produtos status analista"""
 COMUNS = frozenset(LISTA_DE_COMUNS.split())
+LISTA_DO_INGLES = """customer=cliente customers=cliente refund=reembolso refunds=reembolso
+refunded=reembolso return=devolucao returns=devolucao returned=devolucao warranty=garantia
+guarantee=garantia tracking=rastreio track=rastreio shipping=envio shipped=envio delivery=entrega
+delivered=entrega cancel=cancelamento cancellation=cancelamento charge=cobranca charged=cobranca
+order=pedido bottle=frasco bottles=frasco money=reembolso doctor=medico allergy=alergia
+reaction=reacao"""
+DO_INGLES = dict(par.split("=") for par in LISTA_DO_INGLES.split())
+LISTA_DE_PARENTES = """refun=reemb,estor reemb=estor,devol estor=reemb money=reemb retur=devol
+devol=reemb,garan garan=devol,satis warra=garan guara=garan prazo=garan,dias track=rastr
+rastr=envio,entre shipp=envio,rastr entre=envio,rastr charg=contes,disput dispu=charg
+conte=charg cance=reten,reemb cancel=reten desco=reemb,reten ofert=reten,reemb upsel=upgra,reten
+upgra=upsel medic=saude saude=medic,reaca alerg=saude,reaca reaca=saude sms=sms email=rascu,assin
+respo=rascu rascu=respo,assin macro=rascu,padra taxa=repos,devol repos=taxa estoq=repos,taxa
+frasc=unida,lacra unida=frasc"""
+PARENTES = {
+    termo: lista.split(",")
+    for termo, lista in (par.split("=") for par in LISTA_DE_PARENTES.split())
+}
+PEDIDO_DE_TEXTO = re.compile(
+    r"\b(resposta|rascunho|responder|responde|escreve|escrever|redigir|redija|e-?mail|sms|macro"
+    r"|mensagem pra|mensagem para|monte|monta|draft|reply)\b"
+)
+DO_RASCUNHO = ("rascu", "estru", "padra", "mensa", "assin", "ouro")
 
 
-def reduzir(palavra: str) -> str:
-    for fim, troca in REDUCOES:
-        palavra = re.sub(fim, troca, palavra)
-    return palavra
+def raiz(palavra: str) -> str:
+    return palavra if palavra.isdigit() else palavra[:RAIZ]
 
 
 def termos(texto: str) -> list[str]:
-    palavras = PALAVRA.findall(EMAIL.sub("email", normalizar(texto)))
-    return [reduzir(p) for p in palavras if len(p) >= MIN_LETRAS and p not in COMUNS]
+    palavras = (DO_INGLES.get(p, p) for p in PALAVRA.findall(normalizar(texto)))
+    return [raiz(p) for p in palavras if len(p) >= MIN_LETRAS and p not in COMUNS]
+
+
+def guardar(pesos: dict[str, float], termo: str, peso: float) -> None:
+    pesos[termo] = max(pesos.get(termo, 0.0), peso)
+
+
+def pesar(texto: str, peso: float, pesos: dict[str, float]) -> None:
+    for termo in termos(texto):
+        guardar(pesos, termo, peso)
+        for parente in PARENTES.get(termo, ()):
+            guardar(pesos, parente, peso * PESO_DO_PARENTE)
+
+
+def procurados(entrada: EntradaConhecimento, anterior: str = "") -> dict[str, float]:
+    pesos: dict[str, float] = {}
+    pesar(anterior, PESO_DA_ANTERIOR, pesos)
+    pesar(f"{entrada.pergunta} {entrada.motivo or ''}", 1.0, pesos)
+    if PEDIDO_DE_TEXTO.search(normalizar(entrada.pergunta)):
+        for termo in DO_RASCUNHO:
+            guardar(pesos, termo, PESO_DO_RASCUNHO)
+    return pesos
 
 
 @cache
 def contar(secao: Secao) -> Counter[str]:
-    return Counter(termos(secao.titulo) * PESO_DO_TITULO + termos(secao.texto.partition("\n")[2]))
+    return Counter(termos(secao.titulo) * PESO_DO_TITULO + termos(secao.texto))
 
 
-def nota(secao: Secao, pesos: dict[str, float]) -> float:
-    vezes = contar(secao)
-    return sum(peso * vezes[t] / (vezes[t] + SATURACAO) for t, peso in pesos.items())
-
-
-def ordenar(secoes: tuple[Secao, ...], procurados: set[str]) -> list[Secao]:
+def ordenar(secoes: Sequence[Secao], pesos: Mapping[str, float]) -> list[tuple[float, Secao]]:
+    total = len(secoes)
     com_o_termo = Counter(termo for secao in secoes for termo in contar(secao))
-    conhecidos = sorted(procurados & com_o_termo.keys())
-    pesos = {termo: log(1 + len(secoes) / com_o_termo[termo]) for termo in conhecidos}
-    com_nota = [(nota(secao, pesos), secao) for secao in secoes]
-    return [s for n, s in sorted(com_nota, key=lambda par: -par[0]) if n > 0]
+    tamanhos = [contar(secao).total() for secao in secoes]
+    media = sum(tamanhos) / total if total and sum(tamanhos) else 1.0
+    uteis = {
+        termo: peso * log(1 + (total - vezes + 0.5) / (vezes + 0.5))
+        for termo, peso in pesos.items()
+        if 0 < (vezes := com_o_termo[termo]) <= total * FRACAO_COMUM
+    }
+    notas = []
+    for secao, tamanho in zip(secoes, tamanhos, strict=True):
+        contagem = contar(secao)
+        ajuste = K1 * (1 - B + B * tamanho / media)
+        nota = sum(
+            peso * contagem[termo] * (K1 + 1) / (contagem[termo] + ajuste)
+            for termo, peso in uteis.items()
+            if contagem[termo]
+        )
+        notas.append((nota, secao))
+    return sorted((par for par in notas if par[0] > 0), key=lambda par: -par[0])
 
 
-def buscar_conhecimento(entrada: EntradaConhecimento) -> SaidaConhecimento:
-    procurados = {*termos(entrada.pergunta), *termos(entrada.motivo or "")}
-    achadas = ordenar(secoes_dos_padroes(), procurados)
-    trechos = [
-        TrechoConhecimento(titulo=secao.titulo, texto=secao.texto, fonte=ARQUIVO.name)
-        for secao in achadas[:MAX_TRECHOS]
-    ]
-    return SaidaConhecimento(trechos=trechos)
+def escolher(ordenadas: Sequence[tuple[float, Secao]]) -> list[Secao]:
+    if not ordenadas or ordenadas[0][0] < NOTA_MINIMA:
+        return []
+    piso = ordenadas[0][0] * FRACAO_DA_MELHOR
+    escolhidas: list[Secao] = []
+    usados = 0
+    for nota, secao in ordenadas:
+        if len(escolhidas) >= MAX_TRECHOS or nota < piso:
+            break
+        if escolhidas and usados + len(secao.texto) > MAX_CARACTERES:
+            continue
+        escolhidas.append(secao)
+        usados += len(secao.texto)
+    return escolhidas
+
+
+def por_palavras(
+    entrada: EntradaConhecimento, secoes: Sequence[Secao], anterior: str = ""
+) -> list[Secao]:
+    return escolher(ordenar(secoes, procurados(entrada, anterior)))
+
+
+def trecho(secao: Secao) -> TrechoConhecimento:
+    return TrechoConhecimento(titulo=secao.titulo, texto=secao.texto, fonte=ARQUIVO.name)
+
+
+def achar(pedido: str, secoes: Sequence[Secao]) -> Secao | None:
+    chave = normalizar(pedido).strip()
+    titulos = [(normalizar(secao.titulo), secao) for secao in secoes]
+    testes = (str.__eq__, lambda titulo, c: c in titulo, lambda titulo, c: titulo in c)
+    achadas = (secao for teste in testes for titulo, secao in titulos if teste(titulo, chave))
+    return next(achadas, None) if chave else None
+
+
+def abrir(pedidos: Sequence[str], secoes: Sequence[Secao]) -> list[Secao]:
+    achadas = (achar(pedido, secoes) for pedido in pedidos[:MAX_ABERTAS])
+    return list(dict.fromkeys(secao for secao in achadas if secao is not None))
+
+
+def com_abertas(
+    saida: SaidaConhecimento, abertas: Sequence[Secao], secoes: Sequence[Secao]
+) -> SaidaConhecimento:
+    titulos = {secao.titulo for secao in abertas}
+    trechos = [*map(trecho, abertas), *(t for t in saida.trechos if t.titulo not in titulos)]
+    disponiveis = [] if trechos else [secao.titulo for secao in secoes]
+    return saida.model_copy(update={"trechos": trechos, "disponiveis": disponiveis})
+
+
+def buscar_conhecimento(
+    entrada: EntradaConhecimento,
+    secoes: tuple[Secao, ...] | None = None,
+    anterior: str = "",
+) -> SaidaConhecimento:
+    atuais = secoes_dos_padroes() if secoes is None else secoes
+    escolhidas = por_palavras(entrada, atuais, anterior)
+    return SaidaConhecimento(trechos=[trecho(secao) for secao in escolhidas[:MAX_TRECHOS]])
