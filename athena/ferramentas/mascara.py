@@ -203,9 +203,7 @@ PARTICULAS = frozenset(
 )
 
 
-DE_LUGAR = re.compile(
-    r"\b(?i:from|in|at|to|near|of|em|no|na|de|do|da|para|desde|en|cerca de)[ \t]+$"
-)
+DE_LUGAR = re.compile(r"\b(?i:from|in|at|near|em|no|na|desde|en|cerca de)[ \t]+$")
 
 
 def _qualquer(itens: list[str]) -> str:
@@ -237,7 +235,8 @@ def sem_nome(texto: str, nome: str | None, marca: str = "[NAME]") -> str:
     formas = [f for p in fortes for f in (p.capitalize(), p.upper(), p) if not f.islower()]
 
     def solta(achado: re.Match[str]) -> str:
-        return achado[0] if DE_LUGAR.search(achado.string[: achado.start()]) else marca
+        antes = texto[max(0, achado.start() - 20) : achado.start()]
+        return achado[0] if DE_LUGAR.search(antes) else marca
 
     return re.sub(rf"(?<!\w){_qualquer(formas)}(?!\w)", solta, texto)
 
