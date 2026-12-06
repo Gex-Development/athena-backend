@@ -167,6 +167,11 @@ DEIXAS_DE_NOME = (
 )
 
 
+PARTICULAS = frozenset(
+    {"da", "de", "do", "das", "dos", "e", "van", "von", "der", "del", "la", "di"}
+)
+
+
 def _qualquer(itens: list[str]) -> str:
     return "(?:" + "|".join(map(re.escape, sorted(set(itens), key=len, reverse=True))) + ")"
 
@@ -176,10 +181,10 @@ def sem_nome(texto: str, nome: str | None, marca: str = "[NAME]") -> str:
         return texto
     nome, texto = unicodedata.normalize("NFC", nome), unicodedata.normalize("NFC", texto)
     partes = [p for p in re.split(r"[^\w']+", nome) if p and p[0].isalpha()]
-    fortes = [p for p in partes if not p.islower()] or partes
+    fortes = [p for p in partes if p.casefold() not in PARTICULAS]
     if not fortes:
         return texto
-    fracas = [p for p in partes if p not in fortes]
+    fracas = [p for p in partes if p.casefold() in PARTICULAS]
     parte, meio = _qualquer(fortes), r"(?:[ \t]*-[ \t]*|[ \t]+)"
     entre = rf"(?:{meio}{_qualquer(fracas)})*" if fracas else ""
     trocas = [

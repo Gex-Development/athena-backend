@@ -156,6 +156,7 @@ def test_nome_do_cliente_sai_do_texto_e_palavra_parecida_fica():
         ("I'm from Lima, sent to lima dias", "Lima Dias", "I'm from Lima, sent to [NAME]"),
         ("a fala de Ana", "Ana de Souza", "a fala de Ana"),
         ("Hello, Mr. Sample!", "Daniel Sample", "Hello, Mr. [NAME]!"),
+        ("Hi maria, maria silva here", "maria Silva", "Hi [NAME], [NAME] here"),
     ],
 )
 def test_nome_minusculo_ou_curto_sai_e_parte_sem_contexto_fica(texto, nome, esperado):
