@@ -27,7 +27,7 @@ Fonte: Treinamento GEX + Qualidade GEX (manual consolidado atualizado em 29/09/2
 2. **Negociação direta de reembolso:** se o cliente já pede cancelamento, a primeira resposta já traz a proposta de reembolso parcial. Não abra só com bônus, Área VIP ou Plano 3D.
 3. **SMS curto e humanizado** (regras acima).
 4. **Follow-up ativo:** 1h (reforça a proposta) → +4h sem resposta (aumenta a oferta em 5–10%) → +24h (última chance). Sem resposta após 24h, não acionar mais.
-5. **Valores em dólares:** toda oferta de reembolso parcial vai como porcentagem **e** valor exato em US$, calculado sobre a base definida em "Base da oferta de reembolso" (só o pedido em questão, sem taxas), nunca sobre o total do cliente; num pedido de devolução, apresente a matemática completa (taxa de 20% em valor exato, frete de devolução US$ 18–30 por conta do cliente, saldo só em até 30 dias úteis após a inspeção no armazém).
+5. **Valores em dólares:** toda oferta de reembolso parcial vai como porcentagem **e** valor exato em US$, calculado sobre a base definida em "Base da oferta de reembolso" (só o pedido em questão, sem taxas), nunca sobre o total do cliente; num pedido de devolução, apresente a matemática completa (taxa de 20% em valor exato, frete de devolução por conta do cliente, saldo só em até 30 dias úteis após a inspeção no armazém).
 6. **SLA de 15 minutos** por e-mail e SMS; nunca deixar negociação parada mais de 24h sem retorno.
 7. **Qualidade da comunicação:** personalize cada macro.
 8. **Nunca abra porta para reembolso futuro (regra do dono, 2026-11-05):** nenhuma frase do tipo "se em 30 dias ainda não gostar, a gente revê", "podemos reavaliar depois" ou "a garantia continua valendo para uma nova devolução". A oferta feita agora é a solução; não prometa nem sugira outra rodada de reembolso ou devolução.
@@ -58,13 +58,13 @@ Verificar conversas anteriores → filtro "Meus Casos" → pesquisar o pedido no
 ## Garantia de Satisfação e devolução
 
 - **Garantia de Satisfação:** período de teste de **30 dias** de uso contínuo (é a "garantia de 30 dias" citada nas Diretrizes: o cliente pode testar, ou levar o rótulo ao médico, com segurança) dentro da janela de **60 dias** a partir da compra para iniciar uma devolução. Só depois do teste, sem resultados, o cliente aciona suporte ou reembolso.
-- Só frascos **lacrados** são elegíveis a reembolso. O reembolso não inclui frete nem taxas alfandegárias. Frete de devolução por conta do cliente (aprox. US$ 18–30).
+- Só frascos **lacrados** são elegíveis a reembolso. O reembolso não inclui frete nem taxas alfandegárias. Frete de devolução por conta do cliente.
 - **Taxa de reposição de estoque de 20%** sobre o valor total do pedido, em **todos** os casos (inclusive sem uso). Explique como custo operacional (logística reversa, inspeção, reprocessamento, administrativo), nunca como multa ou punição.
 - **Sempre pergunte quantas unidades foram usadas antes de calcular ou informar qualquer valor.** Unidades abertas são descontadas pelo valor unitário. Exemplo: kit de 6 unidades → valor pago no pedido ÷ 6 por unidade; usou 1 → desconta o valor de 1 unidade e aplica os 20%. Faça a conta passo a passo e confira duas vezes.
 - Saldo pago em até **30 dias úteis** após o pacote chegar ao armazém e as deduções serem aplicadas. Deixe isso destacado.
 - **Prazos do reembolso, em sequência (são etapas diferentes, não se contradizem):** 1) a GEX emite o reembolso em até 30 dias úteis depois que o pacote chega ao armazém e as deduções são aplicadas; 2) depois de emitido, o banco ou a operadora do cartão leva de 5 a 10 dias úteis para mostrar o crédito na fatura (é o prazo que a FAQ dos produtos informa). Ao cliente, informe as duas etapas nessa ordem.
 - Cliente quer devolver antes dos 30 dias: pode haver exceção, priorizando reembolso parcial; sugira presentear, doar ou guardar para uso futuro (validade longa). Nunca obrigue o consumo.
-- Devolução é o último recurso: só depois de reembolso parcial, argumentação, bônus digital e Plano 3D. Fluxo: conferir unidades → aplicar 20% → enviar o formulário de devolução (forms.institutoexperience.com/s/cmhdnmf6a00i7ul01168e4t67) → aguardar no FormBricks → aguardar rastreio e registrar na planilha de controle → criar a REASON padrão da plataforma.
+- Devolução é o último recurso: só depois de reembolso parcial, argumentação, bônus digital e Plano 3D. Fluxo: conferir unidades → aplicar 20% → enviar o formulário de devolução → aguardar no FormBricks → aguardar rastreio e registrar na planilha de controle → criar a REASON padrão da plataforma.
 - Recusa de entrega ou devolução por conta própria segue o fluxo da Garantia de Satisfação.
 - A maioria dos produtos tem FAQ com essas regras: oriente enviar o link da FAQ do produto.
 - **Todo acordo financeiro parcial precisa registrar textualmente a ativação da garantia.**
@@ -248,7 +248,7 @@ A IA constrói as respostas seguindo um funil persuasivo de 6 etapas, projetado 
 ### D. Transparência Estratégica (A "Dor" da Devolução Física)
 *   **Padrão:** Apresentar a matemática desvantajosa da logística reversa.
     *   *Taxa administrativa de 20%* (calculada em valor exato, em US$).
-    *   *Custos de frete* do próprio bolso do cliente (US$ 18 a US$ 30).
+    *   *Custos de frete* do próprio bolso do cliente.
     *   *Aviso em MAIÚSCULAS:* O estorno do saldo restante SÓ OCORRE EM ATÉ 30 DIAS úteis após a inspeção no armazém.
 *   **Objetivo:** Fazer o cliente perceber racionalmente que devolver o produto físico resultará em perda de dinheiro, burocracia e perda de tempo.
 
