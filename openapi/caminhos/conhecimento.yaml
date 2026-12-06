@@ -39,3 +39,46 @@ regra:
       "404": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "422": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "503": { $ref: "../componentes.yaml#/components/responses/Erro" }
+  put:
+    tags: [Conhecimento]
+    summary: Salva o texto de uma regra
+    x-estabilidade: firme
+    x-implementada: true
+    x-papel: admin
+    description: |
+      Vale para a mensagem seguinte do agente. Grava no histórico o texto de antes, o de depois, o
+      e-mail da sessão e a data. Texto igual ao atual não grava nada e volta com `alterada` falso.
+      Título que não existe cria uma regra nova, que vale para todos os motivos. Texto sem linha de
+      título ganha `### <título>`; o limite de 20.000 caracteres conta essa linha. Quando a base
+      vetorial já tem carga, a seção é gravada nela antes de salvar. Nada é salvo nos erros: 409
+      `titulo_parecido` (o título só difere de um existente por maiúscula ou acento), 502
+      `base_recusou` (a base vetorial não aceitou a seção) e
+      503 (`base_indisponivel` sem chave, chave recusada, sem saldo ou sem ZDR; `sem_migracao`;
+      `catalogo_invalido`; `etiquetas_invalidas`; `indisponivel` com o banco fora).
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [titulo, texto]
+            properties:
+              titulo: { type: string, minLength: 1, maxLength: 200 }
+              texto: { type: string, minLength: 1, maxLength: 20000 }
+    responses:
+      "200":
+        description: O título gravado, sem marcação, e se houve mudança
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [titulo, alterada]
+              properties:
+                titulo: { type: string }
+                alterada: { type: boolean }
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "409": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "422": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "502": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "503": { $ref: "../componentes.yaml#/components/responses/Erro" }

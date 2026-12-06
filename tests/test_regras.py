@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
@@ -6,12 +7,14 @@ from sqlalchemy import text
 
 from athena.agentes.redacao import Redator
 from athena.conhecimento import carga
+from athena.conhecimento.base import montar_base
+from athena.conhecimento.edicao import RegraInvalida, salvar_regra
 from athena.conhecimento.padroes import Secao, padroes_etiquetados, secoes_dos_padroes
 from athena.conhecimento.regras import juntar, regras_etiquetadas, secoes_atuais
 from athena.eventos.medicao import Medicao, Passo
 from athena.ferramentas.conhecimento import buscar_conhecimento
 from athena.ferramentas.contratos import EntradaConhecimento
-from tests import test_eventos
+from tests import test_base_conhecimento, test_eventos
 from tests.jev_falso import CATALOGO
 from tests.test_ferramentas_do_agente import funcoes, usar
 from tests.test_redacao_do_fluxo import Modelo, caso
@@ -19,13 +22,20 @@ from tests.test_redator import CERTA
 from tests.test_redator_configuracao import CERTA as CONFIGURACAO
 from tests.test_redator_configuracao import engine_com
 
-engine = test_eventos.engine
+base, engine = test_base_conhecimento.base, test_eventos.engine
+Falso = test_base_conhecimento.Falso
 PERGUNTA = EntradaConhecimento(pergunta="zarpelim")
 NOVA = "Regra nova do painel"
-DA_NOVA = "### Regra nova do painel\n\nAceite a troca-inventada em 45 dias."
+DA_NOVA = "Aceite a troca-inventada em 45 dias."
+GRAVADA = f"### {NOVA}\n\n{DA_NOVA}"
+ANA, BIA = "ana@gex.test", "bia@gex.test"
 GRAVAR = text(
     "INSERT INTO athena.regras (titulo, regra, alterado_por, apagada) "
     "VALUES (:titulo, :regra, 'ana@gex.test', :apagada)"
+)
+HISTORICO = text(
+    "SELECT titulo, antes, depois, alterado_por, alterado_em FROM athena.regras_historico "
+    "WHERE CAST(:titulo AS text) IS NULL OR titulo = :titulo ORDER BY id DESC"
 )
 
 
@@ -59,14 +69,14 @@ def test_regra_do_banco_vale_na_busca_e_nas_etiquetas_da_carga(banco):
         for titulo, regra, fora in (
             (secao.titulo, editada, False),
             (apagada.titulo, apagada.texto, True),
-            (NOVA, DA_NOVA, False),
+            (NOVA, GRAVADA, False),
         ):
             conexao.execute(GRAVAR, {"titulo": titulo, "regra": regra, "apagada": fora})
 
     achados = buscar_conhecimento(PERGUNTA, secoes_atuais(banco)).trechos
     assert [(trecho.titulo, trecho.texto) for trecho in achados] == [(secao.titulo, editada)]
     atuais = {s.titulo: s.texto for s in secoes_atuais(banco)}
-    assert (atuais[secao.titulo], atuais[NOVA]) == (editada, DA_NOVA)
+    assert (atuais[secao.titulo], atuais[NOVA]) == (editada, GRAVADA)
     assert apagada.titulo not in atuais
     etiquetadas = regras_etiquetadas(banco)
     assert apagada.titulo not in {s.titulo for s, _ in etiquetadas}
@@ -94,3 +104,83 @@ def test_regra_salva_chega_a_ferramenta_do_chat_ao_redator_e_a_carga(monkeypatch
     assert "Zarpelim" in modelo.corpos[0]["messages"][0]["content"]
     assert carga.principal() == 0
     assert [secao.texto for secao, _ in lidas if secao.titulo == titulo] == [editada]
+
+
+def ler_historico(banco, titulo=None):
+    with banco.connect() as conexao:
+        return conexao.execute(HISTORICO, {"titulo": titulo}).all()
+
+
+def na_base(montada):
+    return {trecho.name: trecho.content for trecho in montada.vector_db.search("regra", limit=100)}
+
+
+@test_eventos.precisa_banco
+def test_regra_salva_vale_na_leitura_seguinte_e_toda_mudanca_fica_no_historico(banco, base):
+    montada = base[0]
+    pares = padroes_etiquetados()
+    secao = pares[0][0]
+    editada = f"{secao.texto.splitlines()[0]}\n\nZarpelim: aceite a devolução em 45 dias."
+    assert carga.carregar_base(montada, pares) == []
+    assert secoes_atuais(banco) is secoes_dos_padroes()
+    assert buscar_conhecimento(PERGUNTA, secoes_atuais(banco)).trechos == []
+
+    assert salvar_regra(banco, secao.titulo, editada, ANA, montada)
+    assert salvar_regra(banco, f"**{NOVA}**", f"{DA_NOVA}\r\n", f" {BIA} ", montada)
+    assert not salvar_regra(banco, secao.titulo, editada, BIA, montada)
+
+    gravada = f"### {NOVA}\n\n{DA_NOVA}"
+    achados = buscar_conhecimento(PERGUNTA, secoes_atuais(banco)).trechos
+    assert [(trecho.titulo, trecho.texto) for trecho in achados] == [(secao.titulo, editada)]
+    atuais = [(s.titulo, s.texto) for s in secoes_atuais(banco)]
+    assert (secao.titulo, editada) in atuais and (NOVA, gravada) in atuais
+    assert [texto for _, texto in atuais].count(pares[1][0].texto) == 1
+    vetores = na_base(montada)
+    assert len(vetores) == len(pares) + 1
+    assert (vetores[secao.titulo], vetores[NOVA]) == (editada, gravada)
+    assert regras_etiquetadas(banco)[-1][1].vale(motivo="saude", canal="sms", plataforma="outra")
+
+    historico = ler_historico(banco)
+    vistas = [(a.titulo, a.antes, a.depois, a.alterado_por) for a in historico]
+    assert vistas == [(NOVA, None, gravada, BIA), (secao.titulo, secao.texto, editada, ANA)]
+    agora = datetime.now(UTC)
+    assert all(abs(agora - a.alterado_em) < timedelta(minutes=5) for a in historico)
+    assert ler_historico(banco, NOVA) == historico[:1]
+
+
+@test_eventos.precisa_banco
+def test_secao_das_diretrizes_volta_do_painel_com_o_cabecalho_do_arquivo(banco):
+    secoes = [s for s in secoes_dos_padroes() if s.titulo.startswith("Diretrizes · ")]
+    editadas = [f"{s.texto.splitlines()[0]}\n\nZarpelim: aceite em 45 dias." for s in secoes]
+
+    salvas = [salvar_regra(banco, s.titulo, t, ANA) for s, t in zip(secoes, editadas, strict=True)]
+
+    assert len(secoes) > 20 and all(salvas)
+    atuais = {secao.titulo: secao.texto for secao in secoes_atuais(banco)}
+    assert [atuais[secao.titulo] for secao in secoes] == editadas
+    with pytest.raises(RegraInvalida, match="título de outra regra"):
+        salvar_regra(banco, secoes[1].titulo, editadas[2], ANA)
+
+
+@test_eventos.precisa_banco
+def test_regra_que_a_base_recusa_ou_sem_autor_nao_e_salva(banco, base):
+    montada, motor = base
+    pares = padroes_etiquetados()
+    secao = pares[0][0]
+    assert carga.carregar_base(montada, pares[:2]) == []
+    fora = montar_base(motor, Falso(status=503).embedder(tentativas=1, limite=3))
+
+    with pytest.raises(carga.SecaoNaoGravada):
+        salvar_regra(banco, secao.titulo, "Texto que a base recusa.", ANA, fora)
+    for titulo, texto, por in (
+        (" ", "Texto.", ANA),
+        (NOVA, " \n", ANA),
+        (NOVA, "Texto.", " "),
+        (NOVA, f"## {NOVA}\n", ANA),
+    ):
+        with pytest.raises(RegraInvalida):
+            salvar_regra(banco, titulo, texto, por)
+
+    assert ler_historico(banco) == []
+    assert secoes_atuais(banco) is secoes_dos_padroes()
+    assert na_base(montada)[secao.titulo] == secao.texto

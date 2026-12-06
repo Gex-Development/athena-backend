@@ -22,7 +22,7 @@ tags:
   - name: Controle
     description: Liga, desliga e ajusta o agente (só admin; toda mudança é auditada).
   - name: Conhecimento
-    description: Regras de atendimento que o agente consulta (só admin).
+    description: Regras de atendimento que o agente consulta (só admin; toda mudança fica no histórico).
   - name: Integrações
     description: Contas externas (só admin).
   - name: Entrada
