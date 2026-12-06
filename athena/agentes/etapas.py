@@ -44,6 +44,7 @@ from athena.ferramentas.contratos import (
     SaidaConhecimento,
     SaidaGravacao,
 )
+from athena.ferramentas.mascara import NOME_DO_CLIENTE, sem_contato, sem_nome
 from athena.ferramentas.regras import guarda_flood
 from athena.identificacao.janela import NOVA_YORK
 
@@ -83,7 +84,10 @@ def para_o_sensor(
     return EntradaClassificacao(
         conversa_id=entrada.mensagem.conversa_id,
         canal=entrada.canal,
-        falas=entrada.novas or entrada.falas,
+        falas=[
+            fala.model_copy(update={"texto": sem_contato(fala.texto, entrada.nome)})
+            for fala in entrada.novas or entrada.falas
+        ],
         produto=entrada.produto,
         resumo_pedido=resumo,
     )
@@ -237,7 +241,7 @@ class Etapas:
         atributos = sem_motivo(atributos) if mantem else atributos
         for saida, campos in ((decisao, atributos), (recusada, atributos), (recusada, {})):
             nota = montar_nota(caso, decisao, completa=saida is decisao, resumo=resumo)
-            nota = anotar_mudancas(nota, mudou)
+            nota = sem_nome(anotar_mudancas(nota, mudou), contexto.entrada.nome, NOME_DO_CLIENTE)
             gravacao = EntradaGravacao(
                 conversa_id=contexto.entrada.mensagem.conversa_id,
                 mensagem_id=contexto.entrada.mensagem_id,

@@ -7,7 +7,6 @@ type Desfecho = Literal[
     "recusado",
     "ja_tem",
     "com_agente",
-    "duvida",
     "sms",
     "do_analista",
 ]
@@ -28,10 +27,11 @@ LINHA_DO_TIME: dict[Desfecho, str] = {
     "recusado": "não atribuído; o Chatwoot não confirmou o time desta célula",
     "ja_tem": "mantido; a conversa já tinha time quando foi lida",
     "com_agente": "não atribuído pela Athena; a conversa já tem um agente responsável",
-    "duvida": "não atribuído pela Athena; a célula precisa ser confirmada",
     "sms": "não atribuído pela Athena; conversa de SMS fora da Retenção segue na fila do SMS",
     "do_analista": "definido pelo analista",
 }
+DUVIDA = "- a célula precisa ser confirmada"
+NO_SAC = "; na dúvida, a conversa fica no SAC"
 REPASSE = "- **Orientação:** repassar a conversa para o time {celula}"
 ETIQUETAS_RECUSADAS = "- etiquetas não confirmadas pelo Chatwoot: {etiquetas}"
 

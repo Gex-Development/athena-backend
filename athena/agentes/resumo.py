@@ -1,5 +1,4 @@
 import logging
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -10,37 +9,13 @@ from athena.agentes.medidor import contar
 from athena.agentes.modelos import Entrada
 from athena.eventos.medicao import Medicao
 from athena.ferramentas.chatwoot.modelos import Mensagem
-from athena.ferramentas.mascara import mascarar
+from athena.ferramentas.mascara import sem_contato, sem_nome
 from athena.ia.openrouter import ErroModelo
 from athena.ia.texto import completar
 from athena.redator.configuracao import RedatorIndisponivel, ler_configuracao_do_redator
 from athena.sensor.estado import EMAIL, TELEFONE, limpar
 
 logger = logging.getLogger("athena.fluxo")
-
-SUFIXO = (
-    r"street|st|avenue|ave|road|rd|boulevard|blvd|drive|dr|lane|ln|court|ct|highway|hwy|parkway"
-    r"|pkwy|terrace|circle|cir|way|place|pl|trail|trl|loop|square|sq"
-)
-SOLTA = (
-    r"(?!(?:my|the|a|an|to|and|or|but|of|for|from|with|by|at|on|in|no|not|it|its|their|your|i|we"
-    r"|you|is|are|was|were|be|has|have|had|will|so|as|if|just|more|last|next|every|each|per)\s)"
-)
-ESTADOS = (
-    "AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ"
-    "|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY"
-)
-ENDERECO = re.compile(
-    rf"(?:(?<![\w#])\d{{1,6}}[a-z]?\s+(?:{SOLTA}[\w.'-]{{1,20}}\s+){{1,4}}?(?:{SUFIXO})\b\.?"
-    r"|\b(?:rua|r\.|avenida|av\.?|travessa|alameda|rodovia|estrada)\s+[^,\n]{1,60}?,?\s*"
-    r"(?:(?:n[º°o]?|n\.\s*[º°]|n[úu]m(?:ero)?|nro)\.?\s*:?\s*)?\d{1,6}\b)"
-    r"(?:\s*[,-]?\s*(?:(?:apt|apartment|suite|ste|unit|bldg|floor|apto|ap|apartamento|bloco"
-    r"|casa|sala|conjunto|cj|lote|quadra|andar)\b\.?\s*(?:n[º°o.]?\s*)?#?|#)\s*[\w-]+)*"
-    r"|\bp\.?\s*o\.?\s*box\s+\d+"
-    rf"|(?<!order )(?<!pedido )\b(?:{ESTADOS}),?\s+\d{{5}}(?:-\d{{4}})?\b"
-    r"|\b\d{5}-\d{3}\b",
-    re.IGNORECASE,
-)
 
 DO_CLIENTE = 0
 MAX_DA_FALA = 1_500
@@ -59,30 +34,28 @@ INSTRUCAO = (
 )
 
 
-def quem_falou(mensagem: Mensagem, cliente: str | None) -> str:
-    do_cliente = mensagem.tipo == DO_CLIENTE
-    papel = "Cliente" if do_cliente else "Atendente"
-    nome = " ".join(((cliente if do_cliente else mensagem.nome_do_autor) or "").split())
+def quem_falou(mensagem: Mensagem) -> str:
+    if mensagem.tipo == DO_CLIENTE:
+        return "Cliente"
+    papel = "Atendente"
+    nome = " ".join((mensagem.nome_do_autor or "").split())
     contato = EMAIL.search(nome) or TELEFONE.search(nome)
     return f"{papel} ({nome})" if nome and not contato else papel
-
-
-def sem_contato(texto: str) -> str:
-    sem_email = EMAIL.sub("[e-mail]", ENDERECO.sub("[endereço]", mascarar(texto)))
-    return " ".join(TELEFONE.sub("[telefone]", sem_email).split())
 
 
 def roteiro_de(mensagens: Sequence[Mensagem], cliente: str | None) -> list[str]:
     linhas = []
     for mensagem in mensagens:
-        texto = sem_contato(limpar(mensagem.texto))
+        texto = " ".join(sem_contato(limpar(mensagem.texto), cliente, "[cliente]").split())
         if texto:
-            linhas.append(f"{quem_falou(mensagem, cliente)}: {texto[:MAX_DA_FALA]}")
+            linhas.append(f"{quem_falou(mensagem)}: {texto[:MAX_DA_FALA]}")
     return linhas[-MAX_DE_FALAS:]
 
 
 def limpar_resumo(texto: str) -> str | None:
-    corrido = sem_contato(texto.replace("*", "").replace(">", "").replace("#", ""))
+    corrido = " ".join(
+        sem_contato(texto.replace("*", "").replace(">", "").replace("#", "")).split()
+    )
     if len(corrido) > MAX_DO_RESUMO:
         corrido = corrido[:MAX_DO_RESUMO].rsplit(". ", 1)[0].rstrip(".") + "."
     return corrido or None
@@ -128,7 +101,7 @@ class Resumidor:
         except (RedatorIndisponivel, ErroModelo) as falha:
             logger.warning("Resumo da conversa não gerado (%s)", type(falha).__name__)
             return None
-        return limpar_resumo(lida.conteudo)
+        return limpar_resumo(sem_nome(lida.conteudo, entrada.nome, "[cliente]"))
 
     def sem_tempo(self, _: Entrada, __: Medicao) -> None:
         logger.warning("Resumo da conversa não gerado (prazo)")

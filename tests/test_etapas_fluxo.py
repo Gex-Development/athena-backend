@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 from agno.workflow import Workflow
 
-from athena.agentes.etapas import Etapas
+from athena.agentes.etapas import Etapas, para_o_sensor
 from athena.agentes.modelos import GravacaoRecusada, PedidoDeTexto, Rascunho, SaidaOferta
 from athena.agentes.passo import Execucao
 from athena.eventos.medicao import Medicao, Passo
@@ -201,21 +201,28 @@ CONFIRMADO = "Motivo:** Arrependimento (motivo pessoal) (confirmado)"
 PROVAVEL = "Motivo provável:** Arrependimento (motivo pessoal)"
 
 
+SEM_LEITURA = "Motivo:** o agente não classificou esta conversa"
+
+
 @pytest.mark.parametrize(
-    ("confianca", "motivo", "do_jev", "celula", "linha"),
+    ("confianca", "motivo", "do_jev", "gravada", "celula", "time", "linha"),
     [
-        ("alta", "arrependimento", "sac", "sac", CONFIRMADO),
-        ("alta", "arrependimento", None, "retencao", CONFIRMADO),
-        ("a_confirmar", None, "bko", "bko", PROVAVEL),
-        ("indefinido", None, None, "sac", "Motivo:** o agente não classificou esta conversa"),
+        ("alta", "arrependimento", "sac", None, "sac", "sac", CONFIRMADO),
+        ("alta", "arrependimento", None, None, "retencao", "retencao", CONFIRMADO),
+        ("alta", "arrependimento", "sac", "bko", "bko", "bko", CONFIRMADO),
+        ("a_confirmar", None, "bko", None, "bko", "sac", PROVAVEL),
+        ("a_confirmar", None, None, "bko", "bko", "bko", PROVAVEL),
+        ("a_confirmar", None, "bko", "retencao", "bko", "bko", PROVAVEL),
+        ("indefinido", None, None, None, "sac", "sac", SEM_LEITURA),
+        ("indefinido", None, None, "sac", "sac", "sac", SEM_LEITURA),
     ],
 )
-def test_celula_lida_vence_o_motivo_e_sem_leitura_a_conversa_fica_sem_time(
-    confianca, motivo, do_jev, celula, linha
+def test_so_move_com_motivo_na_faixa_alta_ou_celula_gravada_e_na_duvida_fica_no_sac(
+    confianca, motivo, do_jev, gravada, celula, time, linha
 ):
     lida = classe(confianca=contratos.Confianca(confianca))
     falsas = PortasFalsas(medir=irritacao(2, celula=do_jev))
-    contexto = ContextoFalso(classificacao=lida)
+    contexto = ContextoFalso(entrada(celula_gravada=gravada), classificacao=lida)
     contexto.saidas[Passo.RISCO] = rodar("risco", falsas, contexto)
 
     rodar("decisao", falsas, contexto)
@@ -226,9 +233,32 @@ def test_celula_lida_vence_o_motivo_e_sem_leitura_a_conversa_fica_sem_time(
     prioridade = "- **Prioridade:** P3 (sem ler: ameaça de disputa)"
     lidas = [f"- **{linha}", f"- **Célula:** {avisos.nome_da_celula(celula)}", prioridade]
     assert gravacao.nota_privada.splitlines()[3:6] == lidas
-    assert gravacao.celula == do_jev
-    duvida = "- **Time:** não atribuído pela Athena; a célula precisa ser confirmada"
-    assert (duvida in gravacao.nota_privada.splitlines()) is (do_jev is None)
+    assert gravacao.celula == time
+    duvida = avisos.DUVIDA + avisos.NO_SAC in gravacao.nota_privada.splitlines()
+    assert duvida is (motivo is None and time == "sac")
+
+
+def test_jev_recebe_a_fala_sem_nome_email_e_telefone():
+    texto = "Hi, I'm Ana Inventada, ana@x.com, +1 305 555 0199, order #123456789"
+    conversa = entrada(falas=[fala(texto)], nome="Ana Inventada")
+
+    [lida] = para_o_sensor(conversa).falas
+
+    assert lida.texto == "Hi, I'm [NAME], [e-mail], [telefone], order #123456789"
+
+
+def test_duvida_no_sms_leva_o_aviso_sem_prometer_o_sac():
+    lida = classe(confianca=contratos.Confianca("a_confirmar"))
+    falsas = PortasFalsas(medir=irritacao(2))
+    contexto = ContextoFalso(entrada(canal="sms"), classificacao=lida)
+    contexto.saidas[Passo.RISCO] = rodar("risco", falsas, contexto)
+
+    rodar("decisao", falsas, contexto)
+
+    [gravacao] = falsas.pedidos["gravar"]
+    linhas = gravacao.nota_privada.splitlines()
+    assert (gravacao.celula, avisos.DUVIDA in linhas) == (None, True)
+    assert any(linha.endswith("segue na fila do SMS") for linha in linhas)
 
 
 @pytest.mark.parametrize(

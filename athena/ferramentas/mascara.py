@@ -2,6 +2,38 @@ import re
 import unicodedata
 from dataclasses import dataclass, replace
 
+from athena.sensor.estado import EMAIL, TELEFONE
+
+NOME_DO_CLIENTE = "[nome do cliente]"
+SUFIXO = (
+    r"street|st|avenue|ave|road|rd|boulevard|blvd|drive|dr|lane|ln|court|ct|highway|hwy|parkway"
+    r"|pkwy|terrace|circle|cir|way|place|pl|trail|trl|loop|square|sq"
+)
+SOLTA = (
+    r"(?!(?:my|the|a|an|to|and|or|but|of|for|from|with|by|at|on|in|no|not|it|its|their|your|i|we"
+    r"|you|is|are|was|were|be|has|have|had|will|so|as|if|just|more|last|next|every|each|per)\s)"
+)
+ESTADOS = (
+    "AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ"
+    "|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY"
+)
+ENDERECO = re.compile(
+    rf"(?:(?<![\w#])\d{{1,6}}[a-z]?\s+(?:{SOLTA}[\w.'-]{{1,20}}\s+){{1,4}}?(?:{SUFIXO})\b\.?"
+    r"|\b(?:rua|r\.|avenida|av\.?|travessa|alameda|rodovia|estrada)\s+[^,\n]{1,60}?,?\s*"
+    r"(?:(?:n[º°o]?|n\.\s*[º°]|n[úu]m(?:ero)?|nro)\.?\s*:?\s*)?\d{1,6}\b)"
+    r"(?:\s*[,-]?\s*(?:(?:apt|apartment|suite|ste|unit|bldg|floor|apto|ap|apartamento|bloco"
+    r"|casa|sala|conjunto|cj|lote|quadra|andar)\b\.?\s*(?:n[º°o.]?\s*)?#?|#)\s*[\w-]+)*"
+    r"|\bp\.?\s*o\.?\s*box\s+\d+"
+    rf"|(?<!order )(?<!pedido )\b(?:{ESTADOS}),?\s+\d{{5}}(?:-\d{{4}})?\b"
+    r"|\b\d{5}-\d{3}\b",
+    re.IGNORECASE,
+)
+APRESENTACAO = re.compile(
+    r"((?i:\b(?:my name is|my name's|meu nome [ée]|me chamo|mi nombre es|me llamo"
+    r"|(?:full )?name[ \t]*:|nome(?: completo)?[ \t]*:))[ \t]*)"
+    r"(?:\[[^\]\n]{1,30}\]|[^\W\d_][\w'’-]*)"
+    r"(?:[ \t]+(?:(?:d[aeo]s?|e|van|von|der|del|la|di)[ \t]+)?(?-i:[A-ZÀ-ÖØ-Þ])[\w'’-]*){0,3}"
+)
 CADEIA = re.compile(r"\+?\d+(?:[\W_]+\d+)*")
 GRUPO = re.compile(r"\d+")
 LIGACAO = r"code|number|n[úu]mero|do[\W_]{1,5}cart[ãa]o|is|es|é|eh"
@@ -155,3 +187,64 @@ def _mascarar_cadeia(achado: re.Match[str]) -> str:
 def mascarar(texto: str) -> str:
     sem_cartao = CADEIA.sub(_mascarar_cadeia, unicodedata.normalize("NFC", texto))
     return CVV.sub(r"\1\2***", sem_cartao)
+
+
+DEIXAS_DE_NOME = (
+    r"my name is|my name's|name is|i am|i'm|i’m|im|this is|it's|it is|signed|regards|thanks"
+    r"|thank you|sincerely|cheers|best|hi|hello|hey|dear|meu nome é|meu nome e|me chamo|eu sou"
+    r"|sou a|sou o|aqui é|olá|ola|oi|prezada|prezado|caro|cara|att|atenciosamente|obrigada"
+    r"|obrigado|mi nombre es|me llamo|soy|hola|estimada|estimado|saludos|gracias|mr|mrs|ms|miss"
+    r"|sr|sra|srta|dr|dra"
+)
+
+
+PARTICULAS = frozenset(
+    {"da", "de", "do", "das", "dos", "e", "van", "von", "der", "del", "la", "di"}
+)
+
+
+DE_LUGAR = re.compile(r"\b(?i:from|in|at|near|em|no|na|desde|en|cerca de)[ \t]+$")
+
+
+def _qualquer(itens: list[str]) -> str:
+    return "(?:" + "|".join(map(re.escape, sorted(set(itens), key=len, reverse=True))) + ")"
+
+
+def sem_nome(texto: str, nome: str | None, marca: str = "[NAME]") -> str:
+    if not nome or "@" in nome or any(letra.isdigit() for letra in nome):
+        return texto
+    nome, texto = unicodedata.normalize("NFC", nome), unicodedata.normalize("NFC", texto)
+    partes = [p for p in re.split(r"[^\w']+", nome) if p and p[0].isalpha()]
+    fortes = [p for p in partes if p.casefold() not in PARTICULAS]
+    if not fortes:
+        return texto
+    fracas = [p for p in partes if p.casefold() in PARTICULAS]
+    parte, meio = _qualquer(fortes), r"(?:[ \t]*-[ \t]*|[ \t]+)"
+    entre = rf"(?:{meio}{_qualquer(fracas)})*" if fracas else ""
+    trocas = [
+        (rf"(?<!\w){parte}(?:{entre}{meio}{parte})+(?!\w)", lambda _: marca),
+        (
+            rf"(\b(?:{DEIXAS_DE_NOME})(?:[ \t]*[.,:\-][ \t]*|[ \t]+)){parte}(?!\w)",
+            lambda achado: achado[1] + marca,
+        ),
+        (rf"(?<!\w){parte}(?='s\b)", lambda _: marca),
+        (rf"(?m)^([ \t\-–—]*){parte}(?=[ \t.,!]*$)", lambda achado: achado[1] + marca),
+    ]
+    for padrao, troca in trocas:
+        texto = re.sub(padrao, troca, texto, flags=re.IGNORECASE)
+
+    def solta(achado: re.Match[str]) -> str:
+        antes = texto[max(0, achado.start() - 20) : achado.start()]
+        return achado[0] if DE_LUGAR.search(antes) else marca
+
+    return re.sub(rf"(?<!\w){_qualquer(fortes)}(?!\w)", solta, texto, flags=re.IGNORECASE)
+
+
+def sem_contato(texto: str, nome: str | None = None, marca: str = "[NAME]") -> str:
+    sem_email = sem_nome(EMAIL.sub("[e-mail]", texto), nome, marca)
+    apresentado = APRESENTACAO.sub(lambda achado: achado[1] + marca, sem_email)
+    sem_email = ENDERECO.sub("[endereço]", mascarar(apresentado))
+    return TELEFONE.sub(
+        lambda achado: achado[0] if sem_email[: achado.start()].endswith("#") else "[telefone]",
+        sem_email,
+    )

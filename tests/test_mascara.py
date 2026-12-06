@@ -1,8 +1,9 @@
 import time
+import unicodedata
 
 import pytest
 
-from athena.ferramentas.mascara import mascarar
+from athena.ferramentas.mascara import mascarar, sem_contato, sem_nome
 
 VISA = "[cartão final 1111]"
 VISA_EM_GRUPOS = "4111 1111 1111 1111"
@@ -133,3 +134,53 @@ def test_texto_enorme_volta_igual_e_rapido(texto):
     inicio = time.perf_counter()
     assert mascarar(texto) == texto
     assert time.perf_counter() - inicio < 5
+
+
+def test_nome_do_cliente_sai_do_texto_e_palavra_parecida_fica():
+    texto = "Hi, I'm ANA Inventada. Anastasia told me Ana's order will be late"
+    esperado = "Hi, I'm [NAME]. Anastasia told me [NAME]'s order will be late"
+    assert sem_nome(texto, "Ana Inventada") == esperado
+    decomposto = unicodedata.normalize("NFD", "Mary-Jane José")
+    mary = sem_nome("Dear mary-jane josé, Mary e José", decomposto)
+    assert mary == "Dear [NAME], [NAME] e [NAME]"
+    assert sem_nome(texto, None) == texto
+    assert sem_nome("it will be late", "will") == "it [NAME] be late"
+    assert sem_nome("ok com 559", "a@b.com") == sem_nome("ok com 559", "+1 559 363") == "ok com 559"
+
+
+@pytest.mark.parametrize(
+    ("texto", "nome", "esperado"),
+    [
+        ("meu nome é ana souza", "Ana Souza", "meu nome é [NAME]"),
+        ("hi, ed here. ED LI", "Ed Li", "hi, [NAME] here. [NAME]"),
+        ("thanks\nana", "Ana de Souza", "thanks\n[NAME]"),
+        ("Ana de Souza ligou", "Ana de Souza", "[NAME] ligou"),
+        ("I'm from Lima, sent to lima dias", "Lima Dias", "I'm from Lima, sent to [NAME]"),
+        ("a fala de Ana", "Ana de Souza", "a fala de [NAME]"),
+        ("Hello, Mr. Sample!", "Daniel Sample", "Hello, Mr. [NAME]!"),
+        ("Hi maria, maria silva here", "maria Silva", "Hi [NAME], [NAME] here"),
+        ("Cher cancelou; CHER, cher ami", "Cher", "[NAME] cancelou; [NAME], [NAME] ami"),
+        ("Daniel, seu pedido; Souza pediu", "Daniel Souza", "[NAME], seu pedido; [NAME] pediu"),
+        ("Lima, I moved from Lima", "Lima Dias", "[NAME], I moved from Lima"),
+        ("o pedido da Maria", "Maria Silva", "o pedido da [NAME]"),
+        ("oi, daniel aqui", "Daniel Souza", "oi, [NAME] aqui"),
+        ("Mark, confirme; mark it", "Mark Brown", "[NAME], confirme; [NAME] it"),
+        ("chega em 3 dias", "Ana Dias", "chega em 3 [NAME]"),
+        ("send it to Daniel", "Daniel Souza", "send it to [NAME]"),
+    ],
+)
+def test_nome_minusculo_ou_curto_sai_e_parte_sem_contexto_fica(texto, nome, esperado):
+    assert sem_nome(texto, nome) == esperado
+
+
+@pytest.mark.parametrize(
+    ("texto", "nome", "esperado"),
+    [
+        ("my name is Ana Maria de Souza and I want", None, "my name is [NAME] and I want"),
+        ("Meu nome é Ana Souza, quero cancelar", "Ana", "Meu nome é [NAME], quero cancelar"),
+        ("Nome: maria Silva", None, "Nome: [NAME]"),
+        ("the name of the product", None, "the name of the product"),
+    ],
+)
+def test_nome_inteiro_depois_da_apresentacao_sai_mesmo_sem_contato(texto, nome, esperado):
+    assert sem_contato(texto, nome) == esperado
