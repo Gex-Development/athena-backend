@@ -72,6 +72,13 @@ Cada seção dos Padrões é um item. O arquivo `athena/conhecimento/padroes-gex
 - **Etiqueta:** segue `etiquetas.yaml` pelo título. Item com título fora do arquivo de etiquetas vale para todos os motivos, canais e plataformas.
 - **Tabelas:** `athena.regras` e `athena.regras_historico` vêm da migration `0013`.
 
+### Rotas das regras
+
+Só admins. O contrato está em `openapi/caminhos/conhecimento.yaml` e o código em `athena/api/regras.py`.
+
+- **`GET /v1/agente/regras`:** lista as regras com o texto, quem salvou e quando. Seção que nunca foi salva pelo painel vem com os dois campos nulos.
+- **`GET /v1/agente/regras/item?titulo=`:** devolve a regra como está agora, com quem salvou e quando; com `apagada` verdadeiro, o agente não a lê.
+
 ### Carga
 
 ```bash

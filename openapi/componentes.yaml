@@ -14,6 +14,16 @@ components:
         error: { type: string, description: Mensagem para a tela }
         code: { type: string, description: "Código estável (ex. forbidden, not_found, rate_limited)" }
 
+    Regra:
+      type: object
+      required: [titulo, texto, alteradoPor, alteradoEm, apagada]
+      properties:
+        titulo: { type: string, description: Título da seção, sem marcação }
+        texto: { type: string, description: Texto em Markdown, com a linha de título; numa apagada, o último texto }
+        alteradoPor: { type: [string, "null"], description: E-mail de quem salvou; nulo quando o texto vem do arquivo }
+        alteradoEm: { type: [string, "null"], format: date-time }
+        apagada: { type: boolean, description: Apagada fica fora da base do agente }
+
     Papel: { type: string, enum: [admin, analista] }
     Canal: { type: string, enum: [email, sms, whatsapp, helpdesk_buygoods] }
     Celula: { type: string, enum: [sac, retencao, bko, "48h"] }
