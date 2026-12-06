@@ -1,0 +1,41 @@
+regras:
+  get:
+    tags: [Conhecimento]
+    summary: Lista as regras de atendimento, com o texto de cada uma
+    x-estabilidade: firme
+    x-implementada: true
+    x-papel: admin
+    responses:
+      "200":
+        description: As seções dos Padrões na ordem do arquivo e depois os títulos criados pelo painel, com as apagadas, sem paginação
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [itens]
+              properties:
+                itens: { type: array, items: { $ref: "../componentes.yaml#/components/schemas/Regra" } }
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "503": { $ref: "../componentes.yaml#/components/responses/Erro" }
+
+regra:
+  get:
+    tags: [Conhecimento]
+    summary: Lê uma regra pelo título
+    x-estabilidade: firme
+    x-implementada: true
+    x-papel: admin
+    parameters:
+      - { name: titulo, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+    responses:
+      "200":
+        description: A regra como está agora; com `apagada` verdadeiro, o agente não a lê
+        content:
+          application/json:
+            schema: { $ref: "../componentes.yaml#/components/schemas/Regra" }
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "404": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "422": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "503": { $ref: "../componentes.yaml#/components/responses/Erro" }
