@@ -23,6 +23,8 @@ webhookChatwoot:
       volta para a fila quando o item termina. Troca para o time do último pedido de
       reclassificação é ignorada, assim como troca para um time que a própria Athena gravou na
       conversa, salvo quando o time anterior da troca é o do último pedido de reclassificação.
+      Time que a Athena tentou gravar sem confirmação só é ignorado por 2 minutos depois da
+      tentativa; passado esse prazo, a troca para ele reabre a conversa.
     parameters:
       - name: X-Chatwoot-Timestamp
         in: header

@@ -12,6 +12,7 @@ from athena.eventos.registro import TipoEvento, registrar
 
 POSSE_SEGUNDOS = 360
 MAX_TENTATIVAS = 4
+TROCA_EM_CURSO_SEGUNDOS = 120
 ESPERAS = (30, 120, 600)
 NOME_DE_FALHA = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,79}")
 ENFILEIRAR = text("""
@@ -43,7 +44,13 @@ MESMO_TIME = text("""
     SELECT EXISTS (SELECT 1 FROM ultimo WHERE pedido = :time)
         OR (EXISTS (SELECT 1 FROM athena.chatwoot_gravacoes g
                     WHERE g.conversa_id = :conversa
-                      AND g.times @> to_jsonb(CAST(:time AS bigint)))
+                      AND (g.times = jsonb_build_array(CAST(:time AS bigint))
+                           OR g.times->-1 = to_jsonb(CAST(:time AS bigint)) AND EXISTS (
+                               SELECT 1 FROM athena.eventos t
+                               WHERE t.conversa_id = :conversa AND t.tipo = 'passo'
+                                 AND t.dados->>'acao' = 'tentou_time'
+                                 AND t.dados->>'time' = CAST(:time AS text)
+                                 AND t.em_utc > now() - make_interval(secs => :em_curso))))
             AND NOT EXISTS (SELECT 1 FROM ultimo WHERE pedido = :anterior))
 """)
 TRAVAR_ITEM = text("SELECT id FROM athena.fila WHERE id = :id AND posse = :posse FOR UPDATE")
@@ -54,15 +61,16 @@ PEDIDA_DURANTE = text("""
           AND e.dados->>'acao' = 'reclassificar' AND e.dados->>'fila' = CAST(:id AS text)
           AND e.em_utc >= f.posse_ate - make_interval(secs => :segundos))
 """)
+TRAVAR_VENCIDAS = text(
+    "SELECT id FROM athena.fila WHERE estado = 'executando' AND posse_ate < now() FOR UPDATE"
+)
 PEDIDAS_VENCIDAS = text("""
-    SELECT f.id, EXISTS (
+    SELECT f.id FROM athena.fila f
+    WHERE f.id = ANY(CAST(:ids AS bigint[])) AND EXISTS (
           SELECT 1 FROM athena.eventos e
           WHERE e.conversa_id = f.conversa_id AND e.tipo = 'passo'
             AND e.dados->>'acao' = 'reclassificar' AND e.dados->>'fila' = CAST(f.id AS text)
-            AND e.em_utc >= f.posse_ate - make_interval(secs => :segundos)) AS pedida
-    FROM athena.fila f
-    WHERE f.estado = 'executando' AND f.posse_ate < now()
-    FOR UPDATE OF f
+            AND e.em_utc >= f.posse_ate - make_interval(secs => :segundos))
 """)
 REABRIR = text("""
     UPDATE athena.fila
@@ -187,7 +195,7 @@ def devolucao(condicao: str) -> TextClause:
 
 
 DEVOLVER = devolucao("id = :id AND posse = :posse")
-RECUPERAR = devolucao("estado = 'executando' AND posse_ate < now()")
+RECUPERAR = devolucao("estado = 'executando' AND id = ANY(CAST(:ids AS bigint[]))")
 
 
 @dataclass(frozen=True)
@@ -214,6 +222,7 @@ def reclassificar(
     conexao: Connection, *, conversa_id: int, caixa_id: int, time: int, anterior: int | None = None
 ) -> int | None:
     parametros = {"conversa": conversa_id, "caixa": caixa_id, "time": time, "anterior": anterior}
+    parametros["em_curso"] = TROCA_EM_CURSO_SEGUNDOS
     ultima = conexao.execute(ULTIMA_DO_CLIENTE, parametros).one_or_none()
     if ultima is None or conexao.execute(MESMO_TIME, parametros).scalar_one():
         return None
@@ -313,9 +322,11 @@ def devolver(
 def recuperar_vencidas(engine: Engine, passo: str, erro: str) -> list[Item]:
     parametros = parametros_da_falha(passo, erro, MAX_TENTATIVAS)
     with engine.begin() as conexao:
-        vencidas = conexao.execute(PEDIDAS_VENCIDAS, {"segundos": POSSE_SEGUNDOS})
-        pedidas = {vencida.id for vencida in vencidas if vencida.pedida}
-        linhas = [dict(linha) for linha in conexao.execute(RECUPERAR, parametros).mappings()]
+        vencidas = list(conexao.execute(TRAVAR_VENCIDAS).scalars())
+        ler = {"ids": vencidas, "segundos": POSSE_SEGUNDOS}
+        pedidas = set(conexao.execute(PEDIDAS_VENCIDAS, ler).scalars())
+        recuperar = conexao.execute(RECUPERAR, parametros | {"ids": vencidas})
+        linhas = [dict(linha) for linha in recuperar.mappings()]
         for pedida in pedidas:
             conexao.execute(REABRIR, {"id": pedida})
     mortas = [linha for linha in linhas if linha.pop("estado") == "morta"]
