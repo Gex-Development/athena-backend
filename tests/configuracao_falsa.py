@@ -3,6 +3,7 @@ from contextlib import nullcontext
 from types import SimpleNamespace
 
 from athena.config import painel
+from athena.conhecimento import regras
 
 
 class EngineFalsa:
@@ -14,7 +15,9 @@ class EngineFalsa:
 
     begin = connect
 
-    def execute(self, consulta, parametros):
+    def execute(self, consulta, parametros=None):
+        if consulta is regras.LER:
+            return []
         chave = parametros["chave"]
         if consulta is painel.GRAVAR:
             self.valores[chave] = json.loads(parametros["valor"])

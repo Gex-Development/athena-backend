@@ -8,6 +8,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
 from athena.agentes.carga import carregar_do_chatwoot
+from athena.agentes.conhecimento import Consultor
 from athena.agentes.duplicado import link_da_conversa
 from athena.agentes.etapas import Portas
 from athena.agentes.medidor import medido
@@ -26,7 +27,6 @@ from athena.ferramentas.chatwoot.leitura import ClienteLeitura
 from athena.ferramentas.chatwoot.rotas import FalhaChatwoot
 from athena.ferramentas.chatwoot.travas import TravaChatwoot
 from athena.ferramentas.classificar import classificar_conversa
-from athena.ferramentas.conhecimento import buscar_conhecimento
 from athena.ferramentas.contratos import (
     Celula,
     EntradaClassificacao,
@@ -205,6 +205,7 @@ def ligar(
     buscador = Buscador(fontes, sensor, chave, ia)
     redator = Redator(engine, sensor.catalogo, chave, ia, ficha_com(settings, engine, planilhas))
     resumidor = Resumidor(engine, chave, ia)
+    consultor = Consultor(engine)
     portas = Portas(
         classificar=em_fio(ligador.classificar),
         buscar_pedido=com_prazo(buscador, PRAZO_DO_PEDIDO, buscador.sem_tempo),
@@ -212,7 +213,7 @@ def ligar(
         irritacoes=com_prazo(
             ligador.irritacoes, PRAZO_DAS_IRRITACOES, ligador.irritacoes_sem_tempo
         ),
-        conhecimento=em_fio(buscar_conhecimento),
+        conhecimento=em_fio(consultor),
         redigir=com_prazo(redator, PRAZO_DA_REDACAO, redator.sem_tempo),
         gravar=em_fio(ligador.gravar),
         lidos=em_fio(ligador.lidos),

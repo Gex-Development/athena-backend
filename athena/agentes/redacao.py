@@ -1,6 +1,6 @@
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Literal
@@ -11,7 +11,8 @@ from sqlalchemy import Engine
 from athena.agentes.medidor import contar
 from athena.agentes.modelos import PedidoDeTexto, Rascunho
 from athena.agentes.regras import codigos_citados, codigos_de, oferta_de_uma_pessoa, pedido_incerto
-from athena.conhecimento.padroes import secoes_dos_padroes
+from athena.conhecimento.padroes import Secao
+from athena.conhecimento.regras import secoes_atuais
 from athena.eventos.medicao import Medicao
 from athena.ferramentas.conhecimento import achar
 from athena.ferramentas.contratos import Canal, PedidoEncontrado, TrechoConhecimento
@@ -201,8 +202,7 @@ def no_prazo[T](usar: Callable[[], T], segundos: float) -> T:
         fio.shutdown(wait=False)
 
 
-def padroes_com(trechos: list[TrechoConhecimento], canal: Canal) -> str:
-    secoes = secoes_dos_padroes()
+def padroes_com(trechos: list[TrechoConhecimento], canal: Canal, secoes: Sequence[Secao]) -> str:
     pedidos = [*ESSENCIAIS, *(["SMS"] if canal == Canal.SMS else [])]
     essenciais = [secao.texto for pedido in pedidos if (secao := achar(pedido, secoes))]
     return "\n\n".join(dict.fromkeys([*essenciais, *(t.texto for t in trechos)]))
@@ -259,7 +259,7 @@ class Redator:
             logger.warning("Redator fora: %s", falha)
             return sem_dado(str(falha))
         briefing = self.com_ficha(briefing)
-        padroes = padroes_com(pedido.trechos, briefing.canal)
+        padroes = padroes_com(pedido.trechos, briefing.canal, secoes_atuais(self.engine))
         try:
             redacao = redigir(briefing, escrever, padroes)
         except ErroModelo as falha:

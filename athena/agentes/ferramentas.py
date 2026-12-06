@@ -24,7 +24,7 @@ from athena.agentes.modelos import Avaliacao, Irritacao, SaidaOferta
 from athena.agentes.pedido import Fontes
 from athena.config.painel import campo_com_erro
 from athena.config.settings import Settings
-from athena.conhecimento.padroes import secoes_dos_padroes
+from athena.conhecimento.regras import secoes_atuais
 from athena.eventos.medicao import Medicao, Passo, gravar_medicao
 from athena.ferramentas import conteudo
 from athena.ferramentas.banco import ferramentas_do_banco
@@ -306,7 +306,8 @@ class Caixa:
         pedido = EntradaConhecimento(
             pergunta=entrada.pergunta, motivo=entrada.motivo, anterior=entrada.anterior
         )
-        return com_abertas(buscar_conhecimento(pedido), entrada.secoes, secoes_dos_padroes())
+        secoes = secoes_atuais(self.engine)
+        return com_abertas(buscar_conhecimento(pedido, secoes), entrada.secoes, secoes)
 
     def com_ia(self) -> list[Ferramenta]:
         if self.leitor is None or not self.sensor.chave:
