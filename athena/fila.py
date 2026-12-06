@@ -191,7 +191,7 @@ def devolucao(condicao: str) -> TextClause:
 
 
 DEVOLVER = devolucao("id = :id AND posse = :posse")
-RECUPERAR = devolucao("estado = 'executando' AND posse_ate < now()")
+RECUPERAR = devolucao("estado = 'executando' AND id = ANY(CAST(:ids AS bigint[]))")
 
 
 @dataclass(frozen=True)
@@ -321,7 +321,8 @@ def recuperar_vencidas(engine: Engine, passo: str, erro: str) -> list[Item]:
         vencidas = list(conexao.execute(TRAVAR_VENCIDAS).scalars())
         ler = {"ids": vencidas, "segundos": POSSE_SEGUNDOS}
         pedidas = set(conexao.execute(PEDIDAS_VENCIDAS, ler).scalars())
-        linhas = [dict(linha) for linha in conexao.execute(RECUPERAR, parametros).mappings()]
+        recuperar = conexao.execute(RECUPERAR, parametros | {"ids": vencidas})
+        linhas = [dict(linha) for linha in recuperar.mappings()]
         for pedida in pedidas:
             conexao.execute(REABRIR, {"id": pedida})
     mortas = [linha for linha in linhas if linha.pop("estado") == "morta"]
