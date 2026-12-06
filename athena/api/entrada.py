@@ -62,6 +62,11 @@ class ConversaAlterada(ComId):
         trocas = [a.team_id for a in self.changed_attributes or () if a.team_id]
         return next((t.current_value for t in trocas if t.current_value != t.previous_value), None)
 
+    @property
+    def time_anterior(self) -> int | None:
+        trocas = [a.team_id for a in self.changed_attributes or () if a.team_id]
+        return next((t.previous_value for t in trocas if t.current_value != t.previous_value), None)
+
 
 def instante_valido(instante: str, agora: float) -> bool:
     return bool(INSTANTE.fullmatch(instante)) and abs(agora - int(instante)) <= TOLERANCIA_SEGUNDOS

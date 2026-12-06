@@ -82,7 +82,7 @@ def receber(engine: Engine, mensagem: MensagemRecebida) -> None:
 def reabrir(engine: Engine, conversa: ConversaAlterada) -> None:
     ids = {"conversa_id": conversa.id, "caixa_id": conversa.inbox_id}
     with engine.begin() as conexao:
-        reclassificar(conexao, **ids, time=conversa.time_novo)
+        reclassificar(conexao, **ids, time=conversa.time_novo, anterior=conversa.time_anterior)
 
 
 @router.post("/chatwoot")
