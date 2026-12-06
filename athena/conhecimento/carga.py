@@ -8,18 +8,21 @@ import httpx
 from agno.knowledge.content import Content, ContentStatus
 from agno.knowledge.knowledge import Knowledge
 from agno.knowledge.reader.text_reader import TextReader
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from athena.config.banco import get_engine
 from athena.config.logs import configurar_logs
 from athena.config.settings import get_settings
 from athena.conhecimento.base import EmbedderOpenRouter, montar_base
 from athena.conhecimento.padroes import TODOS, Etiqueta, Secao, padroes_etiquetados
+from athena.conhecimento.regras import regras_etiquetadas
 from athena.eventos.medicao import Medicao, Passo, gravar_medicao
 from athena.ferramentas.contratos import Canal
 from athena.sensor.catalogo import VERSAO_CATALOGO, CatalogoInvalido, carregar
 
 TENTATIVAS = 4
+TRAVAR = text("SELECT pg_advisory_xact_lock(hashtext('athena.regras'))")
 LIMITE_SEGUNDOS = 60.0
 LIMITE_DA_CAUSA = 200
 CAUSA = re.compile(r"Provider said: (.+)\. Retrying ", re.DOTALL)
@@ -176,13 +179,19 @@ def principal() -> int:
     if not chave:
         print("FALHOU  falta ATHENA_OPENROUTER_API_KEY")
         return 1
+    engine, lidas = get_engine(), False
     try:
-        pares = padroes_etiquetados()
+        with engine.begin() as conexao, httpx.Client() as cliente:
+            conexao.execute(TRAVAR)
+            pares, lidas = regras_etiquetadas(conexao), True
+            return executar(engine, chave, cliente, pares)
     except CatalogoInvalido as falha:
         print(*(f"FALHOU  {erro}" for erro in falha.erros), sep="\n")
         return 1
-    with httpx.Client() as cliente:
-        return executar(get_engine(), chave, cliente, pares)
+    except SQLAlchemyError as falha:
+        onde = "a carga parou na base vetorial" if lidas else "as regras não foram lidas do banco"
+        print(f"FALHOU  {onde} ({explicar(falha)})")
+        return 1
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from functools import cache
+from functools import lru_cache
 from itertools import takewhile
 from math import log
 
@@ -12,6 +12,7 @@ MAX_TRECHOS = 5
 MAX_NO_CHAT = 3
 MAX_ABERTAS = 6
 MAX_CARACTERES = 9000
+MAX_CONTADAS = 512
 PESO_DO_TITULO = 3
 PESO_DO_PARENTE = 0.6
 PESO_DA_ANTERIOR = 0.5
@@ -87,7 +88,7 @@ def procurados(entrada: EntradaConhecimento) -> dict[str, float]:
     return pesos
 
 
-@cache
+@lru_cache(maxsize=MAX_CONTADAS)
 def contar(secao: Secao) -> Counter[str]:
     return Counter(termos(secao.titulo) * PESO_DO_TITULO + termos(secao.texto))
 

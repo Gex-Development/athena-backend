@@ -24,6 +24,7 @@ from athena.eventos.medicao import Passo
 from athena.ferramentas.regras import CELULA_POR_MOTIVO
 from athena.identificacao.pedidos import Item
 from tests.chatwoot_falso import CLIENTE, Chatwoot, conversa, mensagem
+from tests.configuracao_falsa import EngineFalsa
 from tests.openrouter_falso import OpenRouterFalso
 from tests.test_buscador_do_fluxo import COBRADO, T0, LakeCaido, LakeFalso, Rastreios, completo
 from tests.test_chatwoot_escrita import BASE
@@ -61,13 +62,13 @@ def recente(**campos):
     return completo(itens=(Item(codigo="AAAA1111", **vendido),))
 
 
-def funcoes(fontes=None, ia=None, **campos):
+def funcoes(fontes=None, ia=None, engine=None, **campos):
     falso = Chatwoot([conversa(702), conversa(703, inbox_id=99)])
     falso.mensagens[702] = [mensagem(1, content="Where is my order?"), mensagem(2, private=True)]
     ajustes = Settings(**BASE | {"openrouter_api_key": "chave"} | campos)
     fontes = Fontes(LakeFalso(recente()), None, Rastreios()) if fontes is None else fontes
     ia = ia or OpenRouterFalso()
-    return {f.name: f for f in funcoes_do_atendimento(ajustes, None, fontes, ia.http, falso.http)}
+    return {f.name: f for f in funcoes_do_atendimento(ajustes, engine, fontes, ia.http, falso.http)}
 
 
 def usar(nome, prontas=None, **argumentos):
@@ -243,14 +244,18 @@ def test_calendario_calcula_o_prazo_e_recusa_data_errada():
 
 
 def test_conhecimento_vem_dos_padroes():
-    trechos = usar("buscar_conhecimento", pergunta="garantia")["trechos"]
+    prontas = funcoes(engine=EngineFalsa())
+
+    trechos = usar("buscar_conhecimento", prontas, pergunta="garantia")["trechos"]
 
     assert 0 < len(trechos) <= 3 and all(t["fonte"] == "padroes-gex.md" for t in trechos)
 
 
 def test_conhecimento_abre_secao_pelo_titulo_e_sem_nada_lista_os_titulos():
-    aberta = usar("buscar_conhecimento", secoes=["chargeback"])
-    vazia = usar("buscar_conhecimento", pergunta="xilofone quântico")
+    prontas = funcoes(engine=EngineFalsa())
+
+    aberta = usar("buscar_conhecimento", prontas, secoes=["chargeback"])
+    vazia = usar("buscar_conhecimento", prontas, pergunta="xilofone quântico")
 
     assert aberta["trechos"][0]["titulo"] == "Chargeback (prioridade máxima)"
     assert aberta["disponiveis"] == []

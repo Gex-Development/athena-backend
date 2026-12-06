@@ -91,8 +91,12 @@ def dividir(markdown: str) -> tuple[Secao, ...]:
 
 
 @cache
-def secoes_dos_padroes() -> tuple[Secao, ...]:
+def secoes_do_arquivo() -> tuple[Secao, ...]:
     return dividir(ARQUIVO.read_text(encoding="utf-8"))
+
+
+def secoes_dos_padroes() -> tuple[Secao, ...]:
+    return secoes_do_arquivo()
 
 
 def aceito(item: Any, aceitos: Sequence[str] | None) -> bool:

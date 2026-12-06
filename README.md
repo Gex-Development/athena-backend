@@ -63,6 +63,15 @@ ATHENA_PAPEL=worker uv run python -m athena.worker
 - **Falha:** com texto vazio, falha do OpenRouter ou vetor de outro tamanho, o embedder levanta erro; nunca devolve vetor vazio. O Agno guarda a falha na situação do conteúdo ao inserir, e `Knowledge.search` devolve lista vazia quando o embedding da pergunta falha.
 - **Trocar o modelo ou as dimensões:** remova os conteúdos com `remove_all_content()`, apague `ai.conhecimento_vetores` e insira tudo de novo, porque vetores de modelos diferentes não se comparam. Sem a remoção, os registros de `ai.agno_knowledge` ficam sem vetor.
 
+### Regras salvas no banco
+
+Cada seção dos Padrões é um item. O arquivo `athena/conhecimento/padroes-gex.md` é o ponto de partida; o item salvo em `athena.regras` vence a seção de mesmo título, e título que não está no arquivo entra como seção a mais. Sem item salvo, tudo se comporta como antes: as seções e o texto vêm do arquivo.
+
+- **Quem lê:** a busca por palavras do fluxo e do chat, o texto que o redator recebe com as conferências dele, e o comando de carga. Cada leitura consulta o banco, então a regra salva vale na mensagem seguinte, sem reiniciar nada. Se o banco falhar, a leitura falha; ela não volta ao arquivo em silêncio.
+- **Texto do redator:** o redator recebe as seções essenciais e as que a busca escolhe, tiradas das regras atuais (veja "No redator do fluxo"), com o item salvo no lugar da seção do arquivo.
+- **Etiqueta:** segue `etiquetas.yaml` pelo título. Item com título fora do arquivo de etiquetas vale para todos os motivos, canais e plataformas.
+- **Tabelas:** `athena.regras` e `athena.regras_historico` vêm da migration `0013`.
+
 ### Carga
 
 ```bash
