@@ -168,8 +168,15 @@ def com_abertas(
     titulos = {secao.titulo for secao in abertas}
     juntos = [*map(trecho, abertas), *(t for t in saida.trechos if t.titulo not in titulos)]
     trechos = no_teto(juntos, MAX_NO_CHAT)
+    dentro = {t.titulo for t in trechos}
+    cortadas = [secao.titulo for secao in abertas if secao.titulo not in dentro]
     disponiveis = [] if trechos and not fechados else [secao.titulo for secao in secoes]
-    mudanca = {"trechos": trechos, "disponiveis": disponiveis, "nao_abertas": fechados}
+    mudanca = {
+        "trechos": trechos,
+        "disponiveis": disponiveis,
+        "nao_abertas": fechados,
+        "cortadas": cortadas,
+    }
     return saida.model_copy(update=mudanca)
 
 

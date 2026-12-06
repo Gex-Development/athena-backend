@@ -135,5 +135,6 @@ def test_chat_fica_no_teto_de_trechos_e_avisa_o_pedido_curto_que_nao_abriu():
 
     assert len(cheia.trechos) == MAX_NO_CHAT
     assert sum(len(t.texto) for t in cheia.trechos) <= MAX_CARACTERES
+    assert set(grandes) - {t.titulo for t in cheia.trechos} == set(cheia.cortadas)
     assert [t.titulo for t in curta.trechos] == ["Chargeback (prioridade máxima)"]
     assert curta.nao_abertas == ["e"] and "SMS" in curta.disponiveis

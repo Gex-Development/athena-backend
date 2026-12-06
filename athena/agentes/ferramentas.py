@@ -354,7 +354,8 @@ class Caixa:
                 "buscar_conhecimento",
                 "Até 3 trechos dos Padrões GEX sobre um assunto ou pelos títulos das seções. "
                 "Sem nada achado, ou com título que não abriu (nao_abertas), devolve os "
-                "títulos disponíveis.",
+                "títulos disponíveis. Seção achada que não coube volta em cortadas: abra "
+                "em outra chamada.",
                 DaPergunta,
                 self.conhecimento,
             ),

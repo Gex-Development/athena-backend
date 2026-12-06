@@ -286,6 +286,7 @@ class SaidaConhecimento(Modelo):
     trechos: list[TrechoConhecimento]
     disponiveis: list[str] = Field(default_factory=list)
     nao_abertas: list[str] = Field(default_factory=list)
+    cortadas: list[str] = Field(default_factory=list)
 
 
 class EntradaOferta(Modelo):
