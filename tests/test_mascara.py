@@ -141,7 +141,8 @@ def test_nome_do_cliente_sai_do_texto_e_palavra_parecida_fica():
     esperado = "Hi, I'm [NAME]. Anastasia told me [NAME]'s order will be late"
     assert sem_nome(texto, "Ana Inventada") == esperado
     decomposto = unicodedata.normalize("NFD", "Mary-Jane José")
-    assert sem_nome("Dear mary-jane josé, Mary e José", decomposto) == "Dear [NAME], Mary e José"
+    mary = sem_nome("Dear mary-jane josé, Mary e José", decomposto)
+    assert mary == "Dear [NAME], [NAME] e [NAME]"
     assert sem_nome(texto, None) == sem_nome(texto, "will") == texto
     assert sem_nome("ok com 559", "a@b.com") == sem_nome("ok com 559", "+1 559 363") == "ok com 559"
 
@@ -158,6 +159,8 @@ def test_nome_do_cliente_sai_do_texto_e_palavra_parecida_fica():
         ("Hello, Mr. Sample!", "Daniel Sample", "Hello, Mr. [NAME]!"),
         ("Hi maria, maria silva here", "maria Silva", "Hi [NAME], [NAME] here"),
         ("Cher cancelou; CHER, cher ami", "Cher", "[NAME] cancelou; [NAME], cher ami"),
+        ("Daniel, seu pedido; Souza pediu", "Daniel Souza", "[NAME], seu pedido; [NAME] pediu"),
+        ("Lima, I moved from Lima to Dias", "Lima Dias", "[NAME], I moved from Lima to Dias"),
     ],
 )
 def test_nome_minusculo_ou_curto_sai_e_parte_sem_contexto_fica(texto, nome, esperado):
