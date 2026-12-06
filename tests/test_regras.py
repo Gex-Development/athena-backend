@@ -12,8 +12,10 @@ from athena.conhecimento.edicao import (
     RegraApagada,
     RegraInvalida,
     apagar_regra,
+    ler_historico,
     restaurar_regra,
     salvar_regra,
+    voltar_ao_original,
 )
 from athena.conhecimento.padroes import Secao, padroes_etiquetados, secoes_dos_padroes
 from athena.conhecimento.regras import juntar, regras_etiquetadas, secoes_atuais
@@ -38,10 +40,6 @@ ANA, BIA = "ana@gex.test", "bia@gex.test"
 GRAVAR = text(
     "INSERT INTO athena.regras (titulo, regra, alterado_por, apagada) "
     "VALUES (:titulo, :regra, 'ana@gex.test', :apagada)"
-)
-HISTORICO = text(
-    "SELECT titulo, antes, depois, alterado_por, alterado_em, acao FROM athena.regras_historico "
-    "WHERE CAST(:titulo AS text) IS NULL OR titulo = :titulo ORDER BY id DESC"
 )
 
 
@@ -110,11 +108,6 @@ def test_regra_salva_chega_a_ferramenta_do_chat_ao_redator_e_a_carga(monkeypatch
     assert "Zarpelim" in modelo.corpos[0]["messages"][0]["content"]
     assert carga.principal() == 0
     assert [secao.texto for secao, _ in lidas if secao.titulo == titulo] == [editada]
-
-
-def ler_historico(banco, titulo=None):
-    with banco.connect() as conexao:
-        return conexao.execute(HISTORICO, {"titulo": titulo}).all()
 
 
 def na_base(montada):
@@ -232,3 +225,30 @@ def test_restaurar_secao_sem_edicao_volta_a_ler_o_arquivo_de_agora(banco, monkey
     with banco.connect() as conexao:
         assert conexao.execute(text("SELECT count(*) FROM athena.regras")).scalar() == 0
     assert ler_historico(banco)[0].depois == corrigida.texto
+
+
+@test_eventos.precisa_banco
+def test_texto_original_volta_o_arquivo_e_tira_as_regras_do_painel(banco, base):
+    montada = base[0]
+    pares = padroes_etiquetados()
+    (primeira, _), (segunda, _), *_ = pares
+    editada = f"{primeira.texto.splitlines()[0]}\n\nZarpelim: aceite a devolução em 45 dias."
+    assert carga.carregar_base(montada, pares) == []
+    assert salvar_regra(banco, primeira.titulo, editada, ANA, montada)
+    assert apagar_regra(banco, segunda.titulo, ANA, montada)
+    assert salvar_regra(banco, NOVA, DA_NOVA, ANA, montada)
+
+    assert voltar_ao_original(banco, BIA, montada)
+    assert not voltar_ao_original(banco, BIA, montada)
+
+    assert secoes_atuais(banco) == secoes_dos_padroes()
+    assert tuple(secoes_atuais(banco)) == tuple(secoes_dos_padroes())
+    vetores = na_base(montada)
+    assert NOVA not in vetores
+    assert (vetores[primeira.titulo], vetores[segunda.titulo]) == (primeira.texto, segunda.texto)
+    recentes = {(a.titulo, a.acao, a.alterado_por) for a in ler_historico(banco)[:3]}
+    assert recentes == {
+        (primeira.titulo, "editar", BIA),
+        (segunda.titulo, "restaurar", BIA),
+        (NOVA, "apagar", BIA),
+    }

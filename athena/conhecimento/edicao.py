@@ -1,4 +1,7 @@
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Literal
 
 from agno.knowledge.knowledge import Knowledge
@@ -16,6 +19,7 @@ from athena.conhecimento.regras import regras_etiquetadas, secoes_atuais
 
 MAX_TITULO = 200
 MAX_CARACTERES = 20_000
+PRAZO_DA_VOLTA = 60.0
 LINHA = text("SELECT regra, apagada, do_arquivo FROM athena.regras WHERE titulo = :titulo")
 GRAVAR = text(
     "INSERT INTO athena.regras (titulo, regra, alterado_por) "
@@ -33,18 +37,33 @@ APAGAR = text(
 RESTAURAR = text(
     "UPDATE athena.regras SET apagada = false, alterado_por = :por WHERE titulo = :titulo"
 )
+TODAS = text("SELECT titulo, regra, apagada FROM athena.regras ORDER BY titulo")
 TITULOS = text("SELECT titulo FROM athena.regras")
 DO_ARQUIVO = text("DELETE FROM athena.regras WHERE titulo = ANY(:titulos)")
+SO_DO_PAINEL = text(
+    "UPDATE athena.regras SET apagada = true, alterado_por = :por WHERE titulo = ANY(:titulos)"
+)
 REGISTRAR = text(
     "INSERT INTO athena.regras_historico "
     "(titulo, antes, depois, alterado_por, acao) "
     "VALUES (:titulo, :antes, :depois, :por, :acao)"
+)
+HISTORICO = text(
+    "SELECT id, titulo, antes, depois, alterado_por, alterado_em, acao "
+    "FROM athena.regras_historico "
+    "WHERE (CAST(:titulo AS text) IS NULL OR titulo = :titulo) "
+    "AND (CAST(:antes_de AS bigint) IS NULL OR id < :antes_de) "
+    "ORDER BY id DESC LIMIT :limite"
 )
 
 type Acao = Literal["editar", "apagar", "restaurar"]
 
 
 class RegraInvalida(ValueError):
+    pass
+
+
+class PrazoDaVolta(SecaoNaoGravada):
     pass
 
 
@@ -60,6 +79,26 @@ class TituloParecido(ValueError):
     def __init__(self, existente: str) -> None:
         super().__init__(existente)
         self.existente = existente
+
+
+@dataclass(frozen=True)
+class Alteracao:
+    id: int
+    titulo: str
+    antes: str | None
+    depois: str | None
+    alterado_por: str
+    alterado_em: datetime
+    acao: Acao
+
+
+@dataclass(frozen=True)
+class Volta:
+    voltaram: int
+    sairam: int
+
+    def __bool__(self) -> bool:
+        return bool(self.voltaram or self.sairam)
 
 
 @dataclass(frozen=True)
@@ -108,6 +147,11 @@ def tirar_da_base(base: Knowledge, titulo: str) -> None:
     for conteudo in base.get_content()[0]:
         if conteudo.name == titulo and not base.remove_content_by_id(conteudo.id):
             raise SecaoNaoGravada("a seção apagada não saiu da base")
+
+
+def no_prazo(fim: float) -> None:
+    if time.monotonic() > fim:
+        raise PrazoDaVolta("a volta ao original passou do prazo")
 
 
 def recusar_parecido(conexao: Connection, nome: str) -> None:
@@ -195,3 +239,58 @@ def restaurar_regra(
         if base is not None:
             recarregar(base, Secao(nome, volta), regras_etiquetadas(conexao))
     return True
+
+
+def voltar_ao_original(
+    engine: Engine,
+    por: str,
+    base: Knowledge | None = None,
+    ao_contar: Callable[[Volta], None] | None = None,
+) -> Volta:
+    autor = por.strip()
+    if not autor or "\x00" in autor:
+        raise RegraInvalida("a mudança precisa de quem fez")
+    do_arquivo = {secao.titulo: secao.texto for secao in secoes_do_arquivo()}
+    with engine.begin() as conexao:
+        conexao.execute(TRAVAR)
+        linhas = conexao.execute(TODAS).all()
+        registrar = Registro(conexao, autor)
+        voltam: list[Secao] = []
+        saem: list[str] = []
+        for linha in linhas:
+            original = do_arquivo.get(linha.titulo)
+            if original is not None and linha.apagada:
+                registrar(linha.titulo, None, original, "restaurar")
+            elif original is not None and linha.regra != original:
+                registrar(linha.titulo, linha.regra, original, "editar")
+            elif original is None and not linha.apagada:
+                registrar(linha.titulo, linha.regra, None, "apagar")
+                saem.append(linha.titulo)
+            if original is not None and (linha.apagada or linha.regra != original):
+                voltam.append(Secao(linha.titulo, original))
+        conexao.execute(DO_ARQUIVO, {"titulos": list(do_arquivo)})
+        conexao.execute(SO_DO_PAINEL, {"titulos": saem, "por": autor})
+        volta = Volta(len(voltam), len(saem))
+        if ao_contar:
+            ao_contar(volta)
+        if base is not None:
+            pares, fim = regras_etiquetadas(conexao), time.monotonic() + PRAZO_DA_VOLTA
+            for secao in voltam:
+                no_prazo(fim)
+                recarregar(base, secao, pares)
+            for titulo in saem:
+                no_prazo(fim)
+                tirar_da_base(base, titulo)
+    return volta
+
+
+def ler_historico(
+    engine: Engine,
+    titulo: str | None = None,
+    antes_de: int | None = None,
+    limite: int | None = None,
+) -> list[Alteracao]:
+    filtros = {"titulo": titulo, "antes_de": antes_de, "limite": limite}
+    with engine.connect() as conexao:
+        linhas = conexao.execute(HISTORICO, filtros).all()
+    return [Alteracao(*linha) for linha in linhas]

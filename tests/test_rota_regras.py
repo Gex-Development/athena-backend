@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -6,6 +8,7 @@ from athena.api.app import app
 from athena.config import settings as modulo_settings
 from athena.config.banco import get_engine
 from athena.conhecimento import carga
+from athena.conhecimento.edicao import ler_historico
 from athena.conhecimento.padroes import padroes_etiquetados, secoes_dos_padroes
 from athena.conhecimento.regras import secoes_atuais
 from athena.eventos.registro import TipoEvento, listar
@@ -16,7 +19,7 @@ from tests.test_rota_planilhas import entrar
 
 banco, base, engine = test_regras.banco, test_regras.base, test_regras.engine
 ROTA = "/v1/agente/regras"
-ITEM, RESTAURAR = f"{ROTA}/item", f"{ROTA}/restaurar"
+ITEM, HISTORICO, RESTAURAR = f"{ROTA}/item", f"{ROTA}/historico", f"{ROTA}/restaurar"
 CHEFE, ANALISTA = "chefe@gexcorp.com.br", "analista@gexcorp.com.br"
 
 
@@ -69,7 +72,9 @@ def test_so_admin_le_as_regras(cliente):
 
 
 @test_eventos.precisa_banco
-def test_admin_edita_a_regra_que_vale_na_leitura_seguinte_e_fica_no_historico(cliente, banco, base):
+def test_admin_edita_a_regra_que_vale_na_leitura_seguinte_e_fica_no_historico(
+    cliente, banco, base, monkeypatch
+):
     montada = base[0]
     pares = padroes_etiquetados()
     secao = pares[0][0]
@@ -77,6 +82,7 @@ def test_admin_edita_a_regra_que_vale_na_leitura_seguinte_e_fica_no_historico(cl
     primeira = f"{secao.texto.splitlines()[0]}\n\nZarpelim: aceite a devolução em 45 dias."
     segunda = primeira.replace("45", "60")
     assert carga.carregar_base(montada, pares) == []
+    monkeypatch.setattr(regras, "POR_PAGINA", 1)
     entrar(cliente, CHEFE)
 
     salvas = [cliente.put(ITEM, json=titulo | {"texto": texto}) for texto in (primeira, segunda)]
@@ -93,6 +99,15 @@ def test_admin_edita_a_regra_que_vale_na_leitura_seguinte_e_fica_no_historico(cl
     assert len(lista) == len(secoes_dos_padroes())
     assert lista[0] == lida
     assert lista[1] == dict(vars(pares[1][0]), alteradoPor=None, alteradoEm=None, apagada=False)
+    recente = cliente.get(HISTORICO, params=titulo).json()
+    antiga = cliente.get(HISTORICO, params=titulo | {"cursor": recente["proximoCursor"]}).json()
+    assert antiga["proximoCursor"] is None
+    vistas = [pagina["itens"][0] for pagina in (recente, antiga)]
+    textos = [(vista["antes"], vista["depois"], vista["alteradoPor"]) for vista in vistas]
+    assert textos == [(primeira, segunda, CHEFE), (secao.texto, primeira, CHEFE)]
+    agora = datetime.now(UTC)
+    datas = [datetime.fromisoformat(vista["alteradoEm"]) for vista in vistas]
+    assert all(abs(agora - data) < timedelta(minutes=5) for data in datas)
     custos = [evento.dados.get("custoUsd") for evento in listar(banco, tipo=TipoEvento.PASSO)]
     assert custos == [pytest.approx(CUSTO)] * 2
 
@@ -106,21 +121,25 @@ def test_quem_nao_e_admin_nao_edita_e_pedido_recusado_nao_grava(cliente, banco):
     sem_sessao = cliente.put(ITEM, json=pedido)
     entrar(cliente, ANALISTA)
     barradas = [cliente.put(ITEM, json=pedido), cliente.get(ROTA)]
-    barradas += [cliente.get(rota, params={"titulo": secao.titulo}) for rota in (ITEM,)]
+    barradas += [cliente.get(rota, params={"titulo": secao.titulo}) for rota in (ITEM, HISTORICO)]
     entrar(cliente, CHEFE)
     so_titulo = cliente.put(ITEM, json=pedido | {"texto": "## Regra nova do painel\n"})
-    recusadas = [cliente.put(ITEM, json=parecido), cliente.get(ITEM, params=pedido), so_titulo]
+    vazio = cliente.get(HISTORICO, params={"titulo": "**"})
+    recusadas = [cliente.put(ITEM, json=parecido), cliente.get(ITEM, params=pedido)]
+    recusadas += [so_titulo, vazio]
 
     assert (sem_sessao.status_code, sem_sessao.json()["code"]) == (401, "unauthorized")
-    assert [(r.status_code, r.json()["code"]) for r in barradas] == [(403, "forbidden")] * 3
+    assert [(r.status_code, r.json()["code"]) for r in barradas] == [(403, "forbidden")] * 4
     assert [(r.status_code, r.json()["code"]) for r in recusadas] == [
         (409, "titulo_parecido"),
         (404, "not_found"),
         (422, "invalid_request"),
+        (422, "invalid_request"),
     ]
     assert "além da linha de título" in so_titulo.json()["error"]
-    assert test_regras.ler_historico(banco) == []
+    assert ler_historico(banco) == []
     assert secoes_atuais(banco) is secoes_dos_padroes()
+    assert cliente.get(HISTORICO, params={"titulo": secao.titulo}).json()["itens"] == []
 
 
 @test_eventos.precisa_banco
@@ -142,8 +161,25 @@ def test_admin_apaga_e_restaura_a_regra_com_historico(cliente, banco, base):
     assert restaurada.json() == titulo | {"alterada": True}
     assert (inexistente.status_code, inexistente.json()["code"]) == (404, "not_found")
     assert cliente.get(ITEM, params=titulo).json()["apagada"] is False
-    itens = test_regras.ler_historico(banco)
-    assert [(item.acao, item.alterado_por) for item in itens] == [
+    itens = cliente.get(HISTORICO, params=titulo).json()["itens"]
+    assert [(item["acao"], item["alteradoPor"]) for item in itens] == [
         ("restaurar", CHEFE),
         ("apagar", CHEFE),
     ]
+
+
+@test_eventos.precisa_banco
+def test_admin_volta_os_padroes_ao_original_pela_rota(cliente, banco):
+    titulo = {"titulo": secoes_dos_padroes()[0].titulo}
+    entrar(cliente, CHEFE)
+
+    salva = cliente.put(ITEM, json=titulo | {"texto": "Zarpelim: aceite em 45 dias."})
+    voltou = cliente.post(f"{ROTA}/original")
+    de_novo = cliente.post(f"{ROTA}/original")
+
+    assert salva.json() == titulo | {"alterada": True}
+    assert (voltou.json(), de_novo.json()) == ({"alterada": True}, {"alterada": False})
+    assert secoes_atuais(banco) == secoes_dos_padroes()
+    assert tuple(secoes_atuais(banco)) == tuple(secoes_dos_padroes())
+    itens = cliente.get(HISTORICO, params=titulo).json()["itens"]
+    assert [(item["acao"], item["alteradoPor"]) for item in itens] == [("editar", CHEFE)] * 2

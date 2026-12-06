@@ -23,6 +23,16 @@ components:
         alteradoPor: { type: [string, "null"], description: E-mail de quem salvou; nulo quando o texto vem do arquivo }
         alteradoEm: { type: [string, "null"], format: date-time }
         apagada: { type: boolean, description: Apagada fica fora da base do agente até ser restaurada }
+    AlteracaoDeRegra:
+      type: object
+      required: [titulo, antes, depois, acao, alteradoPor, alteradoEm]
+      properties:
+        titulo: { type: string }
+        antes: { type: [string, "null"], description: Texto anterior; nulo na primeira versão de um título novo e ao restaurar }
+        depois: { type: [string, "null"], description: Texto novo; nulo ao apagar }
+        acao: { type: string, enum: [editar, apagar, restaurar] }
+        alteradoPor: { type: string, description: E-mail de quem salvou }
+        alteradoEm: { type: string, format: date-time }
 
     Papel: { type: string, enum: [admin, analista] }
     Canal: { type: string, enum: [email, sms, whatsapp, helpdesk_buygoods] }
