@@ -15,7 +15,7 @@ from athena.ferramentas.chatwoot.travas import conferir_etiquetas
 from tests.fluxo_falso import TEXTO, entrada, fala, mensagem
 from tests.portas_falsas import PortasFalsas
 from tests.test_passo_fluxo import Trilha
-from tests.test_regras_fluxo import ACHADO, APROVADA, OFERTA, avaliacao, classe, irritacao
+from tests.test_regras_fluxo import ACHADO, APROVADA, OFERTA, ajustar, avaliacao, classe, irritacao
 from tests.test_regras_fluxo import TEXTO as RASCUNHO
 
 TRECHO = contratos.TrechoConhecimento(titulo="Frete", texto="Prazo.", fonte="padroes.md")
@@ -245,6 +245,17 @@ def test_jev_recebe_a_fala_sem_nome_email_e_telefone():
     [lida] = para_o_sensor(conversa).falas
 
     assert lida.texto == "Hi, I'm [NAME], [e-mail], [telefone], order #123456789"
+
+
+@pytest.mark.parametrize("situacao", ["sem_chave", "sem_grupo_na_janela", "indisponivel"])
+def test_busca_sem_pedido_nao_manda_ia_pedidos_e_o_anterior_fica(situacao):
+    falsas, contexto = PortasFalsas(), ContextoFalso()
+    contexto.saidas[Passo.PEDIDO] = ajustar(ACHADO, pedidos=[], situacao=situacao)
+
+    rodar("decisao", falsas, contexto)
+
+    [gravacao] = falsas.pedidos["gravar"]
+    assert "ia_pedidos" not in gravacao.atributos
 
 
 def test_duvida_no_sms_leva_o_aviso_sem_prometer_o_sac():

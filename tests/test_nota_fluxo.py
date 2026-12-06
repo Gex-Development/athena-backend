@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -146,7 +147,26 @@ def test_cada_situacao_do_pedido_tem_frase_e_sem_oferta_nao_ha_linha():
 
 def test_ia_pedidos_so_leva_pedido_confirmado_e_nao_apaga_o_anterior_na_duvida():
     assert montar_atributos(caso())["ia_pedidos"] == PEDIDO.codigo
-    duvidoso = ajustar(ACHADO, pedidos=[ajustar(PEDIDO, como_achou="ia")])
+    da_ia = ajustar(PEDIDO, codigo="ZZ99YY88", como_achou="ia")
+    misto = ajustar(ACHADO, pedidos=[PEDIDO, da_ia])
+    assert montar_atributos(caso(pedido=misto))["ia_pedidos"] == PEDIDO.codigo
+    duvidoso = ajustar(ACHADO, pedidos=[da_ia])
     sem_lake = ajustar(ACHADO, pedidos=[], situacao="indisponivel", nao_consultados=["ficha"])
-    for pedido in (duvidoso, sem_lake):
+    vazios = [ajustar(ACHADO, pedidos=[], situacao=s) for s in ("sem_chave", "sem_grupo_na_janela")]
+    for pedido in (duvidoso, sem_lake, *vazios):
         assert "ia_pedidos" not in montar_atributos(caso(pedido=pedido))
+
+
+INICIO = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def test_ia_pedidos_longo_fica_com_os_mais_recentes(caplog):
+    pedidos = [
+        ajustar(PEDIDO, codigo=f"AB{n:06d}", comprado_em=INICIO + timedelta(days=n))
+        for n in range(30)
+    ]
+
+    gravado = montar_atributos(caso(pedido=ajustar(ACHADO, pedidos=pedidos)))["ia_pedidos"]
+
+    assert gravado.startswith("AB000029, AB000028") and len(gravado) <= 200
+    assert "AB000000" not in gravado and "mais antigos" in caplog.text
