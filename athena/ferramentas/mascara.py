@@ -203,6 +203,11 @@ PARTICULAS = frozenset(
 )
 
 
+DE_LUGAR = re.compile(
+    r"\b(?i:from|in|at|to|near|of|em|no|na|de|do|da|para|desde|en|cerca de)[ \t]+$"
+)
+
+
 def _qualquer(itens: list[str]) -> str:
     return "(?:" + "|".join(map(re.escape, sorted(set(itens), key=len, reverse=True))) + ")"
 
@@ -229,11 +234,12 @@ def sem_nome(texto: str, nome: str | None, marca: str = "[NAME]") -> str:
     ]
     for padrao, troca in trocas:
         texto = re.sub(padrao, troca, texto, flags=re.IGNORECASE)
-    if len({parte.casefold() for parte in fortes}) == 1:
-        so = fortes[0]
-        sozinho = _qualquer([so.capitalize(), so.upper(), *([] if so.islower() else [so])])
-        texto = re.sub(rf"(?<!\w){sozinho}(?!\w)", marca, texto)
-    return texto
+    formas = [f for p in fortes for f in (p.capitalize(), p.upper(), p) if not f.islower()]
+
+    def solta(achado: re.Match[str]) -> str:
+        return achado[0] if DE_LUGAR.search(achado.string[: achado.start()]) else marca
+
+    return re.sub(rf"(?<!\w){_qualquer(formas)}(?!\w)", solta, texto)
 
 
 def sem_contato(texto: str, nome: str | None = None, marca: str = "[NAME]") -> str:
