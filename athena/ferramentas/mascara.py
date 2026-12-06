@@ -204,19 +204,6 @@ PARTICULAS = frozenset(
 
 
 DE_LUGAR = re.compile(r"\b(?i:from|in|at|near|em|no|na|desde|en|cerca de)[ \t]+$")
-INICIO = re.compile(r"(?:\A|[.!?\n])[\s\"'“(]*\Z")
-PALAVRAS_COMUNS = frozenset(
-    re.findall(
-        r"\w+",
-        "will may might can could shall should would must june april august march january"
-        " mark bill rose grace hope faith joy rich art pat sue iris summer dawn ray frank earl"
-        " guy jack chase hunter page price wood young king brown green white black gray grey"
-        " long love best good sky star rain river lake hill dean miles ward hall"
-        " maio março abril junho julho agosto rosa luz paz flor cruz dias costa santos campos"
-        " prado rocha pinto leite ramos reis rios matos neves vale mota branco preto lima"
-        " oliveira pereira carvalho nogueira serra fonte mar sol cielo flores rey",
-    )
-)
 
 
 def _qualquer(itens: list[str]) -> str:
@@ -247,11 +234,8 @@ def sem_nome(texto: str, nome: str | None, marca: str = "[NAME]") -> str:
         texto = re.sub(padrao, troca, texto, flags=re.IGNORECASE)
 
     def solta(achado: re.Match[str]) -> str:
-        antes, parte = texto[max(0, achado.start() - 20) : achado.start()], achado[0]
-        comum = parte.casefold() in PALAVRAS_COMUNS
-        if DE_LUGAR.search(antes) or (comum and (parte.islower() or INICIO.search(antes))):
-            return parte
-        return marca
+        antes = texto[max(0, achado.start() - 20) : achado.start()]
+        return achado[0] if DE_LUGAR.search(antes) else marca
 
     return re.sub(rf"(?<!\w){_qualquer(fortes)}(?!\w)", solta, texto, flags=re.IGNORECASE)
 
