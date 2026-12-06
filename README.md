@@ -72,7 +72,7 @@ Cada seção dos Padrões é um item. O arquivo `athena/conhecimento/padroes-gex
 - **Salvar:** `salvar_regra(engine, titulo, texto, por, base)` em `athena/conhecimento/edicao.py` grava o item e uma linha em `athena.regras_historico` (título, texto de antes, texto de depois, quem salvou e quando) na mesma transação. Texto igual ao atual não grava nada e devolve `False`. Título, texto ou autor vazio, texto que é só a linha de título, título acima de 200 caracteres e texto acima de 20.000 são recusados com `RegraInvalida`. Texto sem linha de título ganha uma com o título do item.
 - **Base vetorial:** com `base`, a seção é gravada de novo na base antes de a transação fechar. Se a base recusar, nada é salvo e a versão anterior continua na busca. Base ainda sem carga fica vazia: a primeira carga é sempre o comando.
 - **Etiqueta:** segue `etiquetas.yaml` pelo título. Item com título fora do arquivo de etiquetas vale para todos os motivos, canais e plataformas.
-- **Tabelas:** `athena.regras` e `athena.regras_historico` vêm da migration `0013`.
+- **Histórico:** `ler_historico(engine, titulo)` devolve as alterações, da mais recente para a mais antiga. As tabelas vêm da migration `0013`.
 
 ### Rotas das regras
 
@@ -83,7 +83,9 @@ Só admins. O contrato está em `openapi/caminhos/conhecimento.yaml` e o código
 - **`PUT /v1/agente/regras/item`:** salva o texto com o e-mail da sessão. Título que só difere de um existente por maiúscula ou acento é recusado, para não criar uma regra duplicada.
 - **`DELETE /v1/agente/regras/item?titulo=`:** apaga a regra sem perder o texto; o agente deixa de ler.
 - **`POST /v1/agente/regras/restaurar`:** traz de volta uma regra apagada.
-- **Trilha:** cada mudança com chamada de IA, e cada falha 502 ou 503, grava um evento de `conhecimento` sem conversa, com `acao` (`editar`, `apagar` ou `restaurar`), a duração e o custo. Com o banco fora (503 `indisponivel`), o evento não tem onde ser gravado.
+- **`POST /v1/agente/regras/original`:** volta os Padrões ao texto do arquivo; as regras criadas pelo painel ficam apagadas, ainda restauráveis. Com a base carregada, o prazo de 60 segundos para regravar as seções é conferido antes de cada uma, e a que já começou termina, então a volta pode passar um pouco disso. Prazo estourado responde 504 `base_sem_tempo`. Em qualquer falha, o banco não muda, mas parte das seções pode já ter trocado na base até a próxima volta ou carga.
+- **`GET /v1/agente/regras/historico?titulo=`:** lista as alterações do título, 20 por página.
+- **Trilha:** cada mudança com chamada de IA, e cada falha 502, 503 ou 504, grava um evento de `conhecimento` sem conversa, com `acao` (`editar`, `apagar`, `restaurar` ou `original`), a duração e o custo. A volta ao original registra também quantas seções voltaram (`voltaram`) e quantas regras do painel saíram (`sairam`), inclusive quando falha na base. Com o banco fora (503 `indisponivel`), o evento não tem onde ser gravado.
 - **Base vetorial:** ao salvar, a rota só monta a base se `ai.conhecimento_vetores` já existir, e a seção só é gravada de novo se a base já tiver carga. A rota não cria a tabela. O embedding usa `ATHENA_OPENROUTER_API_KEY`, com prazo de 8 segundos, e o custo vira um evento `passo` de `conhecimento`, sem conversa.
 
 ### Carga

@@ -156,3 +156,63 @@ restaurar:
       "422": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "502": { $ref: "../componentes.yaml#/components/responses/Erro" }
       "503": { $ref: "../componentes.yaml#/components/responses/Erro" }
+
+original:
+  post:
+    tags: [Conhecimento]
+    summary: Volta os Padrões ao texto original do arquivo
+    x-estabilidade: firme
+    x-implementada: true
+    x-papel: admin
+    description: |
+      As seções do arquivo voltam ao texto original (as editadas e as apagadas), e as regras
+      criadas pelo painel ficam apagadas, ainda restauráveis. Cada mudança vai ao histórico com
+      o e-mail da sessão e a data, e vale a partir da mensagem seguinte do agente. Sem nada a
+      voltar, responde com `alterada` falso. Com a base carregada, o prazo de 60 segundos para
+      regravar as seções é conferido antes de cada uma, e a que já começou termina; prazo
+      estourado responde 504 `base_sem_tempo`. Nos erros 502 `base_recusou`, 504 e
+      503 (`base_indisponivel` sem chave, chave recusada, sem saldo ou sem ZDR; `sem_migracao`;
+      `catalogo_invalido`; `etiquetas_invalidas`; `indisponivel` com o banco fora), o banco
+      não muda, mas a base vetorial pode ficar com parte das seções já trocadas até a próxima
+      volta ou carga (`python -m athena.conhecimento.carga`).
+    responses:
+      "200":
+        description: Se algo mudou
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alterada]
+              properties:
+                alterada: { type: boolean }
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "502": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "503": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "504": { $ref: "../componentes.yaml#/components/responses/Erro" }
+
+historico:
+  get:
+    tags: [Conhecimento]
+    summary: Lista as alterações de uma regra
+    x-estabilidade: firme
+    x-implementada: true
+    x-papel: admin
+    parameters:
+      - { name: titulo, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+      - { name: cursor, in: query, schema: { type: string, pattern: "^\\d{1,18}$" } }
+    responses:
+      "200":
+        description: Da alteração mais recente para a mais antiga, 20 por página; vazia quando o título nunca foi salvo
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [itens, proximoCursor]
+              properties:
+                itens: { type: array, items: { $ref: "../componentes.yaml#/components/schemas/AlteracaoDeRegra" } }
+                proximoCursor: { type: [string, "null"] }
+      "401": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "403": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "422": { $ref: "../componentes.yaml#/components/responses/Erro" }
+      "503": { $ref: "../componentes.yaml#/components/responses/Erro" }

@@ -74,6 +74,8 @@ paths:
   /agente/regras: { $ref: "caminhos/conhecimento.yaml#/regras" }
   /agente/regras/item: { $ref: "caminhos/conhecimento.yaml#/regra" }
   /agente/regras/restaurar: { $ref: "caminhos/conhecimento.yaml#/restaurar" }
+  /agente/regras/original: { $ref: "caminhos/conhecimento.yaml#/original" }
+  /agente/regras/historico: { $ref: "caminhos/conhecimento.yaml#/historico" }
   /integracoes/planilhas: { $ref: "caminhos/integracoes.yaml#/planilhas" }
   /integracoes/planilhas/iniciar: { $ref: "caminhos/integracoes.yaml#/planilhasIniciar" }
   /integracoes/planilhas/callback: { $ref: "caminhos/integracoes.yaml#/planilhasCallback" }

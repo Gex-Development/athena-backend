@@ -2,7 +2,7 @@ import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import httpx
 from agno.knowledge.knowledge import Knowledge
@@ -19,25 +19,32 @@ from athena.conhecimento.carga import SecaoNaoGravada
 from athena.conhecimento.edicao import (
     MAX_CARACTERES,
     MAX_TITULO,
+    PrazoDaVolta,
     RegraApagada,
     RegraInvalida,
     RegraNaoEncontrada,
     TituloParecido,
+    Volta,
     apagar_regra,
+    ler_historico,
     restaurar_regra,
     salvar_regra,
+    voltar_ao_original,
 )
 from athena.conhecimento.padroes import EtiquetasInvalidas, limpar_titulo, secoes_do_arquivo
 from athena.eventos.medicao import Medicao, Passo, gravar_medicao
 from athena.ia.openrouter import ErroBloqueante, ErroChave, ErroModelo
 from athena.sensor.catalogo import VERSAO_CATALOGO, CatalogoInvalido
 
+POR_PAGINA = 20
 SEM_TABELA = frozenset({"42P01", "42703"})
 NAO_FEITO = {
     "editar": "a regra não foi salva",
     "apagar": "a regra não foi apagada",
     "restaurar": "a regra não foi restaurada",
+    "original": "os Padrões não voltaram ao original",
 }
+EM_PARTE = " Parte das seções pode já ter trocado na base até a próxima volta ou carga."
 SALVAS = text(
     "SELECT titulo, regra, alterado_por, alterado_em, apagada FROM athena.regras ORDER BY titulo"
 )
@@ -70,9 +77,27 @@ class PedidoDeTitulo(BaseModel):
     titulo: str = Field(min_length=1, max_length=MAX_TITULO)
 
 
+class Original(BaseModel):
+    alterada: bool
+
+
 class RegraSalva(BaseModel):
     titulo: str
     alterada: bool
+
+
+class AlteracaoDeRegra(BaseModel):
+    titulo: str
+    antes: str | None
+    depois: str | None
+    acao: Literal["editar", "apagar", "restaurar"]
+    alteradoPor: str
+    alteradoEm: datetime
+
+
+class PaginaDoHistorico(BaseModel):
+    itens: list[AlteracaoDeRegra]
+    proximoCursor: str | None
 
 
 def http_do_embedding() -> httpx.Client | None:
@@ -125,15 +150,15 @@ def do_banco(falha: SQLAlchemyError, nao_feito: str) -> HTTPException:
 
 
 def da_base(chave: str | None, falhas: list[ErroModelo], acao: str) -> HTTPException:
-    nao_feito = NAO_FEITO[acao]
+    nao_feito, parte = NAO_FEITO[acao], EM_PARTE if acao == "original" else ""
     if not (chave or "").strip():
         mensagem = f"Falta a chave do OpenRouter para a base de conhecimento, e {nao_feito}."
-        return erro(503, f"{mensagem} Avise o responsável.", "base_indisponivel")
+        return erro(503, f"{mensagem}{parte} Avise o responsável.", "base_indisponivel")
     if any(isinstance(falha, (ErroBloqueante, ErroChave)) for falha in falhas):
         mensagem = "A base de conhecimento está sem saldo, sem ZDR ou sem chave válida"
-        mensagem = f"{mensagem}, e {nao_feito}. Avise o responsável."
+        mensagem = f"{mensagem}, e {nao_feito}.{parte} Avise o responsável."
         return erro(503, mensagem, "base_indisponivel")
-    mensagem = f"A base de conhecimento recusou a mudança, e {nao_feito}. Tente de novo."
+    mensagem = f"A base de conhecimento recusou a mudança, e {nao_feito}.{parte} Tente de novo."
     return erro(502, mensagem, "base_recusou")
 
 
@@ -168,6 +193,7 @@ def mudar(
     cliente: httpx.Client | None,
     fazer: Callable[[Knowledge | None], bool],
     acao: str,
+    extras: dict[str, int] | None = None,
 ) -> bool:
     medicao = Medicao(passo=Passo.CONHECIMENTO, versao_catalogo=VERSAO_CATALOGO, conversa_id=None)
     servidor, nao_feito = False, NAO_FEITO[acao]
@@ -185,6 +211,11 @@ def mudar(
     except RegraApagada:
         mensagem = "A regra está apagada. Restaure a regra antes de editar."
         raise erro(409, mensagem, "regra_apagada") from None
+    except PrazoDaVolta:
+        servidor = True
+        logger.warning("A volta ao original passou do prazo na base de conhecimento")
+        mensagem = f"O tempo para regravar a base de conhecimento acabou, e {nao_feito}."
+        raise erro(504, f"{mensagem}{EM_PARTE} Tente de novo.", "base_sem_tempo") from None
     except SecaoNaoGravada as falha:
         servidor = True
         logger.warning("A base de conhecimento recusou a regra: %s", falha)
@@ -206,7 +237,7 @@ def mudar(
         raise do_banco(falha, nao_feito) from None
     finally:
         if medicao.chamadas_ia or servidor:
-            dados = {"acao": acao, "embeddings": medicao.chamadas_ia}
+            dados = {"acao": acao, "embeddings": medicao.chamadas_ia} | (extras or {})
             medicao.dados = medicao.dados | dados
             gravar_medicao(engine, medicao)
 
@@ -256,3 +287,48 @@ def restaurar(
 
     alterada = mudar(engine, settings, cliente, fazer, "restaurar")
     return RegraSalva(titulo=limpar_titulo(pedido.titulo), alterada=alterada)
+
+
+@router.post("/original")
+def original(
+    admin: Admin,
+    engine: Banco,
+    settings: Annotated[Settings, Depends(get_settings)],
+    cliente: Annotated[httpx.Client | None, Depends(http_do_embedding)],
+) -> Original:
+    contagem: dict[str, int] = {}
+
+    def contar(volta: Volta) -> None:
+        contagem.update(voltaram=volta.voltaram, sairam=volta.sairam)
+
+    def fazer(base: Knowledge | None) -> bool:
+        return bool(voltar_ao_original(engine, admin.email, base, contar))
+
+    return Original(alterada=mudar(engine, settings, cliente, fazer, "original", contagem))
+
+
+@router.get("/historico")
+def historico(
+    engine: Banco,
+    titulo: Titulo,
+    cursor: Annotated[str | None, Query(pattern=r"^\d{1,18}$")] = None,
+) -> PaginaDoHistorico:
+    nome = limpar_titulo(titulo)
+    if not nome:
+        raise erro(422, "Dados inválidos: o título está vazio.", "invalid_request")
+    with lendo():
+        linhas = ler_historico(engine, nome, int(cursor) if cursor else None, POR_PAGINA + 1)
+    pagina = linhas[:POR_PAGINA]
+    itens = [
+        AlteracaoDeRegra(
+            titulo=item.titulo,
+            antes=item.antes,
+            depois=item.depois,
+            acao=item.acao,
+            alteradoPor=item.alterado_por,
+            alteradoEm=item.alterado_em,
+        )
+        for item in pagina
+    ]
+    proximo = str(pagina[-1].id) if len(linhas) > POR_PAGINA else None
+    return PaginaDoHistorico(itens=itens, proximoCursor=proximo)
