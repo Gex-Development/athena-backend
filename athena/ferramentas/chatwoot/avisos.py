@@ -30,7 +30,8 @@ LINHA_DO_TIME: dict[Desfecho, str] = {
     "sms": "não atribuído pela Athena; conversa de SMS fora da Retenção segue na fila do SMS",
     "do_analista": "definido pelo analista",
 }
-DUVIDA = "- a célula precisa ser confirmada; na dúvida, a conversa fica no SAC"
+DUVIDA = "- a célula precisa ser confirmada"
+NO_SAC = "; na dúvida, a conversa fica no SAC"
 REPASSE = "- **Orientação:** repassar a conversa para o time {celula}"
 ETIQUETAS_RECUSADAS = "- etiquetas não confirmadas pelo Chatwoot: {etiquetas}"
 
